@@ -93,6 +93,72 @@ internal static class BoltMainPartChainBuilder
         }
     }
 
+    // Position bolts to: Main part holds on every view (user, 2026-11-14). Where no position chain
+    // runs (a section, an end view), a secondary part standing out of the main part along a view
+    // axis is located from the main part: its chain along that axis ends on the main part's far
+    // edge instead of on its own edge hidden inside the main part. M.116 section: the fin plate's
+    // 20 / 50 / 124 to the plate edge on the inner face of the channel's web becomes 20 / 50 / 130
+    // to the web's outer face, the end the main part's own chain beside it closes on.
+    // Only where every bolt of the chain stands past the main part on one side, the part's end on
+    // the other side lies within the main part (the part reaches into it), and the new end point
+    // stands on a main part edge running across the chain. The secondary part's own chain is linked
+    // to the new one and left out only once it is created, as for the chains across of AddAcross.
+    internal static void AddOutOfMainPart(List<BoltChainCandidate> result, IReadOnlyCollection<int> mainPartIds,
+        IReadOnlyDictionary<int, IReadOnlyList<OutlineTreeNodeResult>>? contours,
+        IReadOnlyDictionary<int, BoltGroupGeometry> geometries, double gap, double tolerance)
+    {
+        if (mainPartIds.Count != 1 || contours == null) return;
+        var mainId = mainPartIds.First();
+        if (!contours.TryGetValue(mainId, out var mainOutline) || Bounds(contours, mainId) is not { } box) return;
+        var edges = Edges(mainOutline);
+        var own = result.Where(chain => chain.Kind == BoltChainCandidate.PartKind && !chain.MainPart && chain.PartId.HasValue
+            && chain.BuiltRefusal == null && chain.OverMainPartChain == null && chain.Points.Count >= 2
+            && chain.SourcePositions.Count > 0).ToArray();
+        var byGroups = new Dictionary<(int Axis, string Groups), string>();
+        foreach (var chain in own)
+        {
+            var axis = chain.Axis;
+            var across = 1 - axis;
+            var bolts = chain.SourcePositions.ToArray();
+            // +1: the bolts stand before the main part along the axis, so its far edge is its max.
+            var toward = bolts.All(point => point[axis] < box.Min[axis] - tolerance) ? 1
+                : bolts.All(point => point[axis] > box.Max[axis] + tolerance) ? -1 : 0;
+            if (toward == 0) continue;
+            var points = chain.Points.Select(point => new[] { point.X, point.Y }).ToArray();
+            var inner = toward > 0 ? points[points.Length - 1] : points[0];
+            if (inner[axis] < box.Min[axis] - tolerance || inner[axis] > box.Max[axis] + tolerance) continue;
+            var farAlong = toward > 0 ? box.Max[axis] : box.Min[axis];
+            var end = axis == 0 ? new[] { farAlong, inner[across] } : new[] { inner[across], farAlong };
+            if (!edges.Any(edge => Math.Abs(edge.A[axis] - farAlong) <= tolerance && Math.Abs(edge.B[axis] - farAlong) <= tolerance
+                && Math.Min(edge.A[across], edge.B[across]) <= end[across] + tolerance
+                && Math.Max(edge.A[across], edge.B[across]) >= end[across] - tolerance)) continue;
+            var groupKey = string.Join("-", chain.GroupIds.OrderBy(id => id));
+            if (byGroups.TryGetValue((axis, groupKey), out var shared))
+            {
+                result[result.IndexOf(chain)] = chain.Over(shared);
+                continue;
+            }
+            var chainPoints = toward > 0 ? points.Take(points.Length - 1).Append(end).ToArray()
+                : new[] { end }.Concat(points.Skip(1)).ToArray();
+            // The line stands where the secondary part's own chain stands: on the same side, beside
+            // the same part, clearing the parts in the way along the longer span.
+            var sign = (axis == 0 ? chain.OutwardNormal.Y : chain.OutwardNormal.X) > 0 ? 1 : -1;
+            var center = bolts.Average(point => point[across]);
+            var placement = Placement(contours, chain.PartId!.Value, axis, center, gap, tolerance, sign);
+            var key = $"bolt-part-{mainId}-groups-{groupKey}-{placement.Side}";
+            var side = Beside(contours, chain.PartId.Value, axis, new BoltChainSide(placement, key, chainPoints, null), bolts, gap, tolerance);
+            if (side.Placement.Refusal != null || side.Points.Length < 2) continue;
+            var placed = side.Points;
+            result.Add(new BoltChainCandidate(key, BoltChainCandidate.PartKind, chain.GroupIds[0], mainId, true, BoltGroupViewClass.Plan,
+                axis, RulePoints(key, chain.GroupIds[0], placed),
+                placed.Skip(1).Select((point, index) => Math.Round(point[axis] - placed[index][axis], 3)), null, true,
+                side.Placement.Normal, side.Placement.Offset(placed), BoltChainSources.Points(placed),
+                Holes(chain.GroupIds, geometries, mainId), groupIds: chain.GroupIds, sourcePositions: bolts));
+            byGroups.Add((axis, groupKey), key);
+            result[result.IndexOf(chain)] = chain.Over(key);
+        }
+    }
+
     // Tekla's Position bolts to: Main part, measured here from the main part's physical start (the
     // plant's practice; Tekla takes the reference line): one chain along the main part through every
     // bolt column in order, closed on the far end (user, 2026-11-14; M.298:

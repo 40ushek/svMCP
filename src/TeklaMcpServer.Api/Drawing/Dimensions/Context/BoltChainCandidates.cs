@@ -132,13 +132,17 @@ internal static class BoltChainCandidates
         }
         // The position chain is offered with the others; whether it replaces them is decided last.
         // A main part with no axis (a plate) offers no position chain at all.
-        if (mainStart is { Length: >= 2 } && mainEnd is { Length: >= 2 } && settings.PositionBoltsTo != BoltPositionTo.None
-            && BoltMainPartChainBuilder.BuildPosition(groups, mainPartIds, contours, mainStart, mainEnd, settings, geometries, gap, tolerance) is { } position)
-        {
-            result.Add(position);
-            if (position.BuiltRefusal == null)
-                BoltMainPartChainBuilder.AddAcross(result, position, groups, contours, geometries, gap, tolerance);
-        }
+        var position = mainStart is { Length: >= 2 } && mainEnd is { Length: >= 2 } && settings.PositionBoltsTo != BoltPositionTo.None
+            ? BoltMainPartChainBuilder.BuildPosition(groups, mainPartIds, contours, mainStart, mainEnd, settings, geometries, gap, tolerance)
+            : null;
+        if (position != null) result.Add(position);
+        if (position is { BuiltRefusal: null })
+            BoltMainPartChainBuilder.AddAcross(result, position, groups, contours, geometries, gap, tolerance);
+        // Without a position chain (a section, an end view) the secondary parts' bolts are still
+        // located from the main part, as the same settings ask.
+        else if (settings.PositionBoltsTo == BoltPositionTo.MainPart
+            && settings.SecondaryPart is BoltSecondaryPartPosition.ByBolt or BoltSecondaryPartPosition.ByBoth)
+            BoltMainPartChainBuilder.AddOutOfMainPart(result, mainPartIds, contours, geometries, gap, tolerance);
         return OverMainPartBolts(result, tolerance);
     }
 

@@ -840,8 +840,28 @@ Steps 1-5 done on 2026-11-13.
 
 - **Found in cold Haiku runs (2026-11-14), not investigated yet.**
   - M.394 front view: the bolt position chain ends at 3564.9 and does not reach the
-    end plate edge at 3574.9 (the plate sticks out 10 past the beam).
-  - M.116 section: the bolt chain ends look wrong (30 / 30, an end at 34).
+    end plate edge at 3574.9. Not a fault (user, 2026-11-14): with `PositionBoltsTo =
+    MainPart` the chain closes on the main part; the end plate's 10 is in the location
+    chain beside it.
+  - M.116 section: the fin plate's chain 20 / 50 / 124 ended on the plate's edge hidden
+    on the inner face of the channel's web. Decided (user, 2026-11-14): `PositionBoltsTo
+    = MainPart` holds on every view, sections included. Done:
+    `BoltMainPartChainBuilder.AddOutOfMainPart`, used where no position chain is built.
+    A secondary part whose bolts all stand past the main part along an axis, and whose
+    end on the other side lies within the main part, gets a chain from the main part
+    ending on its far edge (here 20 / 50 / 130 to the web's outer face, the sum of the
+    main part's chain beside it). The plate's own chain is linked to it and left out
+    only once it is created, as for the chains across of M.298. The chain across the
+    tongue (30 / 30) stays the plate's own: its bolts stand within the channel's height.
+    Test: `OnASectionASecondaryPartStandingOutOfTheMainPartIsLocatedFromTheMainPart`.
+    Deployed and placed by the dimension agent on M.116 (16 dimensions, section
+    20 / 50 / 130 to x 40).
+    Open, debatable (user, 2026-11-14): which main part edge. The far edge (the web's
+    outer face) keeps the chain unbroken and its sum equal to the main part's chain; the
+    near edge (the flange tips, x -40, where the plate leaves the channel) gives
+    20 / 50 / 50, shorter to measure from beside the bolts but on two narrow edges. The far
+    edge stays for now; a setting for the near edge only if other drawings ask for it.
+    The main criterion for choosing: what a worker measures most simply, with a tape.
   - M.187 bottom view: bolts seen from below are classed `Side` and dropped; the
     position chain starts at 0 instead of -10.
   - Optional `Side` bolt chains: the user may want them; not now.

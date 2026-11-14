@@ -245,6 +245,49 @@ public sealed class BoltChainRuleTests
         Assert.Equal(new[] { 40d }, oneEnd.Segments);
     }
 
+    [Fact]
+    public void OnASectionASecondaryPartStandingOutOfTheMainPartIsLocatedFromTheMainPart()
+    {
+        // M.116 section: a channel (web on the right, x 34..40) and a fin plate inside it whose
+        // tongue, y -80..-20, runs out of the channel to x -160 with two bolts at x -140 and -90.
+        var group = new BoltGroupGeometry { ModelId = 42, Shape = "BoltArray", FirstPosition = [-140, -50, 0],
+            SecondPosition = [-90, -50, 0], Axis = [0, 0, 1], PartToBeBoltedId = 11,
+            Positions = [new() { Index = 0, Point = [-140, -50, 0] }, new() { Index = 1, Point = [-90, -50, 0] }] };
+        var contours = new Dictionary<int, IReadOnlyList<OutlineTreeNodeResult>> {
+            [10] = [new OutlineTreeNodeResult { Polygon = [[-40, -100], [40, -100], [40, 100], [-40, 100], [-40, 89], [34, 89], [34, -89], [-40, -89]] }],
+            [11] = [new OutlineTreeNodeResult { Polygon = [[-40, -88], [21, -88], [34, -75], [34, 76], [21, 88], [-40, 88],
+                [-40, -20], [-160, -20], [-160, -80], [-40, -80]] }]
+        };
+        var snapshot = ViewBoltGeometrySnapshot.Capture(7, [10, 11], id => new() {
+            Success = true, ViewId = 7, PartId = id, BoltGroups = id == 11 ? [group] : []
+        }, new DepthBox(-1000, -1000, -1000, 1000, 1000, 1000), point => point, true).Answer;
+
+        // No position chain runs on a section; Position bolts to: Main part still locates the plate's
+        // bolts from the channel: the chain ends on the web's outer face, not on the plate's edge.
+        var candidates = BoltChainCandidates.Build(snapshot, [10, 11], [10], contours, (_, _, _) => true, new BoltChainSettings());
+        var own = candidates.Single(c => c.Key == "bolt-part-11-groups-42-Bottom");
+        Assert.Equal(new[] { 20d, 50d, 124d }, own.Segments);
+        var fromMain = candidates.Single(c => c.Key == own.OverMainPartChain);
+        Assert.Equal("bolt-part-10-groups-42-Bottom", fromMain.Key);
+        Assert.True(fromMain.MainPart);
+        Assert.Null(fromMain.BuiltRefusal);
+        Assert.Equal(new[] { 20d, 50d, 130d }, fromMain.Segments);
+        Assert.Equal(new[] { -160d, 40d }, new[] { fromMain.Points[0].X, fromMain.Points[fromMain.Points.Count - 1].X });
+        // Across the tongue the bolts stand within the channel's height: the plate's own chain stays.
+        Assert.Null(candidates.Single(c => c.Key == "bolt-part-11-groups-42-Left").OverMainPartChain);
+
+        // Selection places the chain from the main part and leaves the plate's own one out.
+        var decisions = BoltChainSelectionPlanner.Select(new BoltChainRule(new BoltChainSettings()).Evaluate(candidates), null, _ => false);
+        Assert.True(decisions.Single(d => d.Candidate.Key == fromMain.Key).Create);
+        Assert.False(decisions.Single(d => d.Candidate.Key == own.Key).Create);
+
+        // Position bolts to: None keeps the plate's own chain alone.
+        var none = BoltChainCandidates.Build(snapshot, [10, 11], [10], contours, (_, _, _) => true,
+            new BoltChainSettings(positionBoltsTo: BoltPositionTo.None));
+        Assert.DoesNotContain(none, c => c.Key == "bolt-part-10-groups-42-Bottom");
+        Assert.Null(none.Single(c => c.Key == "bolt-part-11-groups-42-Bottom").OverMainPartChain);
+    }
+
     [Theory]
     [InlineData("outside", "outside")]
     [InlineData("split", "different outer contours")]
