@@ -7,6 +7,75 @@ namespace TeklaMcpServer.Tests;
 
 public sealed class ViewShorteningCoordinateMapperTests
 {
+    [Theory]
+    [InlineData(0d)]
+    [InlineData(1d)]
+    [InlineData(10d)]
+    [InlineData(250d)]
+    [InlineData(1000d)]
+    public void VisiblePointsRoundTripAcrossSeveralCutsWithKeptSpaces(double space)
+    {
+        var mapper = ViewShorteningCoordinateMapper.FromVisibleBoxes(new[] {
+            new ViewShorteningVisibleBox(0, 0, 100, 100),
+            new ViewShorteningVisibleBox(300, 300, 500, 500),
+            new ViewShorteningVisibleBox(800, 800, 1000, 1000)
+        }, space);
+        foreach (var raw in new[] { -20d, 0, 50, 100, 300, 301, 495, 500, 800, 801, 1000, 1020 })
+        {
+            var visual = mapper.ConvertPointToVisual(raw, raw);
+            var restored = mapper.ConvertPointToRaw(visual[0], visual[1]);
+            // With zero kept space both sides of a cut share one visual boundary;
+            // the existing inverse selects the earlier edge, so it is not a unique inverse there.
+            if (space == 0 && raw is 300 or 800) continue;
+            Assert.Equal(raw, restored[0], 6);
+            Assert.Equal(raw, restored[1], 6);
+        }
+    }
+
+    [Fact]
+    public void ReverseMappingKeepsTheEndOfTheSecondVisibleIntervalAfterANonzeroGap()
+    {
+        var mapper = ViewShorteningCoordinateMapper.FromVisibleBoxes(new[] {
+            new ViewShorteningVisibleBox(0, 0, 100, 500),
+            new ViewShorteningVisibleBox(300, 0, 500, 500),
+            new ViewShorteningVisibleBox(800, 0, 1000, 500)
+        }, 10);
+        Assert.Equal(305, mapper.ConvertPointToVisual(495, 250)[0], 6);
+        Assert.Equal(495, mapper.ConvertPointToRaw(305, 250)[0], 6);
+    }
+
+    [Fact]
+    public void AKeptGapCanBeWiderThanTheRawCut()
+    {
+        var mapper = ViewShorteningCoordinateMapper.FromVisibleBoxes(new[] {
+            new ViewShorteningVisibleBox(0, 0, 100, 500),
+            new ViewShorteningVisibleBox(120, 0, 220, 500)
+        }, 50);
+        Assert.Equal(150, mapper.ConvertPointToVisual(120, 250)[0], 6);
+        Assert.Equal(120, mapper.ConvertPointToRaw(150, 250)[0], 6);
+    }
+
+    [Theory]
+    [InlineData(11070.921, 285.809, 1, 5402.18)] // set 17966
+    [InlineData(7700.817, 650.102, 1, 4119.19)] // set 17828
+    [InlineData(5119.056, 5448.166, -1, -2881.33)] // set 17768
+    public void M55ObservedLineIsOffsetFromTheVisualPoint(double rawStart, double distance, int sign, double observedLine)
+    {
+        // Read-only presentation probe, 2026-11-15, M.55 Unten (4567), scale 1:10.
+        // Presentation coordinates were multiplied by scale; raw starts came from segment
+        // connectivity. The first cut is narrower than the retained paper gap of 5 mm.
+        var intervals = new[] {
+            (-10.714929, 687.403458), (711.275365, 1562.048324),
+            (2482.777905, 3060.919973), (4818.542349, 5780.919341),
+            (7510.425015, 7811.209525), (8090.919441, 8500.919086),
+            (9845.137871, 10517.280962), (10766.168928, 11235.58808)
+        };
+        var mapper = ViewShorteningCoordinateMapper.FromVisibleBoxes(
+            Array.ConvertAll(intervals, interval => new ViewShorteningVisibleBox(interval.Item1, -298.832866, interval.Item2, 85.66)), 50);
+        var predictedLine = mapper.ConvertPointToVisual(rawStart, 0)[0] + sign * distance;
+        Assert.InRange(Math.Abs(predictedLine - observedLine), 0, 0.01);
+    }
+
     [Fact]
     public void ConvertPoint_SubtractsPriorGapsOnX()
     {

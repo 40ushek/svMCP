@@ -1,6 +1,7 @@
 # Shortened Views Roadmap
 
-Created 2026-11-15, revised the same day after review. Status: proposed, not started.
+Created 2026-11-15, revised the same day after review. Status: step 0 in progress;
+mapper fixes and diagnostic capture implemented, placement not changed or deployed.
 
 This file owns one question: **how dimension lines and witness lines are placed on a view
 with shortening (cut parts)**, so that what the code decides matches what the sheet shows.
@@ -40,7 +41,8 @@ placement logic ignores shortening; the picture does not.
 - **Known fault in the mapper, review 2026-11-15:** `ConvertAxisToRaw` does not add the kept
   space between cut parts when it moves to the next visible interval. Intervals 0-100,
   300-500, 800-1000 with a space of 10: raw 495 -> visual 305 is right, but visual 305 -> raw
-  785, not 495. The mapper is not a basis for writing until this is fixed and covered (step 0).
+  785, not 495. Fixed in source during step 0; the mapper is not a basis for placement
+  writes until the remaining live measurements are complete.
 - Switched off on shortened views: the view frame (`ViewDimensionContextProvider.ViewFrame`)
   and rendered-line verification (`DimensionRenderedLineVerification` stops with "View
   shortening is enabled; presentation mapping is not verified"); it cannot be reused as a
@@ -88,6 +90,37 @@ Everything below depends on these answers; guessing them is how the current faul
   spaces, interval boundaries, points inside cuts, round trips; and check the mapper against
   the measurements above.
 - No placement code changes until both are done.
+
+#### Step 0 evidence and implementation (2026-11-15)
+
+- Roadmap committed as `3a5b140`; unrelated local-chain code and tests were excluded.
+- Extended the existing read-only `DimensionPresentationProbe`: raw segment endpoints,
+  set distance, view scale, shortening flags, kept gap and visible boxes are logged beside
+  the unchanged presentation primitives. `DIMENSION_PROBE_ALL=1` reads the active sheet.
+  It does not create dimensions, overlays or modify shortening.
+- M.55: 80 sets / 270 segments captured. Of 79 sets with an unambiguous directed segment
+  start and an identifiable axis-aligned presentation line, all 79 match
+  `visual(start) + signed Distance` within 0.006 view units (presentation log precision).
+  `visual(start + signed Distance)` matches only 64; the other 15 distinguish the two
+  hypotheses. This evidence covers shortened X on views Oben 2810 and Unten 4567;
+  it does not establish shortened-Y or hidden-point behaviour.
+- A second mapper defect surfaced: Tekla keeps the configured gap even when the raw cut is
+  narrower. On Unten 4567, a raw gap 23.871907 becomes 50 view units (5 paper mm at 1:10).
+  Clamping removal to zero was wrong: signed removal is needed to expand this gap.
+  The fixed forward mapping and inverse reproduce the observed lines; measured sets
+  17966, 17828 and 17768 are covered by `M55ObservedLineIsOffsetFromTheVisualPoint`.
+- Fixed inverse interval classification and signed gap removal in the shared mapper.
+  Tests cover multiple cuts, both axes, non-zero gaps including gaps wider than cuts,
+  visible boundaries and outside points. Zero-gap cut boundaries are deliberately ambiguous:
+  both raw edges share a visual coordinate and the inverse retains its earlier-edge choice.
+  No invertibility or visibility claim is made for a point inside a removed stretch.
+- The attempt to open M.190 timed out; M.55 was subsequently restored. Remaining gate:
+  shortened-Y measurements on M.190, points near/inside a cut and drawn witness lines
+  crossing a cut. No placement change is made on the basis of the M.55 result alone.
+- Validation: 25 mapper/text-box tests passed; isolated read-only Host build passed.
+  Full suite in the build environment: 1788 passed, 1 skipped. A run under the sandbox's
+  decimal-comma culture had four unrelated layout diagnostic-string assertion failures;
+  the same binaries pass the full suite in the build environment. No bridge deployment.
 
 ### 1. One coordinate service per view, captured with the context
 

@@ -238,13 +238,13 @@ public sealed class ViewShorteningCoordinateMapper
         if (intervals.Count <= 1)
             return value;
 
-        var visualStart = intervals[0].Min;
         var removedBefore = 0.0;
         for (var i = 0; i < intervals.Count; i++)
         {
             var interval = intervals[i];
-            var intervalLength = interval.Max - interval.Min;
-            var visualEnd = visualStart + intervalLength;
+            // Use the same accumulated removal as the forward mapping. Summing interval
+            // lengths alone loses the kept spaces and misclassifies later visual intervals.
+            var visualEnd = interval.Max - removedBefore;
 
             if (value <= visualEnd + Epsilon)
                 return value + removedBefore;
@@ -254,7 +254,6 @@ public sealed class ViewShorteningCoordinateMapper
                 removedBefore += CalculateRemovedGap(interval, intervals[i + 1], spaceBetweenCutParts);
             }
 
-            visualStart = visualEnd;
         }
 
         return value + removedBefore;
@@ -269,7 +268,9 @@ public sealed class ViewShorteningCoordinateMapper
         if (rawGap <= Epsilon)
             return 0.0;
 
-        return Math.Max(0.0, rawGap - spaceBetweenCutParts);
+        // Tekla keeps the configured paper gap even when it exceeds the removed raw
+        // stretch (measured on M.55). A negative removal expands that gap on the sheet.
+        return rawGap - spaceBetweenCutParts;
     }
 
     private readonly struct Interval

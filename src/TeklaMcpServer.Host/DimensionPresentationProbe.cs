@@ -10,6 +10,7 @@ using Tekla.Structures.DrawingPresentationModelInterface;
 using PresentationConnection = Tekla.Structures.DrawingPresentationModelInterface.Connection;
 using DrawingView = Tekla.Structures.Drawing.View;
 using PresentationView = Tekla.Structures.DrawingPresentationModel.View;
+using TeklaMcpServer.Api.Drawing;
 
 namespace TeklaMcpServer.Host;
 
@@ -100,7 +101,7 @@ internal sealed class DimensionPresentationProbe
             Log($"StraightDimensionSets on sheet: {sheetDimensionCount}");
             Log($"StraightDimensionSets owned by selected view: {selectedViewDimensions.Count}");
             Log($"StraightDimensionSets with unresolved owner view: {ownerlessDimensionCount}");
-            if (selectedViewDimensions.Count == 0)
+            if (!readAll && selectedViewDimensions.Count == 0)
                 Log("No dimensions matched the selected view; sampling the three highest dimension-set IDs.");
 
             foreach (var item in sampleDimensions)
@@ -108,6 +109,9 @@ internal sealed class DimensionPresentationProbe
                 var dimensionSet = item.Set;
                 var setId = dimensionSet.GetIdentifier().ID;
                 Log($"DimensionSet id={setId}, ownerView={item.OwnerViewType}");
+                Log(FormattableString.Invariant($"  Raw Distance={dimensionSet.Distance:0.######}"));
+                if (dimensionSet.GetView() is DrawingView owner)
+                    ReadShortening(owner);
                 ReadPresentation(connection, setId, "set");
 
                 var segments = dimensionSet.GetObjects();
@@ -118,6 +122,8 @@ internal sealed class DimensionPresentationProbe
 
                     var segmentId = segment.GetIdentifier().ID;
                     Log($"  DimensionSegment id={segmentId}");
+                    Log(FormattableString.Invariant(
+                        $"    Raw endpoints ({segment.StartPoint.X:0.######},{segment.StartPoint.Y:0.######}) -> ({segment.EndPoint.X:0.######},{segment.EndPoint.Y:0.######})"));
                     ReadPresentation(connection, segmentId, "segment");
                 }
             }
@@ -147,6 +153,20 @@ internal sealed class DimensionPresentationProbe
         }
 
         return null;
+    }
+
+    private void ReadShortening(DrawingView view)
+    {
+        var attributes = ViewShorteningAttributesReader.Read(view);
+        Log(FormattableString.Invariant(
+            $"  View id={view.GetIdentifier().ID} name={view.Name} scale={attributes.ViewScale} cutParts={attributes.CutParts} cutSkewParts={attributes.CutSkewParts} offsetPaper={attributes.Offset} keptGapView={attributes.SpaceBetweenCutPartsInViewCoordinates}"));
+        // Raw boxes and presentation primitives are recorded separately. Do not use a
+        // mapper here: this probe is the independent evidence used to validate it.
+        var boxes = view.GetVisibleAreaRestrictionBoxes();
+        while (boxes.MoveNext())
+            if (boxes.Current is Tekla.Structures.Geometry3d.AABB box)
+                Log(FormattableString.Invariant(
+                    $"    VisibleBox ({box.MinPoint.X:0.######},{box.MinPoint.Y:0.######}) -> ({box.MaxPoint.X:0.######},{box.MaxPoint.Y:0.######})"));
     }
 
     private void ReadPresentation(PresentationConnection connection, int objectId, string label)
