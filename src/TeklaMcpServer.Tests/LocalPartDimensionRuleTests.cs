@@ -24,6 +24,60 @@ public sealed class LocalPartDimensionRuleTests
     private static double[] Segments(DimensionRuleResult result) => result.Segments.ToArray();
 
     [Fact]
+    public void LongPartsDoNotMergePartsFromAcrossTheMemberAndEveryWitnessLineStartsNextToTheLine()
+    {
+        // M.190 view "Unten": a column x -80..80 along y 16..5724; plates x -90..-80 at four heights
+        // and two stops x 80..120 meeting end to end at 2870. The stops overlap nearly every plate;
+        // reading through them put a plate at 2085 and the lower stop's end at 2870 on a line at 5450.
+        var column = (-80d, 80d, 16d, 5724d);
+        var parts = new Dictionary<int, (double, double, double, double)> {
+            [1] = (-90, -80, 300, 365), [2] = (-90, -80, 1955, 2085), [3] = (-90, -80, 3655, 3785), [4] = (-90, -80, 5375, 5440),
+            [5] = (80, 120, 370, 2870), [6] = (80, 120, 2870, 5370)
+        };
+        var results = new LocalPartDimensionRule(new LocalPartDimensionSettings()).Calculate(new DimensionRuleContext([], null,
+            new LocalPartDimensionInput(column, [-80, 80], [16, 5724], parts))).Results;
+        // Each plate is read next to itself, and so is each stop.
+        Assert.Equal(new[] { 10d, 10, 10, 10, 40, 40 }, results.Select(r => Segments(r).Single()).OrderBy(v => v));
+        foreach (var result in results)
+        {
+            // The line stands past the part's own end; no witness line starts far from it.
+            var along = result.Points.Select(point => point.Y).ToArray();
+            Assert.True(along.Max() - along.Min() <= 0.5, $"points along {string.Join(", ", along)}");
+            var owner = parts.Values.Single(part => along.All(y => Math.Abs(y - part.Item4) <= 0.5)
+                && result.Points.Any(point => Math.Abs(point.X - part.Item1) <= 0.5 || Math.Abs(point.X - part.Item2) <= 0.5));
+            Assert.NotEqual(default, owner);
+        }
+    }
+
+    [Fact]
+    public void OfSeveralPartsAtOneCoordinateTheOneEndingNearestTheLineGivesThePoint()
+    {
+        // A rib on the flange reaching to x 600 and, at the same place, a plate reaching to x 520 whose
+        // inner edge is at the same coordinate as the rib's: the point is taken from the rib, which
+        // ends where the line stands, not from whichever part comes first.
+        // Either way round by id: the parts are taken in id order, so the nearer one must win on
+        // distance to the line, not by coming first.
+        foreach (var (near, far) in new[] { (1, 2), (2, 1) })
+        {
+            var chain = Assert.Single(Calculate((far, 400, 520, -367, -200), (near, 500, 600, -367, -200)));
+            Assert.All(chain.Points, point => Assert.Equal(600, point.X));
+        }
+    }
+
+    [Fact]
+    public void ANearerPartAFractionOffTheSameCoordinateStillGivesThePoint()
+    {
+        // The two edges are one coordinate within the 0.5 tolerance (-200 and -199.8): the point is
+        // the nearer part's, at x 600, not the one whose value happens to sort first.
+        foreach (var (near, far) in new[] { (1, 2), (2, 1) })
+        {
+            var chain = Assert.Single(Calculate((far, 400, 520, -367, -200), (near, 500, 600, -367, -199.8)));
+            Assert.All(chain.Points, point => Assert.Equal(600, point.X));
+            Assert.Equal(2, chain.Points.Count);
+        }
+    }
+
+    [Fact]
     public void AStiffenerAndAFinPlateWithASlantedEdgeAtOnePlaceShareOneChainToTheRealCorner()
     {
         // M.156 front view: a stiffener hanging under the girder (y -600..-594, x 500..700) and a fin

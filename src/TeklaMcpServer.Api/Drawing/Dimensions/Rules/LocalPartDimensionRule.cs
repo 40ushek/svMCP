@@ -22,16 +22,24 @@ internal sealed class LocalPartDimensionSettings
     /// <summary>Coordinate comparison tolerance in view units.</summary>
     public double SameCoordinateTolerance { get; }
 
+    /// <summary>
+    /// Parts are read together on one line only when every one of them ends within this distance
+    /// of where the line stands, in view units: a part ending farther away would need a witness
+    /// line across the member (M.190: a plate at 2085 read on a line at 5450).
+    /// </summary>
+    public double MergeReachViewUnits { get; }
+
     public LocalPartDimensionSettings(double abuttingGapViewUnits = 2.0, double minimumSegmentViewUnits = 3.0,
-        double repeatGapViewUnits = 300.0, double sameCoordinateTolerance = 0.5)
+        double repeatGapViewUnits = 300.0, double sameCoordinateTolerance = 0.5, double mergeReachViewUnits = 300.0)
     {
-        foreach (var value in new[] { abuttingGapViewUnits, minimumSegmentViewUnits, repeatGapViewUnits, sameCoordinateTolerance })
+        foreach (var value in new[] { abuttingGapViewUnits, minimumSegmentViewUnits, repeatGapViewUnits, sameCoordinateTolerance, mergeReachViewUnits })
             if (double.IsNaN(value) || double.IsInfinity(value) || value < 0)
                 throw new ArgumentOutOfRangeException(nameof(abuttingGapViewUnits), "Settings must be finite and non-negative.");
         AbuttingGapViewUnits = abuttingGapViewUnits;
         MinimumSegmentViewUnits = minimumSegmentViewUnits;
         RepeatGapViewUnits = repeatGapViewUnits;
         SameCoordinateTolerance = sameCoordinateTolerance;
+        MergeReachViewUnits = mergeReachViewUnits;
     }
 }
 
@@ -84,6 +92,8 @@ internal sealed class LocalPartDimensionRule(LocalPartDimensionSettings settings
         public bool Floating { get; } = floating;
         public double AlongFrom { get; set; } = alongFrom;
         public double AlongTo { get; set; } = alongTo;
+        /// <summary>The nearest end, to the line's side, of the parts read on this chain.</summary>
+        public double FirstEnd { get; set; } = alongTo;
         public List<(double Value, double Along)> Across { get; } = across;
         public List<int> PartIds { get; } = partIds;
     }
@@ -129,10 +139,15 @@ internal sealed class LocalPartDimensionRule(LocalPartDimensionSettings settings
             // share one chain instead of two lines on top of each other. When together they would
             // leave a segment too short to read, each keeps its own chain; the caller keeps their
             // lines apart.
+            // At one place means the line, which stands past the farthest end, is near every
+            // part's own end; overlapping alone is not enough: long parts overlap nearly everything,
+            // and merging through them would read parts from across the member on one line.
             var last = merged.LastOrDefault();
             if (last != null && chain.AlongFrom <= last.AlongTo + settings.SameCoordinateTolerance
+                && Math.Max(last.AlongTo, chain.AlongTo) - Math.Min(last.FirstEnd, chain.AlongTo) <= settings.MergeReachViewUnits
                 && Readable(last.Across.Concat(chain.Across)))
             {
+                last.FirstEnd = Math.Min(last.FirstEnd, chain.AlongTo);
                 last.AlongTo = Math.Max(last.AlongTo, chain.AlongTo);
                 last.Across.AddRange(chain.Across);
                 last.PartIds.AddRange(chain.PartIds);
@@ -145,7 +160,7 @@ internal sealed class LocalPartDimensionRule(LocalPartDimensionSettings settings
         var placed = new List<(double Along, double[] Across)>();
         foreach (var chain in merged.OrderBy(chain => chain.AlongTo))
         {
-            var own = Distinct(chain.Across);
+            var own = Distinct(chain.Across, chain.AlongTo);
             var across = own.Select(item => item.Value).ToArray();
             if (across.Length < 2 || across.Zip(across.Skip(1), (a, b) => b - a)
                     .Any(segment => segment < settings.MinimumSegmentViewUnits)) continue;
@@ -179,13 +194,28 @@ internal sealed class LocalPartDimensionRule(LocalPartDimensionSettings settings
         return across.Zip(across.Skip(1), (a, b) => b - a).All(segment => segment >= settings.MinimumSegmentViewUnits);
     }
 
-    private (double Value, double Along)[] Distinct(IEnumerable<(double Value, double Along)> values)
+    private (double Value, double Along)[] Distinct(IEnumerable<(double Value, double Along)> values, double line = double.NaN)
     {
+        // Coordinates within the tolerance of the first of a run are one coordinate. Of them a
+        // part's own point is preferred to a bare main-part face, and of several parts the one
+        // ending nearest the line: its witness line is the shortest. The run is formed first and
+        // its point chosen after, so a nearer part a fraction off the first value still wins.
         var result = new List<(double Value, double Along)>();
-        // At one coordinate a part's own point is preferred to a bare main-part face.
-        foreach (var item in values.OrderBy(item => item.Value).ThenBy(item => double.IsNaN(item.Along) ? 1 : 0))
-            if (result.Count == 0 || item.Value - result[result.Count - 1].Value > settings.SameCoordinateTolerance)
-                result.Add(item);
+        var run = new List<(double Value, double Along)>();
+        void Close()
+        {
+            if (run.Count == 0) return;
+            result.Add(run.OrderBy(item => double.IsNaN(item.Along) ? 1 : 0)
+                .ThenBy(item => double.IsNaN(line) || double.IsNaN(item.Along) ? 0 : Math.Abs(line - item.Along))
+                .ThenBy(item => item.Value).First());
+            run.Clear();
+        }
+        foreach (var item in values.OrderBy(item => item.Value))
+        {
+            if (run.Count > 0 && item.Value - run[0].Value > settings.SameCoordinateTolerance) Close();
+            run.Add(item);
+        }
+        Close();
         return result.ToArray();
     }
 }

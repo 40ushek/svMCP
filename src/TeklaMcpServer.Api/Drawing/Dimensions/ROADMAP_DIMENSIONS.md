@@ -121,6 +121,12 @@ ending nearest the line. Tests `LongPartsDoNotMergePartsFromAcrossTheMemberAndEv
 and `OfSeveralPartsAtOneCoordinateTheOneEndingNearestTheLineGivesThePoint`; both fail on the
 previous rule. The end chain 10 / 160 / 40 of the user's set (a plate and a stop meeting at
 the end, 5 apart) is not produced: they do not overlap, so they stay two chains.
+Review fix (2026-11-15): coordinates within the 0.5 tolerance are grouped first and the point
+chosen after, so a nearer part a fraction off the first value still gives the point (it lost
+when the exact value sorted first). The nearest-point test now runs with the part ids both
+ways round. Test `ANearerPartAFractionOffTheSameCoordinateStillGivesThePoint` fails on the
+previous selection. The M.190 end chain 10 / 160 / 40 remains open, so the M.190 case is
+only partly accepted.
 
 **Separate observation, same drawing, front view 2167.** The chains across the column at its
 top end (local 6 / 34 / 80 / 35 / 5 and 6 / 149 / 5, bolt chains 80 / 80 and 50 / 60 / 50)
