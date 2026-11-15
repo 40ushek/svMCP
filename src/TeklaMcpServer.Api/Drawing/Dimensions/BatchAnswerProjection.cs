@@ -24,7 +24,8 @@ public static class BatchAnswerProjection
             id = item.Id, side = item.Side, lineAt = item.LineAt,
             from = item.From, to = item.To, segments = item.Segments
         }),
-        finalReadError = result.FinalReadError
+        finalReadError = result.FinalReadError,
+        shorteningWarning = result.ShorteningWarning
     };
 
     /// <summary>
@@ -42,6 +43,7 @@ public static class BatchAnswerProjection
         var notVerified = result.Chains.Count(item => item.RenderedLineStatus == "not verified");
         if (notVerified > 0) answer["renderedLineNotVerified"] = notVerified;
         if (!string.IsNullOrEmpty(result.FinalReadError)) answer["finalReadError"] = result.FinalReadError;
+        if (!string.IsNullOrEmpty(result.ShorteningWarning)) answer["shorteningWarning"] = result.ShorteningWarning;
         return answer;
     }
 

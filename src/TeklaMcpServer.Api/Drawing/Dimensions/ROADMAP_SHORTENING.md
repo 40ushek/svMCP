@@ -1,7 +1,7 @@
 # Shortened Views Roadmap
 
-Created 2026-11-15, revised the same day after review. Status: step 0 in progress;
-mapper fixes and diagnostic capture implemented, placement not changed or deployed.
+Created 2026-11-15, revised the same day after review. Status: step 0 done (X on M.55, Y on M.190); write distance
+converted to the sheet in the batch; placement decisions still in model coordinates.
 
 This file owns one question: **how dimension lines and witness lines are placed on a view
 with shortening (cut parts)**, so that what the code decides matches what the sheet shows.
@@ -114,13 +114,51 @@ Everything below depends on these answers; guessing them is how the current faul
   visible boundaries and outside points. Zero-gap cut boundaries are deliberately ambiguous:
   both raw edges share a visual coordinate and the inverse retains its earlier-edge choice.
   No invertibility or visibility claim is made for a point inside a removed stretch.
-- The attempt to open M.190 timed out; M.55 was subsequently restored. Remaining gate:
+- M.190 (2026-11-15, user's 28-dimension set back on the sheet): views Vorne 2167 and Unten
+  1743 are shortened along Y (five visible stretches, kept gap 5 paper mm). All 28
+  identifiable sets lie where the mapper predicts, but none has its line in another visible
+  stretch than its points, so they do not tell the two hypotheses apart; no point lies in a
+  removed stretch. With the user's permission one temporary set was placed and deleted:
+  view 2167, points (80,1980) (0,1980) (-80,1980), offset down, distance 1760 (the agent's
+  80 / 80 chain whose model line is y 220, across the cut 550..1775). Drawn line at visual
+  -955 = visual(1980) 805 - 1760: **visual point + distance holds on the shortened Y axis
+  too**; mapping the model line (220) would have put it at 220, off by 1175. So the agent's
+  line, meant beside the column bottom, is drawn 1760 paper-scaled units below the point on
+  the sheet, far below the drawn member: this is the user's screenshot (points at C-C, line
+  at the very bottom). Writes must give the distance as measured on the sheet from the
+  point's drawn place.
+- The attempt to open M.190 by the tool timed out earlier; the user opened it by hand. Remaining gate:
   shortened-Y measurements on M.190, points near/inside a cut and drawn witness lines
   crossing a cut. No placement change is made on the basis of the M.55 result alone.
 - Validation: 25 mapper/text-box tests passed; isolated read-only Host build passed.
   Full suite in the build environment: 1788 passed, 1 skipped. A run under the sandbox's
   decimal-comma culture had four unrelated layout diagnostic-string assertion failures;
   the same binaries pass the full suite in the build environment. No bridge deployment.
+
+#### Write distance on the sheet — done in source 2026-11-15
+
+- `ViewShortening` (Context): the view's shortening captured into the context metadata
+  (`shortening`: state off / read / missing / unsupported, kept gap, visible boxes), so saved
+  cases replay it; a context without it reads as "missing", never as off.
+- `create_dimensions_batch` converts at one boundary: a distance read from the sheet (a
+  dimension already there) becomes a model distance (`ToModel`), and every write distance is
+  converted to the sheet (`ToSheet`: drawn line minus the first point's drawn place). Lines are
+  still decided in model coordinates (steps 2-3 open); only "read" converts.
+- Tests `ViewShorteningTests`: the measured M.190 case (bolts 1980, model line 220: Tekla is
+  given 585, not 1760), unchanged within one stretch and across the shortened axis, states.
+- Not converted yet: the single `create_dimension` tool and inclined chains.
+- Review fixes (2026-11-15): every distance of a batch is converted and checked before the
+  first write; a converted offset that is not finite or not positive refuses the batch with
+  the chain's key ("after the shortening conversion the offset is not valid; the line's place
+  relative to a cut is ambiguous"), never turned around. A valid offset does not prove the line
+  stands outside a cut. State "missing" writes as before and says so: `shortening` in the chain
+  answer, `shorteningWarning` in the batch answer, reported by the agent. State "unsupported"
+  (skewed cuts) writes nothing, naming the chains: no chain can be shown unaffected. A context
+  without a recorded state (saved cases, test contexts) is "unrecorded", never "off"; a live
+  read always records one. Tests: `SkewedCutsWriteNothingAndNameTheChains`,
+  `AnUnreadShorteningWritesAsBeforeAndSaysTheLinesAreNotChecked`,
+  `ALineThatLandsInACutRefusesTheWholeBatchBeforeAnyWrite`; the two refusals fail without their
+  checks.
 
 ### 1. One coordinate service per view, captured with the context
 

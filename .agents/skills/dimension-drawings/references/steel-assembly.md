@@ -42,6 +42,7 @@ load other references, source code or roadmaps for this run.
 8. Give a short final report: created/retained counts and view count; failed
    keys and refused views with reasons; any Bolt.readIncomplete. Say that
    section/end chains are provisional and line positions were not checked by eye.
+   Report a `shortening` warning of a view or a `shorteningWarning` of a batch as it is.
    Do not list successful or refused chains, segments or diagnostic fields
    unless requested.
 

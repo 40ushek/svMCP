@@ -308,7 +308,8 @@ internal sealed class TeklaViewDimensionContextReader(Model model)
             viewCoordinates = new[] { cs.Origin.X, cs.Origin.Y, cs.Origin.Z, cs.AxisX.X, cs.AxisX.Y, cs.AxisX.Z, cs.AxisY.X, cs.AxisY.Y, cs.AxisY.Z },
             displayCoordinates = new[] { display.Origin.X, display.Origin.Y, display.Origin.Z, display.AxisX.X, display.AxisX.Y, display.AxisX.Z, display.AxisY.X, display.AxisY.Y, display.AxisY.Z },
             depthWindow = depth.Box, depthError = depth.Error,
-            viewFrame = ViewFrame(view, scale)
+            viewFrame = ViewFrame(view, scale),
+            shortening = Shortening(view)
         };
         var boltApi = new TeklaDrawingBoltGeometryApi(model);
         var displayToGlobal = new TransformationPlane(display).TransformationMatrixToGlobal;
@@ -364,6 +365,26 @@ internal sealed class TeklaViewDimensionContextReader(Model model)
                 (box.MaxPoint.X - origin.X) * scale, (box.MaxPoint.Y - origin.Y) * scale];
         }
         catch { return null; }
+    }
+
+    // The view's shortening with its visible stretches, captured once with the context: a write
+    // converts its distance through it, and a saved case replays the same shortening.
+    private static object Shortening(View view)
+    {
+        try
+        {
+            var shortening = ViewShorteningAttributesReader.Read(view);
+            var boxes = shortening.CutParts && !shortening.CutSkewParts
+                ? DimensionTextBoxContextLoader.ReadVisibleAreaRestrictionBoxes(view)
+                    .Select(box => new[] { box.MinPoint.X, box.MinPoint.Y, box.MaxPoint.X, box.MaxPoint.Y }).ToArray()
+                : null;
+            return ViewShortening.Capture(shortening.CutParts, shortening.CutSkewParts,
+                shortening.SpaceBetweenCutPartsInViewCoordinates, boxes);
+        }
+        catch
+        {
+            return ViewShortening.Capture(true, false, 0, null);
+        }
     }
 
     public PartSolidGeometryInViewResult ReadPartSolidGeometry(int viewId, int modelId) =>

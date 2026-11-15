@@ -48,6 +48,8 @@ public sealed class ViewDimensionContext
     public string ContextId { get; } = "ctx_" + Guid.NewGuid().ToString("N");
     /// <summary>Tekla view type of the view this context was read from (FrontView, BottomView...).</summary>
     public string? ViewType { get; }
+    /// <summary>The view's shortening as captured with this context; converts write distances.</summary>
+    internal ViewShortening Shortening { get; }
     internal bool IsComplete => _complete;
     private readonly Func<ViewDimensionContextCase> _toCase;
 
@@ -101,6 +103,7 @@ public sealed class ViewDimensionContext
         _source = Freeze(source);
         _metadata = Freeze(metadata);
         ViewType = _metadata.TryGetProperty("viewType", out var type) ? type.GetString() : null;
+        Shortening = ViewShortening.Read(_metadata);
         _viewFrame = ReadViewFrame(_metadata);
         _exclusions = exclusions.Select(x => x.Id).ToArray();
         _partAttributes = Array.AsReadOnly(outline.Included.Concat(outline.Excluded).Concat(outline.Unclassified)
@@ -185,6 +188,8 @@ public sealed class ViewDimensionContext
             result["placement"] = Calculate(direction, points ?? throw new ArgumentException("placement requires points"), paperGapMm,
                 usePanelReference: normalizedRuleSet == "panel");
         if (Wants("scale")) result["scale"] = Scale;
+        if (wantsChain && Shortening.Warning is { } shorteningWarning)
+            result["shortening"] = new { state = Shortening.State, warning = shorteningWarning };
         if (Wants("parts")) result["parts"] = _parts;
         if (Wants("bolts")) result["bolts"] = _bolts;
         if (requested.Contains("boltchains"))

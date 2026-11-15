@@ -93,6 +93,8 @@ public sealed class CreateDimensionsBatchResult
     public List<BatchDimensionItemResult> Chains { get; set; } = [];
     public List<BatchDimensionReadback> FinalDimensions { get; set; } = [];
     public string? FinalReadError { get; set; }
+    /// <summary>Set when the view's shortening could not be read: written as before, not checked.</summary>
+    public string? ShorteningWarning { get; set; }
 }
 
 public sealed partial class ViewDimensionContextProvider
@@ -111,6 +113,14 @@ public sealed partial class ViewDimensionContextProvider
         // Resolve every point and placement before the first drawing mutation.
         var prepared = chains.Select(chain => PrepareBatchChain(batch, chain, 1)).ToArray();
         var before = _readDimensions(batch.ViewId);
+        // Lines are decided in model coordinates; distances on the sheet are converted at this one
+        // boundary: in, for a dimension already there; out, for every write (ROADMAP_SHORTENING).
+        var shortening = RequireContext(batch.ViewId, batch.ContextId).Shortening;
+        // Skewed cuts do not split into independent X and Y: no chain's line can be shown to be
+        // unaffected, so none is written.
+        if (shortening.State == ViewShortening.Unsupported)
+            throw new ArgumentException("View shortening with skewed cuts is not supported: the line positions of "
+                + string.Join(", ", chains.Select(chain => chain.Key)) + " cannot be checked; nothing was written");
         // A chain with its own points already on the sheet keeps the line it stands on, wherever an
         // earlier batch put it: found before its line is decided, so a repeated batch retains it
         // instead of writing it again on its planned line.
@@ -118,7 +128,8 @@ public sealed partial class ViewDimensionContextProvider
             if (prepared[i].Chain.ResolvedPoints != null && !prepared[i].Chain.Distance.HasValue
                 && FindMatching(before, prepared[i].Write, contained: false, ignoreDistance: true, requireUnique: true) is { } onSheet)
             {
-                prepared[i].Chain.PlannedDistance = onSheet.Item.Distance;
+                prepared[i].Chain.PlannedDistance = shortening.ToModel(prepared[i].Write.Request.Points,
+                    prepared[i].Write.Request.Direction, onSheet.Item.Distance);
                 prepared[i] = PrepareBatchChain(batch, prepared[i].Chain, 1);
             }
         foreach (var entry in prepared) entry.Chain.InRow = TakesRow(batch, entry.Chain, before);
@@ -142,7 +153,8 @@ public sealed partial class ViewDimensionContextProvider
                 ignoreDistance: true, requireUnique: true);
             if (existing != null)
             {
-                entry.Write = new PreparedDimensionWrite(entry.Write.Request, existing.Value.Item.Distance, null);
+                entry.Write = new PreparedDimensionWrite(entry.Write.Request,
+                    shortening.ToModel(entry.Write.Request.Points, entry.Write.Request.Direction, existing.Value.Item.Distance), null);
                 continue;
             }
             if (before.Groups.Any(group => GroupSide(group) == side && group.Items.Count > 0))
@@ -166,7 +178,23 @@ public sealed partial class ViewDimensionContextProvider
                 prepared[i] = PrepareBatchChain(batch, entry.Chain, row);
             }
         }
-        var result = new CreateDimensionsBatchResult { ViewId = batch.ViewId };
+        // Tekla draws the line at the first point's drawn place plus the distance, on the sheet.
+        // Every distance is converted and checked before the first write: a line chosen in model
+        // coordinates may land in or beyond a cut, and a distance that is no longer a valid offset
+        // (its sign changed, or nothing is left of it) is refused, never turned around. A valid one
+        // still does not prove the line stands outside a cut.
+        foreach (var entry in prepared)
+            entry.Write = new PreparedDimensionWrite(entry.Write.Request,
+                shortening.ToSheet(entry.Write.Request.Points, entry.Write.Request.Direction, entry.Write.Distance),
+                entry.Write.Placement);
+        var invalid = prepared.Where(entry => !DimensionWriteProtocol.Finite(entry.Write.Distance)
+            || entry.Write.Distance <= DimensionPlacementSettings.MinimumDistanceViewUnits).ToArray();
+        if (invalid.Length > 0)
+            throw new ArgumentException(string.Join("; ", invalid.Select(entry =>
+                $"Chain '{entry.Chain.Key}': after the shortening conversion the offset is not valid "
+                + $"({entry.Write.Distance.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}); "
+                + "the line's place relative to a cut is ambiguous")) + "; nothing was written");
+        var result = new CreateDimensionsBatchResult { ViewId = batch.ViewId, ShorteningWarning = shortening.Warning };
         var stopped = false;
 
         foreach (var entry in prepared)
