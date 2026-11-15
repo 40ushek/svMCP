@@ -66,6 +66,126 @@ another make a drawing ambiguous to the eye; the more crossings, the worse.
    carrying the middle plate). Extend the existing carry of `BoltLocationChainComposer` to
    the position chain and to sections rather than adding a second mechanism.
 
+## Local chains on long members: witness lines across the member (2026-11-15) — fixed in source
+
+**Symptom (user, M.190, view "Unten" 1743).** The chain `Local-10846516`, 10 / 160 / 40,
+stands at y 5450 on a column running y 16..5724, but its points lie at y 2085, 5370, 5370
+and 2870: witness lines 2500-3400 long run across half the column. On a shortened view they
+also cross the cut-out stretches, which made the user first suspect shortening. Removing the
+shortening gave the same 24 dimensions at the same places: shortening is not the cause.
+
+**Parts on that view.**
+
+| Part | X | Along the column (Y) |
+|---|---|---|
+| plate 11191455 | -90 | 300-365 |
+| plate 10847526 | -90 | 1955-2085 |
+| plate 10846516 | -90 | 3655-3785 |
+| plate 11190425 | -90 | 5375-5440 |
+| stops (2 + 2) 11334779 / 11335170, 11335045 / 11335265 | 80..120 | 370-2870 and 2870-5370 |
+
+The chain named after plate 10846516 (3655-3785) took x -90 from another plate, 10847526,
+at 2085; x 120 from the lower stop at 2870; the main part's faces at 5370, the end of the
+upper stop; and its line at 5370 + one gap. The plates at both ends (300-365, 5375-5440) got
+their own chains "10", correctly placed next to them.
+
+**Diagnosis, in `LocalPartDimensionRule.Calculate`.**
+1. *Merging is transitive through long parts.* Parts "at one place along the main part" are
+   merged when the next part starts before the merged chain ends. The stops, 2500 long and
+   meeting at 2870, overlap nearly every plate, so plates from different ends of the column
+   end up in one chain, and the chain's line goes to the end of the longest part.
+2. *Of several points at one coordinate, the first is kept, not the nearest to the line.*
+   `Distinct` keeps the first item per coordinate in list order (a part's point before a bare
+   main-part face). At x -90 there are four plates, at x 120 two stops: the one kept is
+   whichever came first, not the one where the line stands.
+
+**What the user's set had** (the 28 dimensions on M.190 before the agent ran): a "10" next to
+each plate on its own, its line one gap from that plate (e.g. 10 at y 1876 below the plate at
+1955-2085), and one 10 / 160 / 40 at the column's end, with short witness lines.
+
+**Fix, in the one rule, not a patch beside it.**
+1. A part joins a merged chain only if it reaches the place where that chain's line stands
+   (within a small tolerance); no merging through a chain of long parts. Parts that do not
+   reach it keep their own chain, or none where a neighbour already gives the same reading.
+2. Of several parts at one coordinate, the point of the one nearest the line is taken.
+3. Test on this case: a column, two stops meeting end to end, four plates at different
+   heights. Expected: each plate its own "10" next to it; 10 / 160 / 40 only at the end,
+   every witness line about one gap long. Criterion: simple to measure with a tape, short
+   witness lines from the part next to the line.
+
+Done in source 2026-11-15, in `LocalPartDimensionRule`: parts are merged only while every
+merged part ends within `MergeReachViewUnits` (300) of the place the line stands, so long
+parts no longer merge through; `Distinct` takes, of several parts at one coordinate, the one
+ending nearest the line. Tests `LongPartsDoNotMergePartsFromAcrossTheMemberAndEveryWitnessLineStartsNextToTheLine`
+(the M.190 case: four plates "10", two stops "40", every chain's points at its own part's end)
+and `OfSeveralPartsAtOneCoordinateTheOneEndingNearestTheLineGivesThePoint`; both fail on the
+previous rule. The end chain 10 / 160 / 40 of the user's set (a plate and a stop meeting at
+the end, 5 apart) is not produced: they do not overlap, so they stay two chains.
+
+**Separate observation, same drawing, front view 2167.** The chains across the column at its
+top end (local 6 / 34 / 80 / 35 / 5 and 6 / 149 / 5, bolt chains 80 / 80 and 50 / 60 / 50)
+stand at y 5450-5690, inside the column below its end at 5724; the user's set had them stacked
+beyond the end (5810-5916). Likely the same root (the local line placed at the end of the
+merged chain) plus the bolt "beside the group" rule treating a group 274 from the end as in
+the middle. To re-check after the fix above before any rule of its own.
+
+## How far a line may move from its points, and shortened views (2026-11-15) — open, needs a decision
+
+**Symptom (user, M.190, front view "Vorne" 2167, shortened).** The bolt chain from the main
+part `bolt-part-9527621-groups-10847814-Bottom`, 80 / 80 across the column, has its points at
+the bolts, y 1980 (by section C-C); its line stands at y 220, near the bottom of the column:
+witness lines 1760 long. The same at the top: `...-groups-10846805-Top`, bolts at 3760, line at
+5610, witness lines 1850. The user's own set had these lines right next to their bolts
+(80 / 80 at 1876 and 3600).
+
+**Why.** `BoltChainPlacement.Beside` moves the line beside the group and then clears every
+part in the way along the chain's span, without a limit (`ClearPast`, `skipUnder: false`):
+from the bolts at 1980 down past the plate the bolts stand on (1955-2085; the line would be at
+about 1875, as the user drew it), then past the lower stop (x -40..40, y 370-2870, 2500 long,
+reaching 1600 past the group), then past the plate at 300-365: line at 300 - one gap = 220.
+A long part reaching far past the group cannot sensibly be cleared; the user's set simply
+crosses it.
+
+**General, not only columns (user).** Timber panels have many long parts; there the shifts can
+be even larger. The local chains on M.190 (section above) had the same shape of fault: points
+taken far from where the line stands.
+
+**Shortened views (user: "the problem now is the shortening").** M.190's front view is
+shortened. Every placement decision (part bounds, clearing, rows, "beside the group") is made
+in unshortened view coordinates; the shortening is read only to switch off the view frame
+(`ViewDimensionContextProvider.ViewFrame`). On the sheet a line far from its points has
+witness lines running through cut-out stretches, and what is "in the way" or "how far" in
+model coordinates is not what the eye sees: a part cleared in model coordinates may lie in a
+removed stretch, and the drawn witness line length differs from the computed one. Removing the
+shortening on one view gave the same placements: the logic ignores shortening, the picture
+does not. Existing code to reuse: `Geometry/ViewShorteningAttributesReader` and
+`Geometry/ViewShorteningCoordinateMapper` (raw <-> visual, tested), already used for dimension
+text boxes, rendered-line verification and marks.
+
+**Direction, to decide.**
+1. *A limit on how far a line may move from its points*, as a setting (an option, user): past a
+   short part at the group the line moves; a part reaching farther than the limit past the
+   group is crossed, not cleared. Same idea as `LocalPartDimensionSettings.MergeReachViewUnits`
+   (300) for local chains; whether one setting serves both, and its default for steel and for
+   timber panels, is open.
+2. *Distances judged on the sheet in a shortened view*: clearing, reach and witness length
+   measured through `ViewShorteningCoordinateMapper` (visual coordinates), not in model
+   coordinates. Planned in its own file: [ROADMAP_SHORTENING.md](ROADMAP_SHORTENING.md).
+3. Acceptance: on M.190 the 80 / 80 chains stand next to their bolts (about 1875 and 3865) on
+   the shortened view; no witness line runs through a cut-out stretch; a timber panel case to
+   be chosen with the user.
+
+**A long witness line is itself a defect (user, 2026-11-15).** Dimensions like these must not
+have witness lines running far from their points, whatever rule placed them: it is hard to
+read and hard to measure with a tape. To fix as a check, not only per rule:
+- every placed dimension's witness lines are measured from the read model (`LeadLineMain`,
+  `LeadLineSecond` per segment, already in `get_drawing_dimensions`);
+- a witness line longer than a limit (a setting; a few paper gaps by default) is reported, in
+  the agent's report and in tests of the rules that place lines;
+- a survey over other drawings (M.298, M.187, M.116, M.394, M.190 and a timber panel) lists
+  the dimensions with long witness lines, to see where else this happens before choosing the
+  limit and the fix.
+
 ## Correctness and architecture work order (2026-11-14)
 
 Authorized order: record this plan first, then implement in the following stages.
