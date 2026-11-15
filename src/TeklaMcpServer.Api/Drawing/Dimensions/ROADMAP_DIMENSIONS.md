@@ -1,5 +1,71 @@
 # Dimensions Roadmap
 
+## Readability of parallel chains (2026-11-14) — step 1 done in source
+
+**Criteria (user).** The first criterion of any placement is that a worker measures it as
+simply as possible, preferably with a tape: visible edges, one reference (the main part),
+sums that match. The second: extension lines of one chain crossing the dimension lines of
+another make a drawing ambiguous to the eye; the more crossings, the worse.
+
+**Cases (M.116, user's rearrangement on the sheet).**
+- Front view, bottom side, nearest first: 2862 / 2858, then 5720, then the bolt position
+  chain 40 / 270 / 190 / 4720 / 190 / 270 / 40. Each of the six bolt columns' extension
+  lines crosses both inner lines: about 12 crossings. The user put the bolt chain nearest,
+  2862 / 2858 next, 5720 outermost: one crossing left (the middle plate's point inside 4720).
+- Section, bottom side: 120 / 80 nearer, 20 / 50 / 130 outside: the bolts' extension lines
+  cross 120 / 80. Swapped, one crossing is left: the point -40 of 120 / 80 lies inside the
+  130 of the bolt chain. Row order cannot remove it; only one chain with every point can
+  (20 / 50 / 50 / 80).
+
+**What exists (survey 2026-11-14).**
+- Geometry of every placed dimension: per segment `DimensionLine`, `LeadLineMain`,
+  `LeadLineSecond`, `TextBounds` (`TeklaDrawingDimensionsApi.Query.cs`,
+  `BuildDimensionSegmentSnapshot`), carried into `DimensionItem` and `DimensionContext`.
+- Stacks of parallel chains on a side: `arrange_dimensions` (`DimensionGroupSpacingAnalysis`
+  `BuildStacks`, `DimensionStackAlignment`, `DimensionGroupArrangementPlan`) aligns and spaces
+  them but keeps their current order.
+- Rows in a batch: `ViewDimensionContextProvider.Batch.cs` `CreateBatch` numbers rows per side
+  in request order; `InTheWay` and `BoltChainRowPlanner.NextFreeRow` only keep lines from
+  landing on each other. The preview's `[location, overall]` order is list order, not a rule.
+- Merging: `combine_dimensions` (placed dimensions), `BoltLocationChainComposer` (preview:
+  a location chain carrying its part's bolts), `DimensionLayoutPolicy` (richer/poorer marks).
+- Missing: any rule for row order, and any check of extension lines crossing other chains.
+
+**Work order.**
+1. **Row order by rule.** On each side, the chain with the most points nearest the part,
+   coarser chains further out, the overall always outermost, whatever order the request
+   lists the keys in. In the batch's row assignment, with `arrange_dimensions` keeping the
+   same order for placed dimensions. Done when the M.116 front view and section come out as
+   the user arranged them.
+   Done in source 2026-11-14: `DimensionRowOrder` holds the rule; `CreateBatch` numbers the
+   rows of each side in that order. A chain with its own points (a bolt chain, a carried
+   location) takes a row too when the preview planned its line past the outline, on a side
+   with no dimensions yet; it is then placed like the side's other chains. Lines beside their
+   group inside the outline, local and inclined chains and given distances keep their own
+   line, and rows still step past them. `arrange_dimensions` is not changed yet.
+   Tests: `TheBatchStacksASidesChainsByPointsNearestFirstWithTheOverallOutermost`,
+   `RowOrderPutsMorePointsNearerAndTheOverallOutermostKeepingTiesInOrder`.
+   Review fixes (2026-11-14): a chain with its own points already on the sheet is found
+   before its line is decided and keeps the line it stands on, so a repeated batch retains
+   it instead of writing a duplicate on its planned line; a row is measured from the first
+   point written, as Tekla offsets it, not from the point nearest along the chain (they
+   differ for a position chain of a member drawn the other way); the rule is a heuristic
+   that reduces crossings, not a guarantee. Tests:
+   `ARepeatedBatchRetainsTheChainsItMovedIntoRowsInsteadOfWritingThemAgain`,
+   `ARowIsMeasuredFromTheFirstPointWrittenNotTheNearestAlongTheChain`; both fail without
+   their fix.
+   Placed by the dimension agent on M.116: front view bottom, nearest first, bolt position
+   chain, 2862 / 2858, 5720; section bottom 20 / 50 / 130 then 120 / 80, as the user
+   arranged them by hand.
+2. **Crossing count — deferred, not needed now (user, 2026-11-14).** The row order removes
+   most crossings and tests check the order directly. Per view, how many extension lines
+   cross a dimension line of another chain, from the existing segment geometry, should
+   alternatives ever have to be compared automatically.
+3. **Merging chains of one side.** Chains of one side with the same ends become one chain
+   with every point (section M.116: 20 / 50 / 50 / 80; front view: the bolt position chain
+   carrying the middle plate). Extend the existing carry of `BoltLocationChainComposer` to
+   the position chain and to sections rather than adding a second mechanism.
+
 ## Correctness and architecture work order (2026-11-14)
 
 Authorized order: record this plan first, then implement in the following stages.

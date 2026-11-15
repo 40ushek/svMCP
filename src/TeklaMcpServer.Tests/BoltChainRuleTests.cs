@@ -264,7 +264,8 @@ public sealed class BoltChainRuleTests
 
         // No position chain runs on a section; Position bolts to: Main part still locates the plate's
         // bolts from the channel: the chain ends on the web's outer face, not on the plate's edge.
-        var candidates = BoltChainCandidates.Build(snapshot, [10, 11], [10], contours, (_, _, _) => true, new BoltChainSettings());
+        var candidates = BoltChainCandidates.Build(snapshot, [10, 11], [10], contours, (_, _, _) => true, new BoltChainSettings(),
+            section: true);
         var own = candidates.Single(c => c.Key == "bolt-part-11-groups-42-Bottom");
         Assert.Equal(new[] { 20d, 50d, 124d }, own.Segments);
         var fromMain = candidates.Single(c => c.Key == own.OverMainPartChain);
@@ -273,19 +274,56 @@ public sealed class BoltChainRuleTests
         Assert.Null(fromMain.BuiltRefusal);
         Assert.Equal(new[] { 20d, 50d, 130d }, fromMain.Segments);
         Assert.Equal(new[] { -160d, 40d }, new[] { fromMain.Points[0].X, fromMain.Points[fromMain.Points.Count - 1].X });
-        // Across the tongue the bolts stand within the channel's height: the plate's own chain stays.
-        Assert.Null(candidates.Single(c => c.Key == "bolt-part-11-groups-42-Left").OverMainPartChain);
+        // Across the tongue the bolts stand within the channel's height: located from its flanges,
+        // 50 / 150 between the flanges' outer faces (the sum its height), instead of the plate's 30 / 30.
+        var ownAcross = candidates.Single(c => c.Key == "bolt-part-11-groups-42-Left");
+        Assert.Equal(new[] { 30d, 30d }, ownAcross.Segments);
+        var across = candidates.Single(c => c.Key == ownAcross.OverMainPartChain);
+        Assert.Equal("bolt-part-10-groups-42-Left", across.Key);
+        Assert.Equal(new[] { 50d, 150d }, across.Segments);
+        Assert.Equal(new[] { -100d, 100d }, new[] { across.Points[0].Y, across.Points[across.Points.Count - 1].Y });
 
         // Selection places the chain from the main part and leaves the plate's own one out.
         var decisions = BoltChainSelectionPlanner.Select(new BoltChainRule(new BoltChainSettings()).Evaluate(candidates), null, _ => false);
         Assert.True(decisions.Single(d => d.Candidate.Key == fromMain.Key).Create);
         Assert.False(decisions.Single(d => d.Candidate.Key == own.Key).Create);
+        Assert.True(decisions.Single(d => d.Candidate.Key == across.Key).Create);
+        Assert.False(decisions.Single(d => d.Candidate.Key == ownAcross.Key).Create);
 
         // Position bolts to: None keeps the plate's own chain alone.
         var none = BoltChainCandidates.Build(snapshot, [10, 11], [10], contours, (_, _, _) => true,
-            new BoltChainSettings(positionBoltsTo: BoltPositionTo.None));
+            new BoltChainSettings(positionBoltsTo: BoltPositionTo.None), section: true);
         Assert.DoesNotContain(none, c => c.Key == "bolt-part-10-groups-42-Bottom");
         Assert.Null(none.Single(c => c.Key == "bolt-part-11-groups-42-Bottom").OverMainPartChain);
+        Assert.Null(none.Single(c => c.Key == "bolt-part-11-groups-42-Left").OverMainPartChain);
+    }
+
+    [Fact]
+    public void AChainFromTheMainPartKeepsItsEndsOnTheMainPartWhenTheLineMovesBesideTheBolts()
+    {
+        // The main part 0..100 x 0..100; a secondary part 0..100 x -100..300 reaching far past its
+        // bolts at y 150 on both sides, so the line would move beside them and take the ends along
+        // the secondary part's edges to y 150, off the main part.
+        var group = new BoltGroupGeometry { ModelId = 42, Shape = "BoltArray", FirstPosition = [30, 150, 0],
+            SecondPosition = [70, 150, 0], Axis = [0, 0, 1], PartToBeBoltedId = 11,
+            Positions = [new() { Index = 0, Point = [30, 150, 0] }, new() { Index = 1, Point = [70, 150, 0] }] };
+        var contours = new Dictionary<int, IReadOnlyList<OutlineTreeNodeResult>> {
+            [10] = [new OutlineTreeNodeResult { Polygon = [[0, 0], [100, 0], [100, 100], [0, 100]] }],
+            [11] = [new OutlineTreeNodeResult { Polygon = [[0, -100], [100, -100], [100, 300], [0, 300]] }]
+        };
+        var snapshot = ViewBoltGeometrySnapshot.Capture(7, [10, 11], id => new() {
+            Success = true, ViewId = 7, PartId = id, BoltGroups = id == 11 ? [group] : []
+        }, new DepthBox(-1000, -1000, -1000, 1000, 1000, 1000), point => point, true).Answer;
+        var candidates = BoltChainCandidates.Build(snapshot, [10, 11], [10], contours, (_, _, _) => true,
+            new BoltChainSettings(), lineGap: 80, section: true);
+        var fromMain = candidates.Where(c => c.MainPart && c.Kind == BoltChainCandidate.PartKind && c.Axis == 0).ToArray();
+        Assert.NotEmpty(fromMain);
+        foreach (var chain in fromMain)
+            foreach (var end in new[] { chain.Points[0], chain.Points[chain.Points.Count - 1] })
+            {
+                Assert.InRange(end.X, 0, 100);
+                Assert.InRange(end.Y, 0, 100);
+            }
     }
 
     [Theory]
@@ -550,15 +588,123 @@ public sealed class BoltChainRuleTests
         Assert.Equal(8 * 10, part.GetProperty("distance").GetDouble(), 6);
         Assert.Equal(-76, part.GetProperty("points")[0][1].GetDouble(), 6);
 
-        var writes = new List<CreateDimensionRequest>();
-        var provider = Provider(context, writes);
+        // The line stands past the outline, so it takes the side's first row: one gap below the beam.
+        var writes = new List<(CreateDimensionRequest Request, double Distance)>();
+        var provider = new ViewDimensionContextProvider(() => "drawing-a", (_, _) => context, () => { },
+            (request, distance) => { writes.Add((request, distance)); return new() { Created = true, DimensionId = 101 }; },
+            readDimensions: _ => new GetDimensionsResult(), validateAttributes: _ => { });
+        provider.Get(7);
         provider.CreateBatch(new CreateDimensionsBatchRequest {
             ViewId = 7, ContextId = context.ContextId, RuleSet = "steel",
             Chains = [new() { Preview = "bolt-part-10-groups-42-Bottom" }]
         });
         var write = Assert.Single(writes);
-        Assert.Equal(12, write.Points.Length);
-        Assert.Equal(80, write.Distance!.Value, 6);
+        Assert.Equal(12, write.Request.Points.Length);
+        Assert.Equal(80, write.Distance, 6);
+    }
+
+    [Fact]
+    public void TheBatchStacksASidesChainsByPointsNearestFirstWithTheOverallOutermost()
+    {
+        // Whatever order the keys come in, the chain with the most points stands nearest the part,
+        // coarser ones further out, the overall outermost (user, 2026-11-14, M.116). The end plate
+        // reaches up, not down, so the bolt line stands past the outline and takes a row too.
+        var context = DimensionChainPreviewTests.Context(76, midEnd: true, bolts: SnapshotOf(Group(42, 20, -40)));
+        var bottom = context.Query("chain").GetProperty("chainPreview").EnumerateArray()
+            .Where(row => row.GetProperty("side").GetString() is "Bottom" or "Bolt")
+            .SelectMany(row => row.GetProperty("chains").EnumerateArray())
+            .Where(chain => !chain.GetProperty("incomplete").GetBoolean()
+                && chain.GetProperty("direction").GetString() is "0,-1,0" or "horizontal-down")
+            .Select(chain => (Key: chain.GetProperty("key").GetString()!,
+                Overall: chain.TryGetProperty("kind", out var kind) && kind.GetString() == "overall"))
+            .ToArray();
+        Assert.Contains(bottom, chain => chain.Overall);
+        Assert.Contains(bottom, chain => chain.Key == "bolt-part-10-groups-42-Bottom");
+        var writes = new List<(CreateDimensionRequest Request, double Distance)>();
+        var provider = new ViewDimensionContextProvider(() => "drawing-a", (_, _) => context, () => { },
+            (request, distance) => { writes.Add((request, distance)); return new() { Created = true, DimensionId = 100 + writes.Count }; },
+            readDimensions: _ => new GetDimensionsResult(), validateAttributes: _ => { });
+        provider.Get(7);
+        // The overall first and the bolt chain last: the request order is the wrong one on purpose.
+        var keys = bottom.OrderBy(chain => chain.Overall ? 0 : 1).ThenBy(chain => chain.Key.StartsWith("bolt") ? 1 : 0)
+            .Select(chain => chain.Key).ToArray();
+        provider.CreateBatch(new CreateDimensionsBatchRequest {
+            ViewId = 7, ContextId = context.ContextId, RuleSet = "steel",
+            Chains = keys.Select(key => new BatchDimensionChain { Preview = key }).ToList()
+        });
+        Assert.Equal(keys.Length, writes.Count);
+        Assert.True(keys.Length >= 3);
+        // A bottom line stands at the first point's y less the distance: higher is nearer the part.
+        var lines = writes.Zip(keys, (write, key) => (Key: key, Points: write.Request.Points.Length / 3,
+            Overall: bottom.Single(chain => chain.Key == key).Overall, Line: write.Request.Points[1] - write.Distance)).ToArray();
+        foreach (var a in lines)
+            foreach (var b in lines)
+            {
+                if (a.Overall && !b.Overall) Assert.True(a.Line < b.Line, $"{a.Key} must stand outside {b.Key}");
+                if (!a.Overall && !b.Overall && a.Points > b.Points)
+                    Assert.True(a.Line > b.Line, $"{a.Key} ({a.Points} points) must stand nearer than {b.Key} ({b.Points})");
+            }
+    }
+
+    [Fact]
+    public void ARepeatedBatchRetainsTheChainsItMovedIntoRowsInsteadOfWritingThemAgain()
+    {
+        // The first batch moves the bolt chain from its planned line into its row; a repeated batch
+        // must find it there, not write it again on the planned line.
+        var context = DimensionChainPreviewTests.Context(76, midEnd: true, bolts: SnapshotOf(Group(42, 20, -40)));
+        var keys = BottomKeys(context);
+        var writes = new List<(CreateDimensionRequest Request, double Distance)>();
+        var sheet = new GetDimensionsResult();
+        var provider = new ViewDimensionContextProvider(() => "drawing-a", (_, _) => context, () => { },
+            (request, distance) => { writes.Add((request, distance)); return new() { Created = true, DimensionId = 100 + writes.Count }; },
+            readDimensions: _ => sheet, validateAttributes: _ => { });
+        provider.Get(7);
+        CreateDimensionsBatchRequest Batch() => new() { ViewId = 7, ContextId = context.ContextId, RuleSet = "steel",
+            Chains = keys.Select(key => new BatchDimensionChain { Preview = key }).ToList() };
+        provider.CreateBatch(Batch());
+        Assert.Equal(keys.Length, writes.Count);
+        sheet = new GetDimensionsResult { Groups = writes.Select((write, index) => new DimensionGroupInfo {
+            DimensionType = "Horizontal", TopDirection = -1,
+            Items = [new DimensionItemInfo {
+                Id = 100 + index + 1, DimensionType = "Horizontal", Distance = write.Distance,
+                ReferenceLine = new DrawingLineInfo { StartY = write.Request.Points[1] - write.Distance, EndY = write.Request.Points[1] - write.Distance },
+                PointList = Enumerable.Range(0, write.Request.Points.Length / 3).Select(i => new DrawingPointInfo {
+                    X = write.Request.Points[3 * i], Y = write.Request.Points[3 * i + 1], Order = i }).ToList(),
+                LengthList = [Math.Abs(write.Request.Points[3] - write.Request.Points[0])]
+            }]
+        }).ToList() };
+        var again = provider.CreateBatch(Batch());
+        Assert.Equal(keys.Length, writes.Count);
+        Assert.All(again.Chains, chain => Assert.Equal("retained", chain.Status));
+    }
+
+    [Theory]
+    [InlineData("0,-1,0", -76d, 80d)]
+    [InlineData("0,1,0", 76d, 80d)]
+    public void ARowIsMeasuredFromTheFirstPointWrittenNotTheNearestAlongTheChain(string direction, double firstAcross, double expected)
+    {
+        // A position chain of a member drawn the other way starts at its far end (x 1000) on the
+        // beam's edge; its next point, a bolt at x 20, stands at y -40 and is the one the outline
+        // placement measures from. The line at y -156 (or 156 on top) must be offset from the first point.
+        var chain = new BatchDimensionChain { Direction = direction, ResolvedPoints = [1000, firstAcross, 0, 20, -40, 0] };
+        var line = direction == "0,-1,0" ? -156d : 156d;
+        var placement = new TeklaMcpServer.Api.Drawing.Dimensions.DimensionPlacementCalculation(8, 80, 10, -40, line, Math.Abs(line - -40));
+        Assert.Equal(expected, ViewDimensionContextProvider.FromFirstPoint(placement, chain), 6);
+    }
+
+    private static string[] BottomKeys(ViewDimensionContext context) => context.Query("chain").GetProperty("chainPreview").EnumerateArray()
+        .Where(row => row.GetProperty("side").GetString() is "Bottom" or "Bolt")
+        .SelectMany(row => row.GetProperty("chains").EnumerateArray())
+        .Where(chain => !chain.GetProperty("incomplete").GetBoolean()
+            && chain.GetProperty("direction").GetString() is "0,-1,0" or "horizontal-down"
+            && (!chain.TryGetProperty("viewClass", out var viewClass) || viewClass.GetString() == "Plan"))
+        .Select(chain => chain.GetProperty("key").GetString()!).ToArray();
+
+    [Fact]
+    public void RowOrderPutsMorePointsNearerAndTheOverallOutermostKeepingTiesInOrder()
+    {
+        var chains = new[] { (Points: 2, Overall: true), (Points: 3, Overall: false), (Points: 8, Overall: false), (Points: 3, Overall: false) };
+        Assert.Equal(new[] { 2, 1, 3, 0 }, DimensionRowOrder.Order(chains, chain => chain.Points, chain => chain.Overall));
     }
 
     [Fact]

@@ -862,6 +862,22 @@ Steps 1-5 done on 2026-11-13.
     20 / 50 / 50, shorter to measure from beside the bolts but on two narrow edges. The far
     edge stays for now; a setting for the near edge only if other drawings ask for it.
     The main criterion for choosing: what a worker measures most simply, with a tape.
+  - Every direction (user, 2026-11-14: "they should be tied in all directions"). On a
+    section or an end view (now passed explicitly to `BoltChainCandidates.Build` as
+    `section`, not inferred from a missing position chain) `AddFromMainPart` also locates
+    the bolts along the axis where they stand within the main part: from its two edges
+    across the chain. M.116 section: 30 / 30 across the plate's tongue becomes 50 / 150
+    from the channel's flanges (sum 200, its height). The checked-in `section` and `end`
+    fixtures were updated for this reviewed change only: plate 11's two chains (40 / 40,
+    55 / 80 / 55) are now refused as dimensioned from the main part, which gives
+    520 / 380 and 60 / 80 / 60; nothing else in them changed.
+    Review fix (2026-11-14): the ends meant to stand on the main part (the far one past it,
+    both within it) are checked as finally placed, after `Beside` moved the line beside the
+    bolts along the secondary part's edges; an end moved off the main part keeps the chain on
+    its unmoved points, and where those do not stand on it either there is no replacement.
+    One check, `OnMainPartEdge`, serves `AddAcross` too. Test:
+    `AChainFromTheMainPartKeepsItsEndsOnTheMainPartWhenTheLineMovesBesideTheBolts` (fails
+    without the fix).
   - M.187 bottom view: bolts seen from below are classed `Side` and dropped; the
     position chain starts at 0 instead of -10.
   - Optional `Side` bolt chains: the user may want them; not now.

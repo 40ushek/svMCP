@@ -43,6 +43,18 @@ public sealed class BatchDimensionChain
     // Final view coordinates of a preview chain that carries its own points (an inclined chain).
     [System.Text.Json.Serialization.JsonIgnore]
     internal double[]? ResolvedPoints { get; set; }
+    // The line the preview planned for a chain with its own points; kept unless the chain stands
+    // past the outline, where it takes its row among the side's chains instead.
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal double? PlannedDistance { get; set; }
+    // The preview's chain kind ("overall", "location"...): the overall goes to the outermost row.
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal string? PreviewKind { get; set; }
+    // A chain with its own points that takes a row beyond the outline (decided by the batch).
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal bool InRow { get; set; }
+    internal int PointCount => ResolvedPoints != null ? ResolvedPoints.Length / 3 : PointIds?.Length ?? 0;
+    internal bool Overall => string.Equals(PreviewKind, "overall", StringComparison.Ordinal);
 }
 
 public sealed class BatchDimensionItemResult
@@ -99,17 +111,29 @@ public sealed partial class ViewDimensionContextProvider
         // Resolve every point and placement before the first drawing mutation.
         var prepared = chains.Select(chain => PrepareBatchChain(batch, chain, 1)).ToArray();
         var before = _readDimensions(batch.ViewId);
-        // The lines of the chains with their own distance (bolt, local, inclined, given ones), in
-        // whatever order the batch lists them: an automatic chain never lands on one of them.
-        var taken = prepared.Where(entry => entry.Chain.Distance.HasValue)
+        // A chain with its own points already on the sheet keeps the line it stands on, wherever an
+        // earlier batch put it: found before its line is decided, so a repeated batch retains it
+        // instead of writing it again on its planned line.
+        for (var i = 0; i < prepared.Length; i++)
+            if (prepared[i].Chain.ResolvedPoints != null && !prepared[i].Chain.Distance.HasValue
+                && FindMatching(before, prepared[i].Write, contained: false, ignoreDistance: true, requireUnique: true) is { } onSheet)
+            {
+                prepared[i].Chain.PlannedDistance = onSheet.Item.Distance;
+                prepared[i] = PrepareBatchChain(batch, prepared[i].Chain, 1);
+            }
+        foreach (var entry in prepared) entry.Chain.InRow = TakesRow(batch, entry.Chain, before);
+        // The lines of the chains that keep their own distance (local, inclined, bolt lines beside
+        // their group, given ones): a chain in a row never lands on one of them.
+        var taken = prepared.Where(entry => KeepsLine(entry.Chain))
             .Select(entry => LineOf(entry.Write, Side(entry.Chain.Direction))).Where(line => line != null)
             .Select(line => line!.Value).ToList();
         var rows = new Dictionary<string, int>();
-        for (var i = 0; i < prepared.Length; i++)
+        // Rows per side by one rule, whatever order the request lists the keys in.
+        foreach (var i in DimensionRowOrder.Order(prepared, entry => entry.Chain.PointCount, entry => entry.Chain.Overall))
         {
             var entry = prepared[i];
             var side = Side(entry.Chain.Direction);
-            if (entry.Chain.Distance.HasValue) continue;
+            if (KeepsLine(entry.Chain)) continue;
             rows.TryGetValue(side, out var row);
             rows[side] = ++row;
             if (entry.Chain.PaperGapMm.HasValue) continue;
@@ -256,6 +280,44 @@ public sealed partial class ViewDimensionContextProvider
         return result;
     }
 
+    // A chain keeps its own line when the caller gave a distance, or when it carries its own points
+    // and does not stand past the outline (a local or inclined chain, bolt lines beside their group).
+    private static bool KeepsLine(BatchDimensionChain chain) =>
+        chain.Distance.HasValue || chain.ResolvedPoints != null && !chain.InRow;
+
+    // A chain with its own points takes a row beyond the outline where the preview planned its line
+    // there already: on an axis side, at least as far out as the first row, and on a side the sheet
+    // has no dimensions on yet (there the planned line stays, as before).
+    private bool TakesRow(CreateDimensionsBatchRequest batch, BatchDimensionChain chain, GetDimensionsResult before)
+    {
+        if (chain.ResolvedPoints == null || chain.Distance.HasValue || chain.PlannedDistance is not { } planned
+            || Axis(chain.Direction) == null) return false;
+        var side = Side(chain.Direction);
+        if (before.Groups.Any(group => GroupSide(group) == side && group.Items.Count > 0)) return false;
+        return planned >= FromFirstPoint(RowPlacement(batch, chain, 1), chain) - DimensionPlacementSettings.VerificationToleranceViewUnits;
+    }
+
+    // The outline placement measures from the point with the smallest coordinate along the chain;
+    // Tekla offsets the line from the first point written, which for a chain with its own points
+    // may be the other end (a position chain of a member drawn the other way). Same line, offset
+    // from the first point.
+    internal static double FromFirstPoint(DimensionPlacementCalculation placement, BatchDimensionChain chain)
+    {
+        var side = Side(chain.Direction);
+        var across = side is "Top" or "Bottom" ? chain.ResolvedPoints![1] : chain.ResolvedPoints![0];
+        return side is "Top" or "Right" ? placement.TargetLineCoordinate - across : across - placement.TargetLineCoordinate;
+    }
+
+    // A preview chain with its own points names its side as a vector; the outline placement takes
+    // the side's name.
+    private DimensionPlacementCalculation RowPlacement(CreateDimensionsBatchRequest batch, BatchDimensionChain chain, int row) =>
+        RequireContext(batch.ViewId, batch.ContextId).Calculate(Side(chain.Direction) switch {
+                "Top" => "horizontal", "Bottom" => "horizontal-down", "Left" => "vertical-left", _ => "vertical" },
+            chain.ResolvedPoints!,
+            DimensionPlacementSettings.ResolvePaperGapMm(row, chain.PaperGapMm),
+            !string.IsNullOrWhiteSpace(batch.RuleSet)
+                && TeklaMcpServer.Shared.DimensionPreviewQuestions.NormalizeRuleSet(batch.RuleSet) == "panel");
+
     private BatchDimensionChain[] ResolveBatchChains(CreateDimensionsBatchRequest batch)
     {
         var references = batch.Chains.Where(chain => chain?.Preview != null).ToArray();
@@ -296,8 +358,8 @@ public sealed partial class ViewDimensionContextProvider
                     Key = string.IsNullOrWhiteSpace(chain.Key) ? chain.Preview : chain.Key,
                     Direction = selected.GetProperty("direction").GetString()!,
                     AttributesFile = chain.AttributesFile ?? selected.GetProperty("attributesFile").GetString()!,
-                    Distance = chain.Distance ?? selected.GetProperty("distance").GetDouble(),
-                    DimensionType = chain.DimensionType,
+                    Distance = chain.Distance, PlannedDistance = selected.GetProperty("distance").GetDouble(),
+                    PreviewKind = Kind(selected), DimensionType = chain.DimensionType,
                     ResolvedPoints = selected.GetProperty("points").EnumerateArray()
                         .SelectMany(point => new[] { point[0].GetDouble(), point[1].GetDouble(), 0d }).ToArray()
                 };
@@ -312,12 +374,16 @@ public sealed partial class ViewDimensionContextProvider
                 PointIds = ids, Direction = selected.GetProperty("direction").GetString()!,
                 AttributesFile = chain.AttributesFile ?? defaultAttributes,
                 AttributesFallback = chain.AttributesFile == null ? fallback : null,
-                Distance = chain.Distance, PaperGapMm = chain.PaperGapMm, DimensionType = chain.DimensionType
+                Distance = chain.Distance, PaperGapMm = chain.PaperGapMm, DimensionType = chain.DimensionType,
+                PreviewKind = Kind(selected)
             };
         }).ToArray();
         DimensionPreviewPlans.RequireSameSheet(plan, _readSheet);
         return resolved;
     }
+
+    private static string? Kind(System.Text.Json.JsonElement chain) =>
+        chain.TryGetProperty("kind", out var kind) && kind.ValueKind == System.Text.Json.JsonValueKind.String ? kind.GetString() : null;
 
     // The preview names a default attributes file per chain kind ("overall" for an overall).
     // A model without that file gets the standard one instead of a refused batch; a file the
@@ -408,7 +474,10 @@ public sealed partial class ViewDimensionContextProvider
         {
             request.ContextId = string.Empty;
             request.Points = chain.ResolvedPoints;
-            write = new PreparedDimensionWrite(request, chain.Distance!.Value, null);
+            // In a row it is placed as every chain of its side is; otherwise on its own line.
+            var placement = chain.InRow ? RowPlacement(batch, chain, row) : null;
+            write = new PreparedDimensionWrite(request,
+                chain.Distance ?? (placement != null ? FromFirstPoint(placement, chain) : chain.PlannedDistance!.Value), placement);
         }
         else write = Prepare(request);
         var error = DimensionWriteProtocol.Validate(request.Points, write.Distance);

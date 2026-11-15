@@ -14,14 +14,14 @@ internal static class BoltChainCandidates
     internal static IReadOnlyList<BoltChainCandidate> Build(JsonElement snapshot, IReadOnlyCollection<int> includedPartIds,
         IReadOnlyCollection<int> mainPartIds, IReadOnlyDictionary<int, IReadOnlyList<OutlineTreeNodeResult>>? contours,
         Func<int, int, double[], bool> edgeConfirmed, BoltChainSettings settings, DimensionCoordinateSettings? coordinateSettings = null,
-        double lineGap = 0, double[]? mainStart = null, double[]? mainEnd = null)
+        double lineGap = 0, double[]? mainStart = null, double[]? mainEnd = null, bool section = false)
         => Build(BoltSnapshotInput.Read(snapshot), includedPartIds, mainPartIds, contours, edgeConfirmed, settings,
-            coordinateSettings, lineGap, mainStart, mainEnd);
+            coordinateSettings, lineGap, mainStart, mainEnd, section);
 
     internal static IReadOnlyList<BoltChainCandidate> Build(BoltSnapshotInput snapshot, IReadOnlyCollection<int> includedPartIds,
         IReadOnlyCollection<int> mainPartIds, IReadOnlyDictionary<int, IReadOnlyList<OutlineTreeNodeResult>>? contours,
         Func<int, int, double[], bool> edgeConfirmed, BoltChainSettings settings, DimensionCoordinateSettings? coordinateSettings = null,
-        double lineGap = 0, double[]? mainStart = null, double[]? mainEnd = null)
+        double lineGap = 0, double[]? mainStart = null, double[]? mainEnd = null, bool section = false)
     {
         var tolerance = (coordinateSettings ?? new DimensionCoordinateSettings()).ToleranceMm;
         var preview = BoltDimensionChainPreview.BuildGroups(snapshot, includedPartIds,
@@ -138,11 +138,11 @@ internal static class BoltChainCandidates
         if (position != null) result.Add(position);
         if (position is { BuiltRefusal: null })
             BoltMainPartChainBuilder.AddAcross(result, position, groups, contours, geometries, gap, tolerance);
-        // Without a position chain (a section, an end view) the secondary parts' bolts are still
-        // located from the main part, as the same settings ask.
-        else if (settings.PositionBoltsTo == BoltPositionTo.MainPart
+        // A section or an end view runs no position chain; the secondary parts' bolts are still
+        // located from the main part there, as the same settings ask.
+        else if (section && settings.PositionBoltsTo == BoltPositionTo.MainPart
             && settings.SecondaryPart is BoltSecondaryPartPosition.ByBolt or BoltSecondaryPartPosition.ByBoth)
-            BoltMainPartChainBuilder.AddOutOfMainPart(result, mainPartIds, contours, geometries, gap, tolerance);
+            BoltMainPartChainBuilder.AddFromMainPart(result, mainPartIds, contours, geometries, gap, tolerance);
         return OverMainPartBolts(result, tolerance);
     }
 

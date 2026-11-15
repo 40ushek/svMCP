@@ -25,11 +25,6 @@ internal static class BoltMainPartChainBuilder
         var axis = 1 - position.Axis;
         var across = position.Axis;
         var edges = Edges(mainOutline);
-        // A point stands on a main part edge that runs along the chain's cross direction through it.
-        bool OnEdge(double[] point) => edges.Any(edge => Math.Abs(edge.A[axis] - point[axis]) <= tolerance
-            && Math.Abs(edge.B[axis] - point[axis]) <= tolerance
-            && Math.Min(edge.A[across], edge.B[across]) <= point[across] + tolerance
-            && Math.Max(edge.A[across], edge.B[across]) >= point[across] - tolerance);
         var held = new HashSet<int>(position.GroupIds);
         var byId = groups.ToDictionary(group => group.Id);
         var replaced = result.Where(chain => chain.Kind == BoltChainCandidate.PartKind && !chain.MainPart && chain.Axis == axis
@@ -74,7 +69,7 @@ internal static class BoltMainPartChainBuilder
                 var side = Beside(contours, mainId, axis, new BoltChainSide(placement, key, points, null), bolts, gap, tolerance);
                 if (side.Placement.Refusal != null || side.Points.Length < 2) continue;
                 // The end points as finally placed must stand on the main part's edges.
-                if (!OnEdge(side.Points[0]) || !OnEdge(side.Points[side.Points.Length - 1])) continue;
+                if (!EndsOnMainPart(side.Points, edges, axis, tolerance, first: true, last: true)) continue;
                 var reach = Math.Abs(side.Points[0][across] + side.Placement.Sign * side.Placement.Offset(side.Points) - center);
                 if (reach < bestReach - tolerance) (best, bestReach) = (side, reach);
             }
@@ -93,17 +88,20 @@ internal static class BoltMainPartChainBuilder
         }
     }
 
-    // Position bolts to: Main part holds on every view (user, 2026-11-14). Where no position chain
-    // runs (a section, an end view), a secondary part standing out of the main part along a view
-    // axis is located from the main part: its chain along that axis ends on the main part's far
-    // edge instead of on its own edge hidden inside the main part. M.116 section: the fin plate's
-    // 20 / 50 / 124 to the plate edge on the inner face of the channel's web becomes 20 / 50 / 130
-    // to the web's outer face, the end the main part's own chain beside it closes on.
-    // Only where every bolt of the chain stands past the main part on one side, the part's end on
-    // the other side lies within the main part (the part reaches into it), and the new end point
-    // stands on a main part edge running across the chain. The secondary part's own chain is linked
-    // to the new one and left out only once it is created, as for the chains across of AddAcross.
-    internal static void AddOutOfMainPart(List<BoltChainCandidate> result, IReadOnlyCollection<int> mainPartIds,
+    // Position bolts to: Main part holds on every view and in every direction (user, 2026-11-14).
+    // Where no position chain runs (a section, an end view), the bolts of a secondary part are
+    // located from the main part on both axes of the view, each chain of the part replaced by one
+    // from the main part:
+    // - along an axis where every bolt stands past the main part, the chain ends on the main part's
+    //   far edge instead of the part's own edge inside it (M.116 section: the fin plate's
+    //   20 / 50 / 124 to its edge on the inner face of the channel's web became 20 / 50 / 130 to
+    //   the web's outer face, the end the main part's own chain beside it closes on);
+    // - along an axis where every bolt stands within the main part, off its edges, the chain runs
+    //   between the main part's two edges across it (the same section: 30 / 30 across the plate's
+    //   tongue became 50 / 150 from the channel's flanges, the sum its height).
+    // Each new end point stands on a main part edge running across the chain. The part's own chain
+    // is linked to the new one and left out only once it is created, as for AddAcross.
+    internal static void AddFromMainPart(List<BoltChainCandidate> result, IReadOnlyCollection<int> mainPartIds,
         IReadOnlyDictionary<int, IReadOnlyList<OutlineTreeNodeResult>>? contours,
         IReadOnlyDictionary<int, BoltGroupGeometry> geometries, double gap, double tolerance)
     {
@@ -120,34 +118,32 @@ internal static class BoltMainPartChainBuilder
             var axis = chain.Axis;
             var across = 1 - axis;
             var bolts = chain.SourcePositions.ToArray();
-            // +1: the bolts stand before the main part along the axis, so its far edge is its max.
-            var toward = bolts.All(point => point[axis] < box.Min[axis] - tolerance) ? 1
-                : bolts.All(point => point[axis] > box.Max[axis] + tolerance) ? -1 : 0;
-            if (toward == 0) continue;
-            var points = chain.Points.Select(point => new[] { point.X, point.Y }).ToArray();
-            var inner = toward > 0 ? points[points.Length - 1] : points[0];
-            if (inner[axis] < box.Min[axis] - tolerance || inner[axis] > box.Max[axis] + tolerance) continue;
-            var farAlong = toward > 0 ? box.Max[axis] : box.Min[axis];
-            var end = axis == 0 ? new[] { farAlong, inner[across] } : new[] { inner[across], farAlong };
-            if (!edges.Any(edge => Math.Abs(edge.A[axis] - farAlong) <= tolerance && Math.Abs(edge.B[axis] - farAlong) <= tolerance
-                && Math.Min(edge.A[across], edge.B[across]) <= end[across] + tolerance
-                && Math.Max(edge.A[across], edge.B[across]) >= end[across] - tolerance)) continue;
+            var sign = (axis == 0 ? chain.OutwardNormal.Y : chain.OutwardNormal.X) > 0 ? 1 : -1;
+            // The main part's edges running across the chain at a coordinate along it.
+            (double[] A, double[] B)[] EdgesAt(double along) => edges.Where(edge => Math.Abs(edge.A[axis] - along) <= tolerance
+                && Math.Abs(edge.B[axis] - along) <= tolerance && Math.Abs(edge.A[across] - edge.B[across]) > tolerance).ToArray();
+            double[] At(double along, double acrossAt) => axis == 0 ? new[] { along, acrossAt } : new[] { acrossAt, along };
+            if (FromMainPart(chain, bolts) is not { } fromMain) continue;
+            var chainPoints = fromMain.Points;
             var groupKey = string.Join("-", chain.GroupIds.OrderBy(id => id));
             if (byGroups.TryGetValue((axis, groupKey), out var shared))
             {
                 result[result.IndexOf(chain)] = chain.Over(shared);
                 continue;
             }
-            var chainPoints = toward > 0 ? points.Take(points.Length - 1).Append(end).ToArray()
-                : new[] { end }.Concat(points.Skip(1)).ToArray();
             // The line stands where the secondary part's own chain stands: on the same side, beside
             // the same part, clearing the parts in the way along the longer span.
-            var sign = (axis == 0 ? chain.OutwardNormal.Y : chain.OutwardNormal.X) > 0 ? 1 : -1;
             var center = bolts.Average(point => point[across]);
             var placement = Placement(contours, chain.PartId!.Value, axis, center, gap, tolerance, sign);
             var key = $"bolt-part-{mainId}-groups-{groupKey}-{placement.Side}";
-            var side = Beside(contours, chain.PartId.Value, axis, new BoltChainSide(placement, key, chainPoints, null), bolts, gap, tolerance);
-            if (side.Placement.Refusal != null || side.Points.Length < 2) continue;
+            // Beside moves the ends across to the group along the secondary part's edges; an end
+            // moved off the main part loses what the chain is for, so the chain keeps its points
+            // on the main part and the line past the part.
+            var unmoved = new BoltChainSide(placement, key, chainPoints, null);
+            var side = Beside(contours, chain.PartId.Value, axis, unmoved, bolts, gap, tolerance);
+            bool Located(double[][] points) => EndsOnMainPart(points, edges, axis, tolerance, fromMain.First, fromMain.Last);
+            if (!Located(side.Points)) side = unmoved;
+            if (side.Placement.Refusal != null || side.Points.Length < 2 || !Located(side.Points)) continue;
             var placed = side.Points;
             result.Add(new BoltChainCandidate(key, BoltChainCandidate.PartKind, chain.GroupIds[0], mainId, true, BoltGroupViewClass.Plan,
                 axis, RulePoints(key, chain.GroupIds[0], placed),
@@ -156,7 +152,55 @@ internal static class BoltMainPartChainBuilder
                 Holes(chain.GroupIds, geometries, mainId), groupIds: chain.GroupIds, sourcePositions: bolts));
             byGroups.Add((axis, groupKey), key);
             result[result.IndexOf(chain)] = chain.Over(key);
+
+            // The points of the chain from the main part and which of its ends stand on the main part
+            // (past it, only the far one: the other is the part's own edge), or null where the bolts
+            // stand neither all past it nor all within it, or an end finds no main part edge.
+            (double[][] Points, bool First, bool Last)? FromMainPart(BoltChainCandidate part, double[][] positions)
+            {
+                var points = part.Points.Select(point => new[] { point.X, point.Y }).ToArray();
+                // Past it: +1 when the bolts stand before the main part, so its far edge is its max.
+                var toward = positions.All(point => point[axis] < box.Min[axis] - tolerance) ? 1
+                    : positions.All(point => point[axis] > box.Max[axis] + tolerance) ? -1 : 0;
+                if (toward != 0)
+                {
+                    var inner = toward > 0 ? points[points.Length - 1] : points[0];
+                    if (inner[axis] < box.Min[axis] - tolerance || inner[axis] > box.Max[axis] + tolerance) return null;
+                    var farAlong = toward > 0 ? box.Max[axis] : box.Min[axis];
+                    var end = At(farAlong, inner[across]);
+                    if (!OnMainPartEdge(end, edges, axis, tolerance)) return null;
+                    return toward > 0 ? (points.Take(points.Length - 1).Append(end).ToArray(), false, true)
+                        : (new[] { end }.Concat(points.Skip(1)).ToArray(), true, false);
+                }
+                // Within it: between its two edges, each end at the edge's point on the line's side.
+                if (!positions.All(point => point[axis] > box.Min[axis] + tolerance && point[axis] < box.Max[axis] - tolerance))
+                    return null;
+                double? Outer(double along) => EdgesAt(along) is { Length: > 0 } found
+                    ? sign > 0 ? found.Max(edge => Math.Max(edge.A[across], edge.B[across]))
+                        : found.Min(edge => Math.Min(edge.A[across], edge.B[across]))
+                    : null;
+                if (Outer(box.Min[axis]) is not { } low || Outer(box.Max[axis]) is not { } high) return null;
+                var rows = Representatives(positions, axis, sign, tolerance);
+                return (new[] { At(box.Min[axis], low) }.Concat(rows).Concat([At(box.Max[axis], high)]).ToArray(), true, true);
+            }
         }
+    }
+
+    // A chain from the main part is only that when its ends meant to stand on the main part do,
+    // on main part edges running across it, as finally placed.
+    private static bool EndsOnMainPart(double[][] points, (double[] A, double[] B)[] edges, int axis, double tolerance,
+        bool first, bool last) =>
+        points.Length >= 2 && (!first || OnMainPartEdge(points[0], edges, axis, tolerance))
+            && (!last || OnMainPartEdge(points[points.Length - 1], edges, axis, tolerance));
+
+    // A point stands on a main part edge that runs across the chain through it.
+    private static bool OnMainPartEdge(double[] point, (double[] A, double[] B)[] edges, int axis, double tolerance)
+    {
+        var across = 1 - axis;
+        return edges.Any(edge => Math.Abs(edge.A[axis] - point[axis]) <= tolerance
+            && Math.Abs(edge.B[axis] - point[axis]) <= tolerance
+            && Math.Min(edge.A[across], edge.B[across]) <= point[across] + tolerance
+            && Math.Max(edge.A[across], edge.B[across]) >= point[across] - tolerance);
     }
 
     // Tekla's Position bolts to: Main part, measured here from the main part's physical start (the

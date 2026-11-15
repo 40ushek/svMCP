@@ -524,7 +524,7 @@ public sealed class ViewDimensionContext
             _partContours,
             edgeConfirmed: !section ? (_, _, _) => true : SectionEdgeCheck(sectionPlans ?? []),
             settings, coordinateSettings, DimensionPlacementSettings.DefaultPaperGapMm * Scale,
-            mainSolid?.StartPoint, mainSolid?.EndPoint);
+            mainSolid?.StartPoint, mainSolid?.EndPoint, section);
         var evaluated = new BoltChainRule(settings).Evaluate(candidates);
         var frame = ViewFrame();
         var decisions = BoltChainSelectionPlanner.Select(evaluated, BoltReadRefusal(), point => frame is { } f
