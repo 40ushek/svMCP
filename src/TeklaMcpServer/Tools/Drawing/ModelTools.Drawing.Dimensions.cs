@@ -376,6 +376,25 @@ public static partial class ModelTools
         catch { return $"Bridge error: {json}"; }
     }
 
+    [McpServerTool, Description("Exact facts for deciding a view's dimensions by the plant rules; read-only, computed by code so you never compare numbers yourself. Questions (JSON array, answered together): {\"ask\":\"contained\",\"chain\":K,\"in\":K2} are all positions of K in K2 on the same axis; {\"ask\":\"near\",\"chain\":K} consecutive positions closer than 0.5; {\"ask\":\"partSize\",\"chain\":K,\"segment\":i} the parts both ends of segment i belong to and whether a part's extent along the chain equals the span (a tilted part's extent is not its width); {\"ask\":\"covers\",\"chains\":[K or {key,pointIds,direction}]} would these chains keep every position of the dimensions now on the view, else which ones are lost. A chain is a key of the plan or {key,pointIds,direction}.")]
+    public static string DimensionFacts(
+        [Description("View ID.")] int viewId,
+        [Description("contextId of the chain read.")] string contextId,
+        [Description("previewPlanId of the chain read.")] string previewPlanId,
+        [Description("JSON array of questions.")] string questionsJson)
+    {
+        var json = RunBridge("dimension_facts", viewId.ToString(CultureInfo.InvariantCulture),
+            contextId ?? string.Empty, previewPlanId ?? string.Empty, questionsJson ?? "[]");
+        try
+        {
+            var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty("error", out var error) && error.GetString() is { Length: > 0 } message)
+                return $"Error: {message}";
+            return JsonSerializer.Serialize(doc.RootElement);
+        }
+        catch { return $"Bridge error: {json}"; }
+    }
+
     [McpServerTool, Description("Create 1–32 reviewed chains from one context. Entries use preview, pointIds plus direction, or boltProposal plus partId and direction. Bolt chains come by preview key from the Bolt row; boltProposal is obsolete and kept only for placing one chosen bolt chain. A preview key the rule marked not to create rejects the whole batch. Preview entries require the read ruleSet and chainView. All entries are validated before writes. Returns one verified result per key (status, dimensionId, error and warnings when set); fullResult adds every field and the final dimensions.")]
     public static string CreateDimensionsBatch(
         [Description("Target drawing view ID.")] int viewId,
@@ -384,13 +403,14 @@ public static partial class ModelTools
         [Description("Same ruleSet as the preview read: steel or panel. Required for preview entries and explicit pointIds in a reference-zone context. Both rule sets use the same chain keys with different geometry and placement scopes.")] string ruleSet = "",
         [Description("Same preview variant as the read: chain (default; consolidated sections) or chainDetails (split sections).")] string chainView = "chain",
         [Description("previewPlanId from the exact reviewed chain answer. Required when more than one plan exists; intermediate reads cannot alter this plan.")] string previewPlanId = "",
-        [Description("true returns every result field and the final dimensions, for repair and debugging.")] bool fullResult = false)
+        [Description("true returns every result field and the final dimensions, for repair and debugging.")] bool fullResult = false,
+        [Description("true deletes every dimension of the view after all chains are checked, then writes them as on an empty view; the answer lists replacedDimensionIds. No separate delete and re-read.")] bool replace = false)
     {
         ruleSet = string.IsNullOrWhiteSpace(ruleSet) ? string.Empty : TeklaMcpServer.Shared.DimensionPreviewQuestions.NormalizeRuleSet(ruleSet);
         chainView = TeklaMcpServer.Shared.DimensionPreviewQuestions.NormalizeChainView(chainView);
         var json = RunBridge("create_dimensions_batch",
             viewId.ToString(CultureInfo.InvariantCulture), contextId ?? string.Empty, chainsJson ?? string.Empty,
-            ruleSet, chainView, previewPlanId, fullResult ? "full" : "short");
+            ruleSet, chainView, previewPlanId, fullResult ? "full" : "short", replace ? "replace" : string.Empty);
         try
         {
             var doc = JsonDocument.Parse(json);

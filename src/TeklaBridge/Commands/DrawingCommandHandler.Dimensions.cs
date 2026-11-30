@@ -89,6 +89,9 @@ internal sealed partial class DrawingCommandHandler
             case "check_dimensions":
                 return HandleCheckDimensions(args);
 
+            case "dimension_facts":
+                return HandleDimensionFacts(args);
+
             case "place_control_diagonals":
                 return HandlePlaceControlDiagonals(api, args);
 
@@ -763,6 +766,19 @@ internal sealed partial class DrawingCommandHandler
             WriteCamelJson(_dimensionContexts.CheckDrawing(views, ruleSet, material,
                 args.Length > 3 ? args[3] : null, args.Length > 4 ? args[4] : null));
         }
+        catch (System.Exception exception) { WriteError(exception.Message); }
+        return true;
+    }
+
+    // args: dimension_facts viewId contextId previewPlanId questionsJson
+    private bool HandleDimensionFacts(string[] args)
+    {
+        if (args.Length < 5 || !int.TryParse(args[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var viewId))
+        {
+            WriteError("dimension_facts requires viewId, contextId, previewPlanId and questionsJson");
+            return true;
+        }
+        try { WriteJson(_dimensionContexts.Facts(viewId, args[2], args[3], args[4])); }
         catch (System.Exception exception) { WriteError(exception.Message); }
         return true;
     }

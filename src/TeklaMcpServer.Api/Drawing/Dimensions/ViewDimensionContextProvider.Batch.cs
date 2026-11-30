@@ -15,6 +15,9 @@ public sealed class CreateDimensionsBatchRequest
     public string ChainView { get; set; } = "chain";
     public string? PreviewPlanId { get; set; }
     public List<BatchDimensionChain> Chains { get; set; } = [];
+    /// <summary>Delete every dimension of the view, once every chain is resolved and checked, then
+    /// write the chains as on an empty view.</summary>
+    public bool Replace { get; set; }
 }
 
 public sealed class BatchDimensionChain
@@ -93,6 +96,8 @@ public sealed class CreateDimensionsBatchResult
     public List<BatchDimensionItemResult> Chains { get; set; } = [];
     public List<BatchDimensionReadback> FinalDimensions { get; set; } = [];
     public string? FinalReadError { get; set; }
+    /// <summary>The dimensions a replacing batch deleted before it wrote.</summary>
+    public List<int> ReplacedDimensionIds { get; set; } = [];
     /// <summary>Set when the view's shortening could not be read: written as before, not checked.</summary>
     public string? ShorteningWarning { get; set; }
 }
@@ -113,6 +118,9 @@ public sealed partial class ViewDimensionContextProvider
         // Resolve every point and placement before the first drawing mutation.
         var prepared = chains.Select(chain => PrepareBatchChain(batch, chain, 1)).ToArray();
         var before = _readDimensions(batch.ViewId);
+        // A replacing batch places its chains as on an empty view; the old ones go after every check.
+        var replaced = batch.Replace ? before : null;
+        if (replaced != null) before = new GetDimensionsResult();
         // Lines are decided in model coordinates; distances on the sheet are converted at this one
         // boundary: in, for a dimension already there; out, for every write (ROADMAP_SHORTENING).
         var shortening = RequireContext(batch.ViewId, batch.ContextId).Shortening;
@@ -195,6 +203,15 @@ public sealed partial class ViewDimensionContextProvider
                 + $"({entry.Write.Distance.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}); "
                 + "the line's place relative to a cut is ambiguous")) + "; nothing was written");
         var result = new CreateDimensionsBatchResult { ViewId = batch.ViewId, ShorteningWarning = shortening.Warning };
+        if (replaced != null)
+        {
+            var ids = replaced.Groups.SelectMany(group => group.Items).Select(item => item.Id).Distinct().ToArray();
+            result.ReplacedDimensionIds = ids.Length == 0 ? [] : _deleteDimensions(ids).ToList();
+            var kept = ids.Except(result.ReplacedDimensionIds).ToArray();
+            if (kept.Length > 0)
+                throw new InvalidOperationException("Could not delete dimensions " + string.Join(",", kept)
+                    + "; deleted " + string.Join(",", result.ReplacedDimensionIds) + "; nothing was written");
+        }
         var stopped = false;
 
         foreach (var entry in prepared)

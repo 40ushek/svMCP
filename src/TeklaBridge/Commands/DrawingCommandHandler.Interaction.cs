@@ -138,9 +138,21 @@ internal sealed partial class DrawingCommandHandler
                 status = result.Drawing.Status,
                 mainPartMaterial = result.Drawing.MainPartMaterial
             },
+            // The views come with the drawing, so a placement run needs no separate views read.
+            views = DrawingViewsBrief(),
             selectedCount = result.SelectedObjects.Count,
             selectedObjects = MapDrawingObjects(result.SelectedObjects)
         });
+    }
+
+    private static object[]? DrawingViewsBrief()
+    {
+        try
+        {
+            return new TeklaMcpServer.Api.Drawing.ViewLayout.TeklaDrawingViewApi().GetViews().Views
+                .Select(view => (object)new { id = view.Id, viewType = view.ViewType, name = view.Name }).ToArray();
+        }
+        catch (System.Exception) { return null; }
     }
 
     private void WriteSheetObjectsDebugResult(SheetObjectsDebugResult result)

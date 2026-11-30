@@ -738,6 +738,14 @@ public sealed class ViewDimensionContext
         throw new ArgumentException("Unknown boltProposal in this context; query boltChains again");
     }
 
+    // Every point of the catalog a chain of this rule set resolves in: the dimension facts read
+    // a part's extent from them.
+    internal IEnumerable<DimensionPoint> CatalogPoints(bool usePanelReference)
+    {
+        EnsureChains();
+        return (usePanelReference ? GetDimensionPointCatalog() : GetPanelDimensionPointCatalog()).AllPoints;
+    }
+
     internal double[] ResolvePointIds(IEnumerable<string> pointIds, string direction, bool usePanelReference = true)
     {
         EnsureChains();

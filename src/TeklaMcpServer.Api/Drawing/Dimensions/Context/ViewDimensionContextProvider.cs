@@ -23,6 +23,8 @@ public sealed partial class ViewDimensionContextProvider
     private readonly Func<IReadOnlyList<DimensionChainRepeats.Placed>> _readSheet;
     private readonly Action<string> _validateAttributes;
     private readonly Func<int, int, PartSolidGeometryInViewResult> _readContactSolid;
+    // Deletes dimension sets by id and returns the ids it deleted (a batch that replaces a view).
+    private readonly Func<IReadOnlyList<int>, IReadOnlyList<int>> _deleteDimensions;
     private readonly Dictionary<string, ViewDimensionContext> _contexts = new();
     private ViewContactsSnapshot? _contacts;
     private string? _drawing;
@@ -37,6 +39,7 @@ public sealed partial class ViewDimensionContextProvider
         _invalidateGeometry = DrawingPartGeometryCache.InvalidateAll;
         _write = Write;
         _readDimensions = viewId => new TeklaDrawingDimensionsApi().GetDimensionFacts(viewId);
+        _deleteDimensions = DeleteWithTekla;
         _readSheet = ReadSheet;
         _validateAttributes = file => { DimensionCreatePlacementHelper.CreateAttributes(file); };
     }
@@ -49,8 +52,10 @@ public sealed partial class ViewDimensionContextProvider
         Action<string>? validateAttributes = null,
         Func<int, IReadOnlyList<PartExclusionRule>, IReadOnlyCollection<string>,
             IReadOnlyList<PartExclusionRule>, ViewDimensionContext>? referenceRead = null,
-        Func<IReadOnlyList<DimensionChainRepeats.Placed>>? readSheet = null)
+        Func<IReadOnlyList<DimensionChainRepeats.Placed>>? readSheet = null,
+        Func<IReadOnlyList<int>, IReadOnlyList<int>>? deleteDimensions = null)
     {
+        _deleteDimensions = deleteDimensions ?? DeleteWithTekla;
         _drawingIdentity = drawingIdentity;
         _read = referenceRead ?? ((id, rules, zones, referenceExclusions) => zones.Count == 0 ? read(id, rules)
             : throw new InvalidOperationException("Reference-zone reader is unavailable"));
@@ -71,6 +76,10 @@ public sealed partial class ViewDimensionContextProvider
         _drawing = current;
         _view = null;
     }
+
+    private static IReadOnlyList<int> DeleteWithTekla(IReadOnlyList<int> ids) =>
+        new TeklaDrawingDimensionsApi().DeleteDimensions(ids).Where(result => result.Deleted)
+            .Select(result => result.DimensionId).ToArray();
 
     public ViewDimensionContext Get(int viewId, string? excludePrefixes = null,
         string? excludeMaterials = null, bool refresh = false, IReadOnlyCollection<string>? referenceZones = null,

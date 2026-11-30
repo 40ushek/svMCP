@@ -5,7 +5,7 @@ description: Place, repair, clean up, or review dimensions on a Tekla AssemblyDr
 
 # Tekla assembly dimensions
 
-Code proposes prepared chains; select their keys. This skill does not authorize
+Code computes the chains; the route file says what you decide and how you write it. This skill does not authorize
 changing a drawing during code work or review. Keep the user's scope and choices.
 Do not change code, settings or roadmaps during placement without a separate request.
 
@@ -26,9 +26,8 @@ Read no other file for that run. The selected file names any further reference i
 ## Replacing existing dimensions
 
 When told to replace or delete dimensions, go view by view. First read the view's
-chains. Delete on a view only when the code allows at least as many chains there
-as dimensions stand on it; otherwise delete nothing on that view and report both
-counts. After deleting, read the chains again before writing.
+chains. Fewer chains than before is fine; a position of the old dimensions is lost only
+by a named rule, never by accident (the route file says how it is checked). After deleting, read the chains again before writing.
 
 ## Details of a placed selection
 
