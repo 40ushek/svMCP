@@ -39,7 +39,15 @@ load other references, source code or roadmaps for this run.
    changed before any write, re-read and select from the new answer. Never put
    a new ID on an old selection without reviewing it. The batch is the read-back;
    do not make another dimension read just to confirm it.
-8. Give a short final report: created/retained counts and view count; failed
+8. After the last view, call check_dimensions once, with the same excludePrefixes
+   and excludeMaterials as the chain reads (none if none were given). It writes
+   nothing and picks the rule set by the main part's material. Call it only after
+   the last batch: it replaces the view context. Do not place again because of its
+   answer. A key in `missing` on a view whose batch reported created or retained
+   is a contradiction: report it.
+9. Give a short final report. Start with the verdict of check_dimensions (`PASS`,
+   `PASS WITH OPEN ITEMS` or `FAIL`), then the missing keys and open items per
+   view, then created/retained counts and view count; failed
    keys and refused views with reasons; any Bolt.readIncomplete. Say that
    section/end chains are provisional and line positions were not checked by eye.
    Report a `shortening` warning of a view or a `shorteningWarning` of a batch as it is.

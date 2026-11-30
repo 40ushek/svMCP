@@ -86,6 +86,9 @@ internal sealed partial class DrawingCommandHandler
             case "delete_dimensions_batch":
                 return HandleDeleteDimensionsBatch(api, args);
 
+            case "check_dimensions":
+                return HandleCheckDimensions(args);
+
             case "place_control_diagonals":
                 return HandlePlaceControlDiagonals(api, args);
 
@@ -731,6 +734,36 @@ internal sealed partial class DrawingCommandHandler
             WriteJson(full ? BatchAnswerProjection.Full(result) : BatchAnswerProjection.Short(result));
         }
         catch (Exception exception) { WriteError(exception.Message); }
+        return true;
+    }
+
+    // args: check_dimensions [ruleSet] [viewIds csv] [excludePrefixes] [excludeMaterials]. Without a rule set: the one for the main part's
+    // material. Without view ids: every view of the active drawing except the 3D view.
+    private bool HandleCheckDimensions(string[] args)
+    {
+        try
+        {
+            string? material = null;
+            var ruleSet = args.Length > 1 && !string.IsNullOrWhiteSpace(args[1]) ? args[1] : null;
+            if (ruleSet == null)
+            {
+                material = new TeklaDrawingInteractionApi(_model).GetDrawingContext().Drawing.MainPartMaterial;
+                ruleSet = DimensionDrawingCheck.RuleSetFor(material);
+            }
+            var wanted = args.Length > 2 && !string.IsNullOrWhiteSpace(args[2])
+                ? args[2].Split(',').Select(id => int.Parse(id.Trim(), CultureInfo.InvariantCulture)).ToHashSet()
+                : null;
+            var views = new TeklaMcpServer.Api.Drawing.ViewLayout.TeklaDrawingViewApi().GetViews().Views
+                .Where(view => wanted != null ? wanted.Contains(view.Id)
+                    : view.ViewType.IndexOf("3D", System.StringComparison.OrdinalIgnoreCase) < 0)
+                .Select(view => (view.Id, (string?)view.ViewType)).ToArray();
+            if (wanted != null && views.Length != wanted.Count)
+                throw new System.ArgumentException("View not found in the active drawing: "
+                    + string.Join(",", wanted.Except(views.Select(view => view.Id))));
+            WriteCamelJson(_dimensionContexts.CheckDrawing(views, ruleSet, material,
+                args.Length > 3 ? args[3] : null, args.Length > 4 ? args[4] : null));
+        }
+        catch (System.Exception exception) { WriteError(exception.Message); }
         return true;
     }
 

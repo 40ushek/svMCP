@@ -78,6 +78,7 @@ public static partial class ModelTools
             "arrange_views_only" => TimeSpan.FromMinutes(3),
             "open_drawing" => TimeSpan.FromMinutes(2),
             "create_dimensions_batch" => TimeSpan.FromMinutes(3),
+            "check_dimensions" => TimeSpan.FromMinutes(5),
             _ => PersistentBridge.DefaultResponseTimeout
         };
 

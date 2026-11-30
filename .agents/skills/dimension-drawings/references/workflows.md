@@ -256,6 +256,14 @@ that other sides were not reviewed. A full-view/drawing request is complete
 only when every requested side has a verified chain or a justified no-chain
 outcome. An overlay, preview or partial ID list is not completion.
 
+For a full-view or drawing request, after the last write call `check_dimensions`
+once with the same `excludePrefixes` and `excludeMaterials` as the chain reads
+(the rule set follows the main part's material; give `viewIds` for the requested
+views only). It is read-only and replaces the view
+context, so call it last. Report its verdict and every missing key and open item.
+`PASS` says every chain the code allows stands on the sheet; it is not a visual
+check of line positions.
+
 For placement, report briefly:
 - created/replaced/deleted IDs and verification for the requested scope;
 - rule set and actual settings: on steel Internal, anchor, recognizableDistance

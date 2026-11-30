@@ -12,7 +12,8 @@ the end, the same on every drawing, plus the checks below.
 The main part lies on the welding table and everything is welded to it. So:
 
 - **the reference body is the main part** - `mainPartModelIds`, read from the assembly.
-  Closure and datum follow the shared rule in `SKILL.md`;
+  Closure and datum follow the shared rule in `workflows.md`, "Plan before writing"
+  ("Reference is not closure", "Datum");
 - one chain runs **along** it, carrying a point where each welded part lands, whichever
   face of the member it sits on;
 - the assembly's **overall** is its own chain, two positions only;
@@ -186,7 +187,7 @@ IDs. If the main part's start is at the other end, say that the datum is unverif
 | `minDimensionLength` | 3 mm | Local, not Tekla's - its own default is 0. The filter drops anything *shorter* than this, so it must sit above the noise it targets: the radius staircase on a rolled flange steps 0.2-2 mm, and 3 mm clears all of it with headroom. Still below the smallest genuine feature seen - a 5 mm segment at a raked corner on `M.78`. |
 | Chain-break test | different reference | A point only earns its own segment when it marks a transition to a *different* reference - another part's edge, or a distinct functional feature (hole, cut). A corner or small radius along one part's own contour is not such a transition, even past `minDimensionLength` - both neighbours already bound the same span, and nobody measures to the midpoint of a rounded corner. Collapse it to the span's two real endpoints. Measured on M.16, SectionView `1641`: a plate's own ~10 mm corner radius between the column's edge and the plate's tip produced a spurious `10 / 70` split of one real `80` mm overhang - the corner point (`viewHull` drops it; only the raw vertex list carries it) sits on the same part as both neighbours and marks nothing a fitter would check independently. |
 | Close | closed | An interior position never becomes an endpoint: if an extreme one is dropped, the side loses its chain rather than shrinking. |
-| Datum | main part start | For a new chain, its zero is the main part's own model `StartPoint`, unless the plant reverses it (`Reversed direction for running dimensions`) - see `SKILL.md`. All twenty-one absolute rows count up from one end, never down from the other - consistent from a 2886 mm column to a 20180 mm girder. **Not checked against any main part's own `StartPoint`** via the model API, so the direction is observed on every sheet, not API-confirmed on any of them. |
+| Datum | main part start | For a new chain, its zero is the main part's own model `StartPoint`, unless the plant reverses it (`Reversed direction for running dimensions`) - see `workflows.md`, "Datum". All twenty-one absolute rows count up from one end, never down from the other - consistent from a 2886 mm column to a 20180 mm girder. **Not checked against any main part's own `StartPoint`** via the model API, so the direction is observed on every sheet, not API-confirmed on any of them. |
 | Row type | `RelativeAndAbsolute` | An attributes choice, not a geometry one, and twenty-one of twenty-one main chains read use it. But **no attributes file that produces it through `create_dimension` is known** - `standard` gives plain `Relative`, and nothing else has been tried. A fresh chain cannot be guaranteed this type until one is found; see Stop. Recreating an existing chain keeps its own type regardless and needs no attributes file for this. |
 | Side | free side | One side per subject, held for the drawing. |
 
@@ -295,7 +296,7 @@ and from the side are dimensioned; position, check and combining options are off
 **Prepared chains first.** The preview now offers chains on section and end views
 (one per axis; an end plate and a plate seen face-on are located by both edges).
 In a standard run they are placed as they come and reported as provisional, as
-`SKILL.md` says: the visual gate below is then the user's look at the sheet, not a
+`steel-assembly.md` (step 8) and `workflows.md` ("Visual checks") say: the visual gate below is then the user's look at the sheet, not a
 condition for placing. The gate still applies in full to any chain built by hand
 from candidates, and before a section chain is reported as verified.
 

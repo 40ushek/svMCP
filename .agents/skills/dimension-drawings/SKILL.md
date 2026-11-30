@@ -18,10 +18,17 @@ Call get_drawing_context first. Then take the first matching line:
 | task is repair, review, debugging, a narrow edit, custom placement or a detailed report | [references/workflows.md](references/workflows.md) |
 | `drawing.type` is not `AssemblyDrawing` | nothing: stop and report the type |
 | `drawing.mainPartMaterial` = `steel` | [references/steel-assembly.md](references/steel-assembly.md) |
-| `drawing.mainPartMaterial` = `timber` | [references/workflows.md](references/workflows.md), timber route (`ruleSet=panel`) |
+| `drawing.mainPartMaterial` = `timber` | [references/timber-panel.md](references/timber-panel.md) |
 | anything else (`concrete`, `misc`, `unknown`) | nothing: stop and report the material |
 
 Read no other file for that run. The selected file names any further reference it needs.
+
+## Replacing existing dimensions
+
+When told to replace or delete dimensions, go view by view. First read the view's
+chains. Delete on a view only when the code allows at least as many chains there
+as dimensions stand on it; otherwise delete nothing on that view and report both
+counts. After deleting, read the chains again before writing.
 
 ## Details of a placed selection
 

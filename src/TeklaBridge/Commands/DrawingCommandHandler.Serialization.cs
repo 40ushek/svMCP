@@ -29,6 +29,12 @@ internal sealed partial class DrawingCommandHandler
         _output.WriteLine(JsonSerializer.Serialize(payload, _jsonOptions));
     }
 
+    // For a typed result written as is: field names as every other tool answers (camelCase).
+    private void WriteCamelJson<T>(T payload)
+    {
+        _output.WriteLine(JsonSerializer.Serialize(payload, _observationJsonOptions));
+    }
+
     private void WriteDimensionObservationJson(DimensionObservationResult payload)
     {
         var partsBytes = JsonSerializer.SerializeToUtf8Bytes(payload.ViewContext.Parts, _observationJsonOptions);

@@ -95,6 +95,10 @@ internal sealed class TimberPanelPartLocationRule(TimberPanelPartLocationSetting
         var top = BuildX(catalog, DimensionChainSide.Top, groups, vertical, panel, outline, reference, extentCatalog, panelPartIds, minimumSegment);
         var left = BuildY(catalog, DimensionChainSide.Left, vertical, horizontal, groups, panel, outline, reference, panelPartIds, minimumSegment);
         var right = BuildY(catalog, DimensionChainSide.Right, vertical, horizontal, groups, panel, outline, reference, panelPartIds, minimumSegment);
+        // A member seen only from one side (a short nogging at one end of the panel) is located by the
+        // chain on that side; the opposite chain does not miss it.
+        (bottom, top) = (LocatedElsewhere(bottom, top), LocatedElsewhere(top, bottom));
+        (left, right) = (LocatedElsewhere(left, right), LocatedElsewhere(right, left));
         // Only exact duplicates are suppressed. IW1.1's accepted X chain is on Bottom;
         // a contained Bottom chain such as IW1.3 remains alongside the longer Top chain.
         var sameHorizontalPositions = CoordinatesEqual(top.Coordinates(true), bottom.Coordinates(true));
@@ -126,6 +130,10 @@ internal sealed class TimberPanelPartLocationRule(TimberPanelPartLocationSetting
             ["contactStatus"] = contactStatus
         });
     }
+
+    private static PickedPoint LocatedElsewhere(PickedPoint chain, PickedPoint opposite) =>
+        new(chain.Points, chain.CandidateKinds, chain.LocatedIds, chain.DroppedIds,
+            chain.MissingIds.Except(opposite.LocatedIds).ToArray());
 
     private static DimensionRuleResult Result(DimensionRuleContext context, DimensionChainSide side,
         PickedPoint chain, double minimumSegment, string? note)

@@ -356,6 +356,26 @@ public static partial class ModelTools
         }
     }
 
+    [McpServerTool, Description("Read-only check of \"done\" for dimensions on the active drawing. Each view (all but the 3D view, or the given ones) is read as a placement run reads it, and every chain the code allows must stand on the sheet. Returns verdict FAIL (an allowed chain is missing), PASS WITH OPEN ITEMS (something the code could not settle: a refused chain other than a repeat, a merged or unchecked chain, a refused view) or PASS, with per view the missing keys, open items and notes. Writes nothing; it replaces the current view context, so read a view again before placing on it.")]
+    public static string CheckDimensions(
+        [Description("Optional rule set: steel or panel. Omit to use the one for the main part's material (steel: steel, timber: panel); the answer names the rule set used.")] string ruleSet = "",
+        [Description("Optional comma-separated view IDs; omit for every view except the 3D view.")] string viewIds = "",
+        [Description("The same excluded prefixes the chains were read with for placement; other parts give other chains.")] string excludePrefixes = "",
+        [Description("The same excluded material substrings the chains were read with for placement.")] string excludeMaterials = "")
+    {
+        var json = RunBridge("check_dimensions",
+            string.IsNullOrWhiteSpace(ruleSet) ? string.Empty : TeklaMcpServer.Shared.DimensionPreviewQuestions.NormalizeRuleSet(ruleSet),
+            viewIds ?? string.Empty, excludePrefixes ?? string.Empty, excludeMaterials ?? string.Empty);
+        try
+        {
+            var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty("error", out var error) && error.GetString() is { Length: > 0 } message)
+                return $"Error: {message}";
+            return JsonSerializer.Serialize(doc.RootElement);
+        }
+        catch { return $"Bridge error: {json}"; }
+    }
+
     [McpServerTool, Description("Create 1–32 reviewed chains from one context. Entries use preview, pointIds plus direction, or boltProposal plus partId and direction. Bolt chains come by preview key from the Bolt row; boltProposal is obsolete and kept only for placing one chosen bolt chain. A preview key the rule marked not to create rejects the whole batch. Preview entries require the read ruleSet and chainView. All entries are validated before writes. Returns one verified result per key (status, dimensionId, error and warnings when set); fullResult adds every field and the final dimensions.")]
     public static string CreateDimensionsBatch(
         [Description("Target drawing view ID.")] int viewId,

@@ -28,8 +28,8 @@ has its own, and the code has none.
 
 The frame: every part left after the exclusions above, taken together. No single member
 is it - a bottom plate runs the whole length and still holds nothing on its own. Closure
-and datum follow the shared rule in `SKILL.md`; rule 8 below is that rule applied to a
-wall.
+and datum follow the shared rule in `workflows.md`, "Plan before writing" ("Reference is
+not closure", "Datum"); rule 8 below is that rule applied to a wall.
 
 ## Reading the preliminary chains
 

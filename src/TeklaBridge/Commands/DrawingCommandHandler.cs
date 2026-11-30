@@ -83,6 +83,7 @@ internal sealed partial class DrawingCommandHandler : ICommandHandler
             case "recreate_dimension":
             case "delete_dimension":
             case "delete_dimensions_batch":
+            case "check_dimensions":
             case "place_control_diagonals":
             case "place_contour_angle_dimensions":
             case "place_contour_radius_dimensions":
