@@ -269,6 +269,31 @@ public sealed partial class ViewDimensionContextProvider
 
 internal sealed class TeklaViewDimensionContextReader(Model model)
 {
+    /// <summary>
+    /// A timber layer drawing (drawing UDA ZONE) measures the parts of its own zone from the
+    /// layer beneath: parts of any other zone leave the measured layer, and zone N-1 becomes
+    /// the reference layer unless the caller named one. Zone 0 (the frame) stands alone.
+    /// </summary>
+    /// <summary>The plant writes the layer in Title 3 as "Zone = 1" when the drawing has no ZONE attribute.</summary>
+    internal static string? ZoneFromTitle(string? title)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(title ?? string.Empty, @"\bzone\s*=\s*(\d+)",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        return match.Success ? match.Groups[1].Value : null;
+    }
+
+    internal static (IReadOnlyList<PartExclusionRule> Exclusions, IReadOnlyCollection<string> ReferenceZones) ZoneLayers(
+        string? drawingZone, IReadOnlyList<PartExclusionRule> exclusions, IReadOnlyCollection<string> referenceZones)
+    {
+        var zone = drawingZone?.Trim();
+        if (string.IsNullOrEmpty(zone)) return (exclusions, referenceZones);
+        var rules = exclusions.Concat([PartExclusionRule.OutsideZone(zone!)]).ToArray();
+        var reference = referenceZones.Count == 0 && int.TryParse(zone, System.Globalization.NumberStyles.Integer,
+            CultureInfo.InvariantCulture, out var number) && number > 0
+            ? new[] { (number - 1).ToString(CultureInfo.InvariantCulture) } : referenceZones;
+        return (rules, reference);
+    }
+
     public string? ActiveIdentity()
     {
         var drawing = new DrawingHandler().GetActiveDrawing();
@@ -283,6 +308,10 @@ internal sealed class TeklaViewDimensionContextReader(Model model)
         var drawing = new DrawingHandler().GetActiveDrawing()
             ?? throw new InvalidOperationException("No drawing is currently open");
         var view = DrawingViewParts.FindView(drawing, viewId) ?? throw new ViewNotFoundException(viewId);
+        var drawingZone = TeklaUserPropertyReader.ReadAsString(drawing, "ZONE");
+        var layerZone = drawingZone.Read && !string.IsNullOrWhiteSpace(drawingZone.Value)
+            ? drawingZone.Value : ZoneFromTitle(drawing.Title3);
+        (exclusions, referenceZones) = ZoneLayers(layerZone, exclusions, referenceZones);
         if (!view.Select()) throw new InvalidOperationException("Cannot select view to capture dimension context");
         var cs = view.ViewCoordinateSystem;
         var display = view.DisplayCoordinateSystem;
@@ -297,7 +326,6 @@ internal sealed class TeklaViewDimensionContextReader(Model model)
             ? ObjectGuid(assembly.AssemblyIdentifier.ID) : null;
         var unresolved = identities.Where(p => p.Guid.Length == 0).Select(p => p.ModelId).ToArray();
         var drawingGuid = drawing.GetIdentifier().GUID;
-        var drawingZone = TeklaUserPropertyReader.ReadAsString(drawing, "ZONE");
         var source = new {
             drawingGuid = drawingGuid == Guid.Empty ? "" : drawingGuid.ToString(),
             drawingMark = drawing.Mark, drawingName = drawing.Name,

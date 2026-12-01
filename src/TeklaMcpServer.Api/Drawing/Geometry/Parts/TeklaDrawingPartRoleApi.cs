@@ -231,7 +231,8 @@ public sealed class TeklaDrawingPartRoleApi : IDrawingPartRoleApi
                 profile,
                 material,
                 materialType,
-                part.Name);
+                part.Name,
+                zone.Read ? zone.Value : null);
 
             roles.Add(new PartRoleInView(
                 modelId,

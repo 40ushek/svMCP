@@ -76,7 +76,10 @@ internal sealed class TimberPanelPartLocationRule(TimberPanelPartLocationSetting
         var horizontal = members.Where(m => !m.Vertical && !m.Tilted).ToArray();
         var tiltedIds = members.Where(m => m.Tilted).Select(m => m.Id).ToArray();
         var unresolvedIds = input.IncludedIds.Except(members.Select(m => m.Id)).ToArray();
-        var touching = FindTouchingPairs(vertical);
+        // On a layer drawing (a reference zone beneath) the parts are boards laid edge to edge:
+        // every joint is a position, so touching boards are not merged as a doubled stud is.
+        var layer = settings.ReferenceZones.Count > 0 && input.ReferenceGroup != null;
+        var touching = layer ? new List<(int A, int B)>() : FindTouchingPairs(vertical);
         var contacts = touching.Count == 0 ? null : input.GetContacts();
         var contactCheckComplete = IsContactCheckComplete(contacts);
         var confirmedPairs = contactCheckComplete ? ConfirmedPairs(contacts!, vertical, catalog) : null;
@@ -91,10 +94,16 @@ internal sealed class TimberPanelPartLocationRule(TimberPanelPartLocationSetting
         var extentCatalog = input.PanelCatalog ?? catalog;
         var minimumSegment = settings.MinimumSegmentViewUnits;
 
-        var bottom = BuildX(catalog, DimensionChainSide.Bottom, groups, vertical, panel, outline, reference, extentCatalog, panelPartIds, minimumSegment);
-        var top = BuildX(catalog, DimensionChainSide.Top, groups, vertical, panel, outline, reference, extentCatalog, panelPartIds, minimumSegment);
-        var left = BuildY(catalog, DimensionChainSide.Left, vertical, horizontal, groups, panel, outline, reference, panelPartIds, minimumSegment);
-        var right = BuildY(catalog, DimensionChainSide.Right, vertical, horizontal, groups, panel, outline, reference, panelPartIds, minimumSegment);
+        PickedPoint Layer(DimensionChainSide side) =>
+            BuildLayer(catalog, side, members.Where(m => !m.Tilted).ToArray(), panel, outline, reference, panelPartIds, minimumSegment);
+        var bottom = layer ? Layer(DimensionChainSide.Bottom)
+            : BuildX(catalog, DimensionChainSide.Bottom, groups, vertical, panel, outline, reference, extentCatalog, panelPartIds, minimumSegment);
+        var top = layer ? Layer(DimensionChainSide.Top)
+            : BuildX(catalog, DimensionChainSide.Top, groups, vertical, panel, outline, reference, extentCatalog, panelPartIds, minimumSegment);
+        var left = layer ? Layer(DimensionChainSide.Left)
+            : BuildY(catalog, DimensionChainSide.Left, vertical, horizontal, groups, panel, outline, reference, panelPartIds, minimumSegment);
+        var right = layer ? Layer(DimensionChainSide.Right)
+            : BuildY(catalog, DimensionChainSide.Right, vertical, horizontal, groups, panel, outline, reference, panelPartIds, minimumSegment);
         // A member seen only from one side (a short nogging at one end of the panel) is located by the
         // chain on that side; the opposite chain does not miss it.
         (bottom, top) = (LocatedElsewhere(bottom, top), LocatedElsewhere(top, bottom));
@@ -183,6 +192,25 @@ internal sealed class TimberPanelPartLocationRule(TimberPanelPartLocationSetting
         {
             candidates.Add(new Candidate(x, owners, kind, matchByCoordinate));
         }
+    }
+
+    // A layer (sheathing, battens) is boards laid on the layer beneath: both faces of every board
+    // along the chain are positions, so each joint is one (the faces of two boards meet there),
+    // with the panel outline and the reference layer beneath.
+    private static PickedPoint BuildLayer(DimensionPointCatalog catalog, DimensionChainSide side, Member[] boards,
+        GeometryGroupExtent panel, (double X, double Y)[] outline, (double X, double Y)[] reference,
+        HashSet<int> panelPartIds, double minimumSegment)
+    {
+        var alongX = side.RunsAlongX();
+        var candidates = boards.SelectMany(board => new[] {
+            new Candidate(alongX ? board.MinX : board.MinY, [board.Id]),
+            new Candidate(alongX ? board.MaxX : board.MaxY, [board.Id])
+        }).ToList();
+        candidates.AddRange(OutlineCoordinates(outline, side, alongX)
+            .Select(value => new Candidate(value, [], CandidateKind.PanelOutline, matchByCoordinate: true)));
+        candidates.AddRange(ReferenceCoordinates(reference, side, alongX, panel)
+            .Select(value => new Candidate(value, [], CandidateKind.ReferenceZone, matchByCoordinate: true)));
+        return Pick(catalog, side, candidates, alongX, panelPartIds, minimumSegment);
     }
 
     private static PickedPoint BuildXFromColumns(DimensionPointCatalog catalog, DimensionChainSide side,

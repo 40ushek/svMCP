@@ -138,11 +138,26 @@ internal sealed partial class DrawingCommandHandler
                 status = result.Drawing.Status,
                 mainPartMaterial = result.Drawing.MainPartMaterial
             },
+            // The timber layer of the drawing (ZONE attribute, else "Zone = N" in Title 3).
+            zone = DrawingZone(),
             // The views come with the drawing, so a placement run needs no separate views read.
             views = DrawingViewsBrief(),
             selectedCount = result.SelectedObjects.Count,
             selectedObjects = MapDrawingObjects(result.SelectedObjects)
         });
+    }
+
+    private static string? DrawingZone()
+    {
+        try
+        {
+            var drawing = new Tekla.Structures.Drawing.DrawingHandler().GetActiveDrawing();
+            if (drawing == null) return null;
+            var zone = TeklaMcpServer.Api.Drawing.TeklaUserPropertyReader.ReadAsString(drawing, "ZONE");
+            return zone.Read && !string.IsNullOrWhiteSpace(zone.Value) ? zone.Value
+                : TeklaMcpServer.Api.Drawing.TeklaViewDimensionContextReader.ZoneFromTitle(drawing.Title3);
+        }
+        catch (System.Exception) { return null; }
     }
 
     private static object[]? DrawingViewsBrief()

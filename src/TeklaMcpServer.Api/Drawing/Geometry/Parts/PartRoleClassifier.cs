@@ -124,13 +124,14 @@ public sealed partial class PartRoleClassifier
         string? profile = null,
         string? material = null,
         int materialType = -1,
-        string? name = null)
+        string? name = null,
+        string? zone = null)
     {
         var known = Describe(partPrefix, profile, material, materialType, name);
 
         foreach (var rule in _exclusions)
         {
-            if (rule.Matches(partPrefix, material))
+            if (rule.Matches(partPrefix, material, zone))
                 return new PartRoleResult(PartRole.Excluded, rule.Id, known);
         }
 
@@ -173,6 +174,12 @@ public enum PartExclusionKind
     /// and suffixes: `WINDOW`, `Mineralwolle 040`, `C24-KVH`.
     /// </summary>
     Material,
+
+    /// <summary>
+    /// The part's ZONE, when it is read and differs from the value: a timber layer drawing
+    /// measures the parts of its own zone. A part whose zone was not read stays.
+    /// </summary>
+    ZoneOtherThan,
 }
 
 /// <summary>
@@ -202,7 +209,10 @@ public sealed class PartExclusionRule
     public static PartExclusionRule ByMaterial(string material) =>
         new("exclude-material:" + material, PartExclusionKind.Material, material);
 
-    public bool Matches(string? partPrefix, string? material) => Kind switch
+    public static PartExclusionRule OutsideZone(string zone) =>
+        new("exclude-zone-not:" + zone, PartExclusionKind.ZoneOtherThan, zone);
+
+    public bool Matches(string? partPrefix, string? material, string? zone = null) => Kind switch
     {
         PartExclusionKind.Prefix =>
             !string.IsNullOrWhiteSpace(partPrefix) &&
@@ -211,6 +221,9 @@ public sealed class PartExclusionRule
         PartExclusionKind.Material =>
             !string.IsNullOrWhiteSpace(material) &&
             material!.IndexOf(Value, StringComparison.OrdinalIgnoreCase) >= 0,
+
+        PartExclusionKind.ZoneOtherThan =>
+            !string.IsNullOrWhiteSpace(zone) && !string.Equals(zone!.Trim(), Value, StringComparison.Ordinal),
 
         _ => false
     };
