@@ -25,9 +25,7 @@ Read no other file for that run. The selected file names any further reference i
 
 ## Replacing existing dimensions
 
-When told to replace or delete dimensions, go view by view. First read the view's
-chains. Fewer chains than before is fine; a position of the old dimensions is lost only
-by a named rule, never by accident (the route file says how it is checked). After deleting, read the chains again before writing.
+When told to replace or delete dimensions, go view by view as the route file says.
 
 ## Details of a placed selection
 

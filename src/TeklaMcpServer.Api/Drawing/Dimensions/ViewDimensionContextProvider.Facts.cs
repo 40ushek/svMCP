@@ -112,7 +112,8 @@ public sealed partial class ViewDimensionContextProvider
         var perChain = chains.Select(chain => new {
             key = chain.Positions.Key, kind = chain.Kind,
             pointIds = chain.Positions.Points.Select(point => point.Id).ToArray(),
-            partSizeSegments = Enumerable.Range(0, chain.Positions.Points.Length - 1)
+            // An overall always stays (rule 2): no part-size fact is offered for it.
+            partSizeSegments = Enumerable.Range(0, chain.Kind == "overall" ? 0 : chain.Positions.Points.Length - 1)
                 .Select(segment => (segment, parts: SegmentParts(all, chain.Positions, segment).Where(part => part.SameAsSpan).ToArray()))
                 .Where(item => item.parts.Length > 0)
                 .Select(item => new {

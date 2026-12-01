@@ -63,6 +63,9 @@ public sealed class DimensionFactsTests
             && c.GetProperty("in").GetString() == "Top-location" && c.GetProperty("contained").GetBoolean());
         Assert.DoesNotContain(contained, c => c.GetProperty("in").GetString()!.EndsWith("overall"));
         Assert.Empty(view.GetProperty("replaceAllLoses").EnumerateArray());
+        // An overall always stays: it is never offered as a part-size span.
+        Assert.All(chains.Values.Where(c => c.GetProperty("kind").GetString() == "overall"),
+            c => Assert.Empty(c.GetProperty("partSizeSegments").EnumerateArray()));
     }
 
     [Fact]

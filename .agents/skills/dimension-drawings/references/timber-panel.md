@@ -22,10 +22,10 @@ every decision: a worker measures it easily with a tape from a visible edge.
      replaceAllLoses, the old dimensions that even all chains would not keep.
      Never compare numbers yourself.
 4. Existing dimensions: if the task does not say keep, replace or add, write
-   nothing and report. Replacing may leave fewer chains. A position is lost only
-   by a named rule: removing a contained chain (rule 7) or a part-size segment
-   (rule 1) loses nothing else. If replaceAllLoses is not empty, those dimensions
-   cannot be kept by any chain: write nothing on that view and report them.
+   nothing and report. To replace, the old dimensions of the view go and yours are
+   written in their place; what the old ones measured does not bind your decision.
+   An entry with axis "inclined" in replaceAllLoses is the control diagonal: a new
+   one is placed after the batch (step 6).
 5. Decide each chain by the rules below and the facts: keep it whole, keep it with
    positions removed, or drop it. A `refused` chain can only be dropped.
 6. One create_dimensions_batch per view, ruleSet="panel", chainView="chain", the
@@ -38,6 +38,8 @@ every decision: a worker measures it easily with a tape from a visible edge.
    - a dropped chain: leave it out.
    Every entry must come back created or retained; otherwise stop on this view and
    report key, status and error. Do not retry blindly.
+   If the view had a control diagonal (an inclined entry in replaceAllLoses), call
+   place_control_diagonals(viewId) once after the batch and report its result.
    Do not call check_dimensions on a timber run: it compares with the code's own
    selection, not with your decisions, and reports a removed chain as missing.
 7. Final report, at most six lines: per view, chains kept, changed (positions
@@ -46,11 +48,11 @@ every decision: a worker measures it easily with a tape from a visible edge.
 
 ## Rules
 
-1. A span that only restates one part's own size goes: both of its positions
+1. In a location chain, a span that only restates one part's own size goes: both of its positions
    belong to the same part and the span equals that part's size across the chain
-   (its profile, e.g. 45 for a 45X145 stud). Keep it when it is the base for the
-   next measurement.
-2. An overall chain has only its two extreme positions.
+   (its profile, e.g. 45 for a 45X145 stud).
+2. An overall chain has only its two extreme positions and always stays: no
+   other rule removes it, whatever its length equals.
 3. A regular family of studs keeps one face each, the same face for all (the tape
    runs down one side). A doubled post is one position.
 4. Both faces that bound an opening stay: clear width and height must be readable.

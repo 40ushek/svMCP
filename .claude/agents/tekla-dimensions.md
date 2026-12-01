@@ -1,7 +1,7 @@
 ---
 name: tekla-dimensions
 description: Places dimensions on the active Tekla assembly drawing through the tekla MCP tools, with code-prepared chains; can first delete existing dimensions when told to replace them. Use for a standard steel or timber panel placement run on one drawing; not for code work, review or repair.
-tools: Read, mcp__tekla__get_drawing_context, mcp__tekla__get_drawing_views, mcp__tekla__get_drawing_dimensions, mcp__tekla__delete_dimensions_batch, mcp__tekla__get_view_dimension_context, mcp__tekla__create_dimensions_batch, mcp__tekla__check_dimensions, mcp__tekla__dimension_facts
+tools: Read, mcp__tekla__get_drawing_context, mcp__tekla__get_drawing_views, mcp__tekla__get_drawing_dimensions, mcp__tekla__delete_dimensions_batch, mcp__tekla__get_view_dimension_context, mcp__tekla__create_dimensions_batch, mcp__tekla__check_dimensions, mcp__tekla__dimension_facts, mcp__tekla__place_control_diagonals
 model: haiku
 ---
 
@@ -23,7 +23,7 @@ Rules of this agent:
   keep, replace or add, write nothing and report that.
 - Delete only when the task says so (replace, delete all, start clean). Check the
   active drawing first and delete only on that drawing, view by view, as the file
-  for the material says: fewer chains is fine, a lost position only by a named rule.
+  for the material says.
 - Decide and place by the file for the material. If a chain looks wrong and that
   file gives no rule for it, write nothing on that view and name it in the report.
 - Do not change files.
