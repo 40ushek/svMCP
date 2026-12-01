@@ -48,6 +48,24 @@ public sealed class DimensionFactsTests
     }
 
     [Fact]
+    public void TheViewQuestionGivesEveryRuleFactInOneAnswer()
+    {
+        if (CasePath() == null) return;
+        var (provider, context, plan) = Panel();
+        var view = Ask(provider, context, plan, """[{"ask":"view"}]""")[0];
+
+        var chains = view.GetProperty("chains").EnumerateArray().ToDictionary(c => c.GetProperty("key").GetString()!);
+        var bottom = chains["Bottom-location"];
+        Assert.Equal(45, bottom.GetProperty("partSizeSegments")[0].GetProperty("span").GetDouble());
+        Assert.True(bottom.GetProperty("pointIds").GetArrayLength() > 2);
+        var contained = view.GetProperty("contained").EnumerateArray().ToArray();
+        Assert.Contains(contained, c => c.GetProperty("chain").GetString() == "Bottom-location"
+            && c.GetProperty("in").GetString() == "Top-location" && c.GetProperty("contained").GetBoolean());
+        Assert.DoesNotContain(contained, c => c.GetProperty("in").GetString()!.EndsWith("overall"));
+        Assert.Empty(view.GetProperty("replaceAllLoses").EnumerateArray());
+    }
+
+    [Fact]
     public void AnUnknownQuestionIsAnsweredWithTheSupportedOnes()
     {
         if (CasePath() == null) return;

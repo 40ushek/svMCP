@@ -12,32 +12,27 @@ every decision: a worker measures it easily with a tape from a visible edge.
    BackView elevations only; on other views write nothing and report that.
 2. Every chain read uses ruleSet="panel" and excludePrefixes="R,S,M" (this plant:
    R insulation, S sheathing, M fixings never fix the frame's size).
-3. Per view, finish it before reading another:
+3. Per view, finish it before reading another. Two reads:
    - get_view_dimension_context(viewId, questions="chain,scale", ruleSet="panel",
-     excludePrefixes="R,S,M"): every chain with its segments. Keep contextId and
-     previewPlanId. Point ids come from dimension_facts (partSize), when needed.
+     excludePrefixes="R,S,M"): the chains. Keep contextId and previewPlanId.
+   - dimension_facts(viewId, contextId, previewPlanId, '[{"ask":"view"}]'): every
+     fact the rules need, computed by code. Per chain: its pointIds in order, the
+     segments equal to one part's size (rule 1), near positions (rule 5); which
+     location chain is contained in the other on each axis (rule 7); and
+     replaceAllLoses, the old dimensions that even all chains would not keep.
+     Never compare numbers yourself.
 4. Existing dimensions: if the task does not say keep, replace or add, write
-   nothing and report. To replace, first decide the view (step 5), then ask
-   dimension_facts {"ask":"covers","chains":[your chains]}. Fewer chains than
-   before is fine. Every position it lists as lost must be removed by a named rule
-   (1, 2, 5 or 7) with its facts answer; if one is not, keep the chain that has it.
-   Then write with replace=true (step 6): the batch deletes the old dimensions
-   itself, after every chain is checked. No separate delete, no second read.
-5. Decide each candidate chain by the rules below: keep it whole, keep it with
-   positions removed, or drop it. A `refused` chain can only be dropped; name its
-   reason in the report. Never compare numbers yourself: ask dimension_facts
-   (viewId, contextId, previewPlanId, all questions of the view in one call):
-   - rule 1: {"ask":"partSize","chain":K,"segment":i} for each short span;
-   - rule 5: {"ask":"near","chain":K};
-   - rule 7: {"ask":"contained","chain":"Bottom-location","in":"Top-location"} and
-     the same with the two swapped; the same for Left-location and Right-location.
-     Only location chains are compared, never an overall.
-   Decide by its answers and name the answer in the report.
+   nothing and report. Replacing may leave fewer chains. A position is lost only
+   by a named rule: removing a contained chain (rule 7) or a part-size segment
+   (rule 1) loses nothing else. If replaceAllLoses is not empty, those dimensions
+   cannot be kept by any chain: write nothing on that view and report them.
+5. Decide each chain by the rules below and the facts: keep it whole, keep it with
+   positions removed, or drop it. A `refused` chain can only be dropped.
 6. One create_dimensions_batch per view, ruleSet="panel", chainView="chain", the
    same contextId and previewPlanId, and replace=true when the task is to replace:
    - a chain kept whole: {"preview":"<key>"};
-   - a chain with positions removed: {"key":"<key>","pointIds":[...pointIds from its
-     partSize answer, in order, minus the removed ones],"direction":"<dir>"}, where dir is
+   - a chain with positions removed: {"key":"<key>","pointIds":[...its pointIds from
+     the facts, in order, minus the removed ones],"direction":"<dir>"}, where dir is
      Top "horizontal", Bottom "horizontal-down", Left "vertical-left",
      Right "vertical";
    - a dropped chain: leave it out.
@@ -45,9 +40,9 @@ every decision: a worker measures it easily with a tape from a visible edge.
    report key, status and error. Do not retry blindly.
    Do not call check_dimensions on a timber run: it compares with the code's own
    selection, not with your decisions, and reports a removed chain as missing.
-7. Short final report per view: each chain kept, changed (which positions removed)
-   or dropped, with the rule number; deleted and created counts. Say that line
-   positions were not checked by eye.
+7. Final report, at most six lines: per view, chains kept, changed (positions
+   removed) or dropped with the rule number; deleted and created counts; anything
+   not written and why. No explanations beyond that.
 
 ## Rules
 
