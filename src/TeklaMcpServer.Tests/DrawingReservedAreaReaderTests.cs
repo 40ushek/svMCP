@@ -38,7 +38,12 @@ public sealed class DrawingReservedAreaReaderTests
         });
 
         var nested = new PrimitiveGroup(2, new Pen(1, 1, 1), new SolidColorBrush(1), 0);
-        nested.Primitives.Add(new LinePrimitive(new Vector2(5, 10), new Vector2(8, 12)));
+        nested.Primitives.Add(new PolygonPrimitive(new LoopPrimitive(new IPathable[]
+        {
+            new LinePrimitive(new Vector2(5, 10), new Vector2(8, 10)),
+            new LinePrimitive(new Vector2(8, 10), new Vector2(8, 12)),
+            new LinePrimitive(new Vector2(8, 12), new Vector2(5, 10))
+        })));
 
         var segment = CreateSegment();
         segment.Primitives.Add(new PolygonPrimitive(outerLoop));

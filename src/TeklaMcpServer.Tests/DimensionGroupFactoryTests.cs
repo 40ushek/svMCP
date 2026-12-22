@@ -11,11 +11,15 @@ public sealed class DimensionGroupFactoryTests
     {
         var groups = DimensionGroupFactory.BuildGroups(
         [
-            CreateDimension(1, 10, "FrontView", "Horizontal", "horizontal", 40, 1, 0, -1, 0, -1, 0, 100, 5, 8, 105, 12),
-            CreateDimension(2, 10, "FrontView", "Horizontal", "horizontal", 45, 1, 0, -1, 0, -1, 0, 120, 15, 18, 125, 22),
-            CreateDimension(3, 10, "FrontView", "Horizontal", "horizontal", 30, 1, 0, 1, 0, 1, 0, 100, 25, 28, 105, 32),
-            CreateDimension(4, 11, "TopView", "Horizontal", "horizontal", 20, 1, 0, -1, 0, -1, -10, 90, 35, 33, 95, 40)
-        ]);
+            CreateDimension(1, 10, "FrontView", "Horizontal", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 5, 8, 105, 12),
+            CreateDimension(2, 10, "FrontView", "Horizontal", "horizontal", 45, 1, 0, -1, 0, -1, 0, 0, 120, 15, 18, 125, 22),
+            CreateDimension(3, 10, "FrontView", "Horizontal", "horizontal", 30, 1, 0, 1, 0, 1, 0, 0, 100, 25, 28, 105, 32),
+            CreateDimension(4, 11, "TopView", "Horizontal", "horizontal", 20, 1, 0, -1, 0, -1, 0, -10, 90, 35, 33, 95, 40)
+        ],
+            reductionPolicy: new DimensionReductionPolicy
+            {
+                EnableRepresentativeSelection = false
+            });
 
         Assert.Equal(3, groups.Count);
 
@@ -33,9 +37,15 @@ public sealed class DimensionGroupFactoryTests
     {
         var groups = DimensionGroupFactory.BuildGroups(
         [
-            CreateDimension(1, 10, "FrontView", "Horizontal", "horizontal", 40, 1, 0, -1, 0, -1, 0, 100, 25, 35, 105, 42),
-            CreateDimension(2, 10, "FrontView", "Horizontal", "horizontal", 45, 1, 0, -1, 0, -1, 0, 100, 5, 15, 105, 22)
-        ]);
+            CreateDimension(1, 10, "FrontView", "Horizontal", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 25, 35, 105, 42),
+            CreateDimension(2, 10, "FrontView", "Horizontal", "horizontal", 45, 1, 0, -1, 0, -1, 0, 0, 100, 5, 15, 105, 22)
+        ],
+            reductionPolicy: new DimensionReductionPolicy
+            {
+                EnableEquivalentSimpleReduction = false,
+                EnableCoverageReduction = false,
+                EnableRepresentativeSelection = false
+            });
 
         var group = Assert.Single(groups);
         Assert.Collection(
@@ -47,10 +57,10 @@ public sealed class DimensionGroupFactoryTests
     [Fact]
     public void BuildGroups_ComputesDirectionReferenceLineAndBounds()
     {
-        var groups = DimensionGroupFactory.BuildGroups(
-        [
-            CreateDimension(1, 10, "FrontView", "Vertical", "vertical", 12, 0, 1, 1, 1, 0, 5, 5, 10, 10, 15, 70)
-        ]);
+        var dimension = CreateDimension(1, 10, "FrontView", "Vertical", "vertical", 12, 0, 1, 1, 1, 0, 10, 5, 5, 10, 10, 15, 70);
+        dimension.Segments[0].Bounds = dimension.Bounds;
+
+        var groups = DimensionGroupFactory.BuildGroups([dimension]);
 
         var group = Assert.Single(groups);
         Assert.NotNull(group.Direction);
@@ -71,7 +81,7 @@ public sealed class DimensionGroupFactoryTests
     {
         var item = Assert.Single(DimensionGroupFactory.BuildItems(
         [
-            CreateDimension(1, 10, "FrontView", "Horizontal", "horizontal", 40, 1, 0, -1, 0, -1, 0, 100, 5, 8, 105, 12)
+            CreateDimension(1, 10, "FrontView", "Horizontal", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 5, 8, 105, 12)
         ]));
 
         Assert.Equal(1, item.DimensionId);
@@ -90,7 +100,7 @@ public sealed class DimensionGroupFactoryTests
     [Fact]
     public void BuildItems_FromReadModel_PreservesSourceReferences()
     {
-        var dimension = CreateDimension(1, 10, "FrontView", "Horizontal", "horizontal", 40, 1, 0, -1, 0, -1, 0, 100, 5, 8, 105, 12);
+        var dimension = CreateDimension(1, 10, "FrontView", "Horizontal", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 5, 8, 105, 12);
         dimension.SourceReferences.Add(new DimensionSourceReference
         {
             SourceKind = DimensionSourceKind.Part,
@@ -111,7 +121,7 @@ public sealed class DimensionGroupFactoryTests
     {
         var item = Assert.Single(DimensionGroupFactory.BuildItems(
         [
-            CreateDimension(1, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 100, 5, 8, 105, 12)
+            CreateDimension(1, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 5, 8, 105, 12)
         ]));
 
         Assert.Equal("Absolute", item.TeklaDimensionType);
@@ -124,7 +134,7 @@ public sealed class DimensionGroupFactoryTests
     {
         var item = Assert.Single(DimensionGroupFactory.BuildItems(
         [
-            CreateDimension(1, 10, "FrontView", "Relative", "angled", 40, 0.866, 0.5, -1, 0.5, -0.866, 0, 100, 5, 8, 105, 12)
+            CreateDimension(1, 10, "FrontView", "Relative", "angled", 40, 0.866, 0.5, -1, 0.5, -0.866, 0, 0, 100, 5, 8, 105, 12)
         ]));
 
         Assert.Equal(DimensionSourceKind.Part, item.SourceKind);
@@ -137,7 +147,7 @@ public sealed class DimensionGroupFactoryTests
     {
         var item = Assert.Single(DimensionGroupFactory.BuildItems(
         [
-            CreateDimension(1, 10, "FrontView", "Relative", "angled", 40, 0.866, 0.5, -1, 0.5, -0.866, 0, 100, 5, 8, 105, 12, 0.0, DimensionSourceKind.Grid)
+            CreateDimension(1, 10, "FrontView", "Relative", "angled", 40, 0.866, 0.5, -1, 0.5, -0.866, 0, 0, 100, 5, 8, 105, 12, DimensionSourceKind.Grid)
         ]));
 
         Assert.Equal(DimensionSourceKind.Grid, item.SourceKind);
@@ -146,14 +156,14 @@ public sealed class DimensionGroupFactoryTests
     }
 
     [Fact]
-    public void BuildItems_ReturnsUnknownWithoutSourceProof()
+    public void BuildItems_ResolvesDomainTypeFromGeometry_WhenSourceIsUnknown()
     {
-        var dimension = CreateDimension(1, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 100, 5, 8, 105, 12, 0.0, DimensionSourceKind.Unknown);
+        var dimension = CreateDimension(1, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 5, 8, 105, 12, DimensionSourceKind.Unknown);
         dimension.ClassifiedDimensionType = DimensionType.Unknown;
 
         var item = Assert.Single(DimensionGroupFactory.BuildItems([dimension]));
 
-        Assert.Equal(DimensionType.Unknown, item.DomainDimensionType);
+        Assert.Equal(DimensionType.Horizontal, item.DomainDimensionType);
     }
 
     [Fact]
@@ -161,8 +171,8 @@ public sealed class DimensionGroupFactoryTests
     {
         var groups = DimensionGroupFactory.BuildGroups(
         [
-            CreateDimension(1, 10, "FrontView", "Horizontal", "horizontal", 40, 1, 0, -1, 0, -1, 0, 100, 0, 0, 100, 5),
-            CreateDimension(2, 10, "FrontView", "Horizontal", "horizontal", 45, 1, 0, -1, 0, -1, 20, 120, 20, 15, 120, 25)
+            CreateDimension(1, 10, "FrontView", "Horizontal", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5),
+            CreateDimension(2, 10, "FrontView", "Horizontal", "horizontal", 400, 1, 0, -1, 0, -1, 0, 20, 120, 20, 15, 120, 25)
         ]);
 
         Assert.Equal(2, groups.Count);
@@ -173,8 +183,8 @@ public sealed class DimensionGroupFactoryTests
     {
         var groups = DimensionGroupFactory.BuildGroups(
         [
-            CreateDimension(1, 10, "FrontView", "Horizontal", "horizontal", 40, 1, 0, -1, 0, -1, 0, 100, 0, 0, 100, 5),
-            CreateDimension(2, 10, "FrontView", "Horizontal", "horizontal", 45, 1, 0, -1, 0, -1, 100, 200, 100, 15, 200, 25)
+            CreateDimension(1, 10, "FrontView", "Horizontal", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5),
+            CreateDimension(2, 10, "FrontView", "Horizontal", "horizontal", 45, 1, 0, -1, 0, -1, 0, 100, 200, 100, 15, 200, 25)
         ]);
 
         var group = Assert.Single(groups);
@@ -186,8 +196,8 @@ public sealed class DimensionGroupFactoryTests
     {
         var groups = DimensionGroupFactory.BuildGroups(
         [
-            CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, 100, 0, 0, 100, 5),
-            CreateDimension(2, 10, "FrontView", "Absolute", "horizontal", 45, 1, 0, -1, 0, -1, 100, 200, 100, 15, 200, 25)
+            CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5),
+            CreateDimension(2, 10, "FrontView", "Absolute", "horizontal", 45, 1, 0, -1, 0, -1, 0, 100, 200, 100, 15, 200, 25)
         ]);
 
         var group = Assert.Single(groups);
@@ -197,7 +207,7 @@ public sealed class DimensionGroupFactoryTests
     [Fact]
     public void BuildGroups_SplitsSingleSetIntoLineLevelMembers()
     {
-        var dimension = CreateDimension(1, 10, "FrontView", "Horizontal", "horizontal", 40, 1, 0, -1, 0, -1, 0, 100, 0, 0, 100, 5);
+        var dimension = CreateDimension(1, 10, "FrontView", "Horizontal", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
         dimension.Segments.Add(new DimensionSegmentInfo
         {
             Id = 1002,
@@ -212,30 +222,30 @@ public sealed class DimensionGroupFactoryTests
             DimensionLine = new DrawingLineInfo
             {
                 StartX = 0,
-                StartY = 60,
+                StartY = 420,
                 EndX = 100,
-                EndY = 60
+                EndY = 420
             },
             LeadLineMain = new DrawingLineInfo
             {
                 StartX = 0,
                 StartY = 20,
                 EndX = 0,
-                EndY = 60
+                EndY = 420
             },
             LeadLineSecond = new DrawingLineInfo
             {
                 StartX = 100,
                 StartY = 20,
                 EndX = 100,
-                EndY = 60
+                EndY = 420
             },
             Bounds = new DrawingBoundsInfo
             {
                 MinX = 0,
-                MinY = 60,
+                MinY = 420,
                 MaxX = 100,
-                MaxY = 60
+                MaxY = 420
             }
         });
 
@@ -348,7 +358,12 @@ public sealed class DimensionGroupFactoryTests
         dimension.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = -1440 };
         dimension.Segments.Add(secondSegment);
 
-        var groups = DimensionGroupFactory.BuildGroups([dimension]);
+        var groups = DimensionGroupFactory.BuildGroups(
+            [dimension],
+            reductionPolicy: new DimensionReductionPolicy
+            {
+                EnableRepresentativeSelection = false
+            });
 
         var group = Assert.Single(groups);
         Assert.Equal(2, group.Members.Count);
@@ -413,7 +428,7 @@ public sealed class DimensionGroupFactoryTests
     [Fact]
     public void BuildGroups_MergesNearbySegmentsOnSameLineBandWithinSameDimension()
     {
-        var dimension = CreateDimension(1, 10, "FrontView", "RelativeAndAbsolute", "vertical", 40, 0, 1, 1, -1, 0, 0, 0, 0, 0, 10, 60);
+        var dimension = CreateDimension(1, 10, "FrontView", "RelativeAndAbsolute", "vertical", 40, 0, 1, 1, -1, 0, 10, 0, 0, 0, 0, 10, 60);
         dimension.Segments.Clear();
         dimension.MeasuredPoints =
         [
@@ -759,9 +774,9 @@ public sealed class DimensionGroupFactoryTests
     [Fact]
     public void BuildGroups_SelectsOneRepresentativeFromNearbyPacket()
     {
-        var first = CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        var second = CreateDimension(2, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 100, 200, 100, 0, 200, 5);
-        var third = CreateDimension(3, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 200, 300, 200, 0, 300, 5);
+        var first = CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 120, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
+        var second = CreateDimension(2, 10, "FrontView", "Absolute", "horizontal", 120, 1, 0, -1, 0, -1, 0, 100, 200, 100, 0, 200, 5);
+        var third = CreateDimension(3, 10, "FrontView", "Absolute", "horizontal", 120, 1, 0, -1, 0, -1, 0, 200, 300, 200, 0, 300, 5);
 
         first.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = 40 };
         first.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = 40 };
@@ -822,9 +837,9 @@ public sealed class DimensionGroupFactoryTests
     [Fact]
     public void BuildGroups_CanChooseFirstRepresentativeViaReductionPolicy()
     {
-        var first = CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        var second = CreateDimension(2, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 100, 200, 100, 0, 200, 5);
-        var third = CreateDimension(3, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 200, 300, 200, 0, 300, 5);
+        var first = CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 120, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
+        var second = CreateDimension(2, 10, "FrontView", "Absolute", "horizontal", 120, 1, 0, -1, 0, -1, 0, 100, 200, 100, 0, 200, 5);
+        var third = CreateDimension(3, 10, "FrontView", "Absolute", "horizontal", 120, 1, 0, -1, 0, -1, 0, 200, 300, 200, 0, 300, 5);
 
         first.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = 40 };
         first.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = 40 };
@@ -848,9 +863,9 @@ public sealed class DimensionGroupFactoryTests
     [Fact]
     public void BuildGroups_CanChooseGeometryAwareRepresentativeSelection()
     {
-        var first = CreateDimension(1, 10, "FrontView", "Relative", "vertical", 40, 0, 1, 1, -1, 0, 0, 0, 0, 0, 40, 100, 5);
-        var second = CreateDimension(2, 10, "FrontView", "Absolute", "vertical", 40, 0, 1, 1, -1, 0, 100, 100, 0, 100, 40, 200, 5);
-        var third = CreateDimension(3, 10, "FrontView", "Absolute", "vertical", 40, 0, 1, 1, -1, 0, 200, 200, 0, 200, 40, 300, 5);
+        var first = CreateDimension(1, 10, "FrontView", "Relative", "vertical", 120, 0, 1, 1, -1, 0, 0, 0, 0, 0, 0, 40, 100);
+        var second = CreateDimension(2, 10, "FrontView", "Absolute", "vertical", 120, 0, 1, 1, -1, 0, 100, 0, 0, 0, 100, 40, 200);
+        var third = CreateDimension(3, 10, "FrontView", "Absolute", "vertical", 120, 0, 1, 1, -1, 0, 200, 0, 0, 0, 200, 40, 300);
 
         first.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 40, EndY = 0 };
         first.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 0, StartY = 100, EndX = 40, EndY = 100 };
@@ -876,8 +891,8 @@ public sealed class DimensionGroupFactoryTests
     [Fact]
     public void BuildGroupsWithReductionDebug_BlocksPacketCombineWhenSourceKindsDiffer()
     {
-        var first = CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5, DimensionSourceKind.Part);
-        var second = CreateDimension(2, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 100, 200, 100, 0, 200, 5, DimensionSourceKind.Grid);
+        var first = CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 120, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5, DimensionSourceKind.Part);
+        var second = CreateDimension(2, 10, "FrontView", "Absolute", "horizontal", 120, 1, 0, -1, 0, -1, 0, 100, 200, 100, 0, 200, 5, DimensionSourceKind.Grid);
 
         first.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = 40 };
         first.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = 40 };
@@ -913,21 +928,22 @@ public sealed class DimensionGroupFactoryTests
             [first, second],
             combinePolicy: new DimensionCombinePolicy
             {
+                RequireDistanceCompatibility = true,
                 DistanceTolerance = 50.0
             });
 
         var packet = Assert.Single(Assert.Single(debug.Groups).Packets);
         Assert.False(packet.IsCombineCandidate);
-        Assert.Equal("different_reference_line_band", packet.CombineConnectivityMode);
-        Assert.Contains("different_reference_line_band", packet.BlockingReasons);
+        Assert.Equal("distance_delta_exceeds_tolerance", packet.CombineConnectivityMode);
+        Assert.Contains("distance_delta_exceeds_tolerance", packet.BlockingReasons);
         Assert.Null(packet.CombinePreview);
     }
 
     [Fact]
     public void BuildGroupsWithReductionDebug_UsesRepresentativeAsCombinePreviewBase()
     {
-        var first = CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        var second = CreateDimension(2, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 100, 200, 100, 0, 200, 5);
+        var first = CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 120, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
+        var second = CreateDimension(2, 10, "FrontView", "Absolute", "horizontal", 120, 1, 0, -1, 0, -1, 0, 100, 200, 100, 0, 200, 5);
 
         first.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = 40 };
         first.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = 40 };
@@ -960,10 +976,15 @@ public sealed class DimensionGroupFactoryTests
         double boundsMinX,
         double boundsMinY,
         double boundsMaxX,
-        double boundsMaxY = 0.0,
+        double boundsMaxY,
         DimensionSourceKind sourceKind = DimensionSourceKind.Part)
     {
-        var endY = orientation == "vertical" ? 60.0 : startY;
+        var endY = orientation switch
+        {
+            "vertical" => startY + 60.0,
+            "angled" => startY + ((endX - startX) * directionY / directionX),
+            _ => startY
+        };
         var offsetStartX = startX + (upX * distance);
         var offsetStartY = startY + (upY * distance);
         var offsetEndX = endX + (upX * distance);

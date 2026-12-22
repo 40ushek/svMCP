@@ -420,6 +420,9 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy
             occupied,
             planned);
 
+        if (!deferred)
+            return false;
+
         CopyMainSkeletonPlacementStateToLegacy(
             placements,
             ref topPlaced,
@@ -430,7 +433,7 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy
             ref bottomRect,
             ref leftRect,
             ref rightRect);
-        return deferred;
+        return true;
     }
 
     private static bool TryDeferMainSkeletonNeighborCore(

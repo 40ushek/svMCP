@@ -110,7 +110,7 @@ internal sealed class DimensionContextBuilder
         }));
         geometry.LengthList.AddRange(item.LengthList);
         geometry.RealLengthList.AddRange(item.RealLengthList);
-        geometry.LocalBounds = TryResolveLocalBounds(association, geometry.Warnings);
+        geometry.LocalBounds = TryResolveLocalBounds(item.SourceKind, association, geometry.Warnings);
         return geometry;
     }
 
@@ -172,7 +172,10 @@ internal sealed class DimensionContextBuilder
             : TeklaDrawingDimensionsApi.CreateLineInfo(line.StartX, line.StartY, line.EndX, line.EndY);
     }
 
-    private static DrawingBoundsInfo? TryResolveLocalBounds(DimensionSourceAssociationResult association, List<string> warnings)
+    private static DrawingBoundsInfo? TryResolveLocalBounds(
+        DimensionSourceKind sourceKind,
+        DimensionSourceAssociationResult association,
+        List<string> warnings)
     {
         var candidateGroups = association.Candidates
             .Where(static candidate => candidate.HasGeometry && candidate.GeometryBounds != null)
@@ -189,7 +192,8 @@ internal sealed class DimensionContextBuilder
 
         if (candidateGroups.Count == 0)
         {
-            if (warnings.Count == 0)
+            // Grid dimensions have no part geometry to resolve, so its absence is not a problem.
+            if (sourceKind != DimensionSourceKind.Grid)
                 warnings.Add("source_geometry_unavailable");
             return null;
         }

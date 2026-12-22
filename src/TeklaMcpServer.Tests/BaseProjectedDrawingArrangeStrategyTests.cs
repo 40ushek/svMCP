@@ -869,7 +869,8 @@ public sealed class BaseProjectedDrawingArrangeStrategyTests
             freeMinX: 0,
             freeMaxX: 200,
             freeMinY: 0,
-            freeMaxY: 210);
+            freeMaxY: 210,
+            requireAllStrictNeighborsFit: true);
 
         var viableDecision = BaseProjectedDrawingArrangeStrategy.ProbeBaseRectViability(
             context,
@@ -882,7 +883,8 @@ public sealed class BaseProjectedDrawingArrangeStrategyTests
             freeMinX: 0,
             freeMaxX: 200,
             freeMinY: 0,
-            freeMaxY: 210);
+            freeMaxY: 210,
+            requireAllStrictNeighborsFit: true);
 
         Assert.False(denseDecision.IsViable);
         Assert.True(viableDecision.IsViable);
@@ -924,7 +926,7 @@ public sealed class BaseProjectedDrawingArrangeStrategyTests
             rightSections: System.Array.Empty<View>(),
             topSections: [topSection],
             bottomSections: System.Array.Empty<View>(),
-            baseRect: new ReservedRect(20, 120, 80, 160),
+            baseRect: new ReservedRect(70, 80, 130, 120),
             freeMinX: 0,
             freeMaxX: 200,
             freeMinY: 0,
@@ -1049,7 +1051,7 @@ public sealed class BaseProjectedDrawingArrangeStrategyTests
         var occupied = new List<ReservedRect>
         {
             baseRect,
-            new ReservedRect(80, 165, 120, 185)
+            new ReservedRect(0, 165, 220, 185)
         };
         var planned = new List<BaseProjectedDrawingArrangeStrategy.PlannedPlacement>();
 

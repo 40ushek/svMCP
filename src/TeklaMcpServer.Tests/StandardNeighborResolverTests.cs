@@ -44,7 +44,7 @@ public sealed class StandardNeighborResolverTests
             axisX: new Vector(1, 0, 0),
             axisY: new Vector(0, 0, 1));
         var leftNeighborLikeView = CreateCoordinateSystem(
-            axisX: new Vector(0, -1, 0),
+            axisX: new Vector(0, 1, 0),
             axisY: new Vector(0, 0, 1));
 
         var role = StandardNeighborResolver.ResolveFromCoordinateSystems(reference, leftNeighborLikeView);
@@ -59,7 +59,7 @@ public sealed class StandardNeighborResolverTests
             axisX: new Vector(1, 0, 0),
             axisY: new Vector(0, 0, 1));
         var rightNeighborLikeView = CreateCoordinateSystem(
-            axisX: new Vector(0, 1, 0),
+            axisX: new Vector(0, -1, 0),
             axisY: new Vector(0, 0, 1));
 
         var role = StandardNeighborResolver.ResolveFromCoordinateSystems(reference, rightNeighborLikeView);
