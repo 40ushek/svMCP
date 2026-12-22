@@ -43,10 +43,10 @@ public class DimensionCommandPlacementHelperTests
     }
 
     [Fact]
-    public void NormalizeDiagonalAttributesFile_UsesStandardFallback()
+    public void NormalizeAttributesFile_UsesStandardFallback()
     {
-        Assert.Equal("standard", DimensionDiagonalPlacementHelper.NormalizeAttributesFile(" "));
-        Assert.Equal("custom", DimensionDiagonalPlacementHelper.NormalizeAttributesFile(" custom "));
+        Assert.Equal("standard", DimensionAnglePlacementHelper.NormalizeAttributesFile(" "));
+        Assert.Equal("custom", DimensionAnglePlacementHelper.NormalizeAttributesFile(" custom "));
     }
 
     [Theory]

@@ -53,4 +53,20 @@ public class DimensionTextPlacementHelperTests
             p => { Assert.Equal(62, p[0], 3); Assert.Equal(10, p[1], 3); },
             p => { Assert.Equal(42, p[0], 3); Assert.Equal(10, p[1], 3); });
     }
+
+    [Theory]
+    [InlineData(100, 50, 0, 1, 100)]
+    [InlineData(100, 50, 1, 0, 50)]
+    [InlineData(-100, 50, 0, -1, 100)]
+    [InlineData(30, 40, 0, 0, 50)]
+    public void GetMeasuredDistance_MeasuresAcrossUpDirection(double dx, double dy, double upX, double upY, double expected)
+        => Assert.Equal(expected, DimensionTextValueFormatter.GetMeasuredDistance(dx, dy, upX, upY), 3);
+
+    [Theory]
+    [InlineData("45°", true)]
+    [InlineData("45", true)]
+    [InlineData("4", false)]
+    [InlineData("A-4", false)]
+    public void IsExpectedAngleText_RejectsPartialNumbers(string candidate, bool expected)
+        => Assert.Equal(expected, DimensionAngleTextPolygonHelper.IsExpectedAngleText(candidate, "45°"));
 }

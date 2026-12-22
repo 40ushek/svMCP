@@ -81,7 +81,7 @@ internal static class DimensionLayoutPolicyEvaluator
         ApplyEquivalentGeometryPreferences(items, contexts, policy, decisions);
 
         var ordered = items
-            .OrderByDescending(GetInformationRank)
+            .OrderByDescending(DimensionOperations.GetInformationRank)
             .ThenBy(static item => item.DimensionId)
             .ToList();
 
@@ -351,7 +351,7 @@ internal static class DimensionLayoutPolicyEvaluator
             return null;
 
         var values = points
-            .Select(point => Project(point.X, point.Y, direction.X, direction.Y))
+            .Select(point => DimensionProjectionHelper.Project(point.X, point.Y, direction.X, direction.Y))
             .ToList();
         return (values.Min(), values.Max());
     }
@@ -491,11 +491,7 @@ internal static class DimensionLayoutPolicyEvaluator
         return keys;
     }
 
-    private static int GetInformationRank(DimensionItem item) => (item.PointList.Count * 1000) + item.SegmentIds.Count;
-
     private static double GetEquivalentGeometryPriority(DimensionItem item) => System.Math.Abs(item.Distance);
-
-    private static double Project(double x, double y, double axisX, double axisY) => (x * axisX) + (y * axisY);
 
     private static DimensionRecommendedAction GetRecommendedAction(DimensionLayoutPolicyDecision decision)
     {

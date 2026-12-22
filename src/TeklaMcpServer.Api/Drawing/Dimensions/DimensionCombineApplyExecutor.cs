@@ -41,6 +41,7 @@ internal static class DimensionCombineApplyExecutor
     {
         var result = new DimensionCombineApplyResult();
         int? createdDimensionId = null;
+        var deletedCount = 0;
 
         try
         {
@@ -56,6 +57,7 @@ internal static class DimensionCombineApplyExecutor
             for (var i = 0; i < deleteSourceDimensions.Count; i++)
             {
                 deleteSourceDimensions[i]();
+                deletedCount++;
                 if (i == 0)
                     ThrowIfInjected(DimensionCombineFaultInjectionMode.AfterFirstDeleteBeforeCommit);
             }
@@ -76,7 +78,11 @@ internal static class DimensionCombineApplyExecutor
             {
                 rollbackDeleteCreatedDimension();
                 commitRollback();
-                result.RollbackSucceeded = true;
+
+                // Deleted source dimensions cannot be brought back from here, so say so.
+                result.RollbackSucceeded = deletedCount == 0;
+                if (deletedCount > 0)
+                    result.RollbackReason = $"source_dimensions_not_restored:{deletedCount}";
             }
             catch (Exception rollbackEx)
             {

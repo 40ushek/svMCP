@@ -59,9 +59,11 @@ internal static class DimensionTextValueFormatter
         if (!TryGetFormat(dimSet, out var format))
             return null;
 
-        var distance = System.Math.Sqrt(
-            System.Math.Pow(segment.EndPoint.X - segment.StartPoint.X, 2) +
-            System.Math.Pow(segment.EndPoint.Y - segment.StartPoint.Y, 2));
+        var distance = GetMeasuredDistance(
+            segment.EndPoint.X - segment.StartPoint.X,
+            segment.EndPoint.Y - segment.StartPoint.Y,
+            segment.UpDirection?.X ?? 0.0,
+            segment.UpDirection?.Y ?? 0.0);
         if (distance <= 1e-6)
             return null;
 
@@ -82,6 +84,12 @@ internal static class DimensionTextValueFormatter
             return TryGetTemporaryDimensionText(view, format, distance);
         }
     }
+
+    /// <summary>The value a dimension shows: point distance measured across its up direction.</summary>
+    internal static double GetMeasuredDistance(double dx, double dy, double upX, double upY)
+        => TeklaDrawingDimensionsApi.TryNormalizeDirection(upX, upY, out var up)
+            ? System.Math.Abs((-up.Y * dx) + (up.X * dy))
+            : System.Math.Sqrt((dx * dx) + (dy * dy));
 
     internal static string NormalizeTemporaryValue(
         string? rawValue,

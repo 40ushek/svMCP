@@ -243,7 +243,7 @@ internal static class DimensionOperations
             return true;
 
         return combinePolicy.AllowAdjacentMeasuredPointOrderFallback &&
-               HaveAdjacentMeasuredPointOrders(left, right);
+               DimensionGroupFactory.HaveAdjacentMeasuredPointOrders(left, right);
     }
 
     private static bool HaveSharedPointForCombine(
@@ -325,7 +325,7 @@ internal static class DimensionOperations
             }
 
             if (!HaveSharedPointForCombine(first, current, policy))
-                usedAdjacentFallback |= HaveAdjacentMeasuredPointOrders(first, current);
+                usedAdjacentFallback |= DimensionGroupFactory.HaveAdjacentMeasuredPointOrders(first, current);
         }
 
         analysis.ConnectivityMode = usedAdjacentFallback
@@ -713,15 +713,23 @@ internal static class DimensionOperations
         if (previewPoints.Count == 0)
             return preview;
 
-        preview.PointList.AddRange(previewPoints.Select(static point => new DrawingPointInfo
+        // The merged points carry orders of their own sets; renumber them along the measured direction,
+        // from the farthest projection down, as measured points of a single set are ordered.
+        if (baseItem.Direction is { } baseDirection)
         {
-            X = point.X,
-            Y = point.Y,
-            Order = point.Order
-        }));
+            var direction = TeklaDrawingDimensionsApi.CanonicalizeDirection(baseDirection.X, baseDirection.Y);
+            previewPoints = previewPoints
+                .OrderByDescending(point => DimensionProjectionHelper.Project(point.X, point.Y, direction.X, direction.Y))
+                .ToList();
+        }
 
-        var startX = baseItem.StartX;
-        var startY = baseItem.StartY;
+        for (var i = 0; i < previewPoints.Count; i++)
+            previewPoints[i].Order = i;
+
+        preview.PointList.AddRange(previewPoints);
+
+        var startX = previewPoints[0].X;
+        var startY = previewPoints[0].Y;
         for (var i = 1; i < previewPoints.Count; i++)
         {
             var point = previewPoints[i];
@@ -782,7 +790,7 @@ internal static class DimensionOperations
             var previous = items[i - 1];
             var current = items[i];
             var hasSharedPoint = HaveSharedMeasuredPoint(previous, current, policy);
-            var hasAdjacentOrder = HaveAdjacentMeasuredPointOrders(previous, current);
+            var hasAdjacentOrder = DimensionGroupFactory.HaveAdjacentMeasuredPointOrders(previous, current);
 
             if (hasSharedPoint)
                 continue;
@@ -798,7 +806,6 @@ internal static class DimensionOperations
             {
                 IsConnected = false,
                 HasSharedPointChain = false,
-                UsedAdjacentOrderFallback = usedAdjacentFallback,
                 Mode = usedAdjacentFallback ? "broken_mixed_chain" : "not_connected"
             };
         }
@@ -807,7 +814,6 @@ internal static class DimensionOperations
         {
             IsConnected = true,
             HasSharedPointChain = hasSharedPointChain,
-            UsedAdjacentOrderFallback = usedAdjacentFallback,
             Mode = hasSharedPointChain
                 ? "shared_point_chain"
                 : (usedAdjacentFallback ? "adjacent_order_fallback" : "connected")
@@ -819,59 +825,10 @@ internal static class DimensionOperations
         DimensionItem right,
         DimensionReductionPolicy policy)
     {
-        return (left.StartPointOrder >= 0 && (left.StartPointOrder == right.StartPointOrder || left.StartPointOrder == right.EndPointOrder)) ||
-               (left.EndPointOrder >= 0 && (left.EndPointOrder == right.StartPointOrder || left.EndPointOrder == right.EndPointOrder)) ||
+        return DimensionGroupFactory.HaveEqualMeasuredPointOrder(left, right) ||
                left.PointList.Any(leftPoint => right.PointList.Any(rightPoint =>
                    System.Math.Abs(leftPoint.X - rightPoint.X) <= policy.PositionTolerance &&
                    System.Math.Abs(leftPoint.Y - rightPoint.Y) <= policy.PositionTolerance));
-    }
-
-    private static bool HaveAdjacentMeasuredPointOrders(DimensionItem left, DimensionItem right)
-    {
-        if (left.StartPointOrder < 0 || left.EndPointOrder < 0 || right.StartPointOrder < 0 || right.EndPointOrder < 0)
-            return false;
-
-        var leftOrders = new[] { left.StartPointOrder, left.EndPointOrder };
-        var rightOrders = new[] { right.StartPointOrder, right.EndPointOrder };
-        return leftOrders.Any(leftOrder => rightOrders.Any(rightOrder => System.Math.Abs(leftOrder - rightOrder) <= 1));
-    }
-
-    private static bool ItemsShareCommonLeadLineFamily(
-        DimensionItem left,
-        DimensionItem right,
-        DimensionCombinePolicy policy)
-    {
-        return AreLeadLinesOnSameInfiniteLine(left.LeadLineMain, right.LeadLineMain, policy.LeadLineCollinearityTolerance) ||
-               AreLeadLinesOnSameInfiniteLine(left.LeadLineMain, right.LeadLineSecond, policy.LeadLineCollinearityTolerance) ||
-               AreLeadLinesOnSameInfiniteLine(left.LeadLineSecond, right.LeadLineMain, policy.LeadLineCollinearityTolerance) ||
-               AreLeadLinesOnSameInfiniteLine(left.LeadLineSecond, right.LeadLineSecond, policy.LeadLineCollinearityTolerance);
-    }
-
-    private static bool AreLeadLinesOnSameInfiniteLine(
-        DrawingLineInfo? originLine,
-        DrawingLineInfo? newLine,
-        double tolerance)
-    {
-        if (originLine == null || newLine == null)
-            return false;
-
-        if (!TeklaDrawingDimensionsApi.TryNormalizeDirection(
-                originLine.EndX - originLine.StartX,
-                originLine.EndY - originLine.StartY,
-                out var originDirection) ||
-            !TeklaDrawingDimensionsApi.TryNormalizeDirection(
-                newLine.EndX - newLine.StartX,
-                newLine.EndY - newLine.StartY,
-                out var newDirection))
-        {
-            return false;
-        }
-
-        if (!AreParallel(originDirection, newDirection))
-            return false;
-
-        return DistancePointFromInfiniteLine(newLine.StartX, newLine.StartY, originLine) <= tolerance &&
-               DistancePointFromInfiniteLine(newLine.EndX, newLine.EndY, originLine) <= tolerance;
     }
 
     private static bool Covers(
@@ -989,25 +946,15 @@ internal static class DimensionOperations
         double halfLength,
         DimensionReductionPolicy policy)
     {
-        var anchorDirection = Project(anchor.X, anchor.Y, direction.X, direction.Y);
-        var pointDirection = Project(point.X, point.Y, direction.X, direction.Y);
+        var anchorDirection = DimensionProjectionHelper.Project(anchor.X, anchor.Y, direction.X, direction.Y);
+        var pointDirection = DimensionProjectionHelper.Project(point.X, point.Y, direction.X, direction.Y);
         if (System.Math.Abs(anchorDirection - pointDirection) > policy.PositionTolerance)
             return false;
 
-        var anchorNormal = Project(anchor.X, anchor.Y, normal.X, normal.Y);
-        var pointNormal = Project(point.X, point.Y, normal.X, normal.Y);
+        var anchorNormal = DimensionProjectionHelper.Project(anchor.X, anchor.Y, normal.X, normal.Y);
+        var pointNormal = DimensionProjectionHelper.Project(point.X, point.Y, normal.X, normal.Y);
         return pointNormal >= anchorNormal - halfLength - policy.PositionTolerance &&
                pointNormal <= anchorNormal + halfLength + policy.PositionTolerance;
-    }
-
-    private static List<double> GetProjectedPositions(
-        IReadOnlyList<DrawingPointInfo> points,
-        (double X, double Y) direction)
-    {
-        return points
-            .Select(point => Project(point.X, point.Y, direction.X, direction.Y))
-            .OrderBy(static value => value)
-            .ToList();
     }
 
     private static bool IsSimpleItem(DimensionItem item) => item.PointList.Count <= 2;
@@ -1026,7 +973,7 @@ internal static class DimensionOperations
         return true;
     }
 
-    private static int GetInformationRank(DimensionItem item)
+    internal static int GetInformationRank(DimensionItem item)
     {
         return (item.PointList.Count * 1000) + item.SegmentIds.Count;
     }
@@ -1038,27 +985,13 @@ internal static class DimensionOperations
         return System.Math.Sqrt((dx * dx) + (dy * dy));
     }
 
-    private static double DistancePointFromInfiniteLine(
-        double pointX,
-        double pointY,
-        DrawingLineInfo line)
-    {
-        var dx = line.EndX - line.StartX;
-        var dy = line.EndY - line.StartY;
-        var length = System.Math.Sqrt((dx * dx) + (dy * dy));
-        if (length <= 1e-6)
-            return double.MaxValue;
-
-        return System.Math.Abs((dy * pointX) - (dx * pointY) + (line.EndX * line.StartY) - (line.EndY * line.StartX)) / length;
-    }
-
     private static double? TryGetReferenceLineOffset(DimensionItem item, (double X, double Y) direction)
     {
         if (item.ReferenceLine == null)
             return null;
 
         var normal = (-direction.Y, direction.X);
-        return Project(item.ReferenceLine.StartX, item.ReferenceLine.StartY, normal.Item1, normal.Item2);
+        return DimensionProjectionHelper.Project(item.ReferenceLine.StartX, item.ReferenceLine.StartY, normal.Item1, normal.Item2);
     }
 
     private static bool AreOnSameMeasuredLine(
@@ -1071,10 +1004,10 @@ internal static class DimensionOperations
             return false;
 
         var normal = (-direction.Value.Y, direction.Value.X);
-        var leftStart = Project(left.StartX, left.StartY, normal.Item1, normal.Item2);
-        var leftEnd = Project(left.EndX, left.EndY, normal.Item1, normal.Item2);
-        var rightStart = Project(right.StartX, right.StartY, normal.Item1, normal.Item2);
-        var rightEnd = Project(right.EndX, right.EndY, normal.Item1, normal.Item2);
+        var leftStart = DimensionProjectionHelper.Project(left.StartX, left.StartY, normal.Item1, normal.Item2);
+        var leftEnd = DimensionProjectionHelper.Project(left.EndX, left.EndY, normal.Item1, normal.Item2);
+        var rightStart = DimensionProjectionHelper.Project(right.StartX, right.StartY, normal.Item1, normal.Item2);
+        var rightEnd = DimensionProjectionHelper.Project(right.EndX, right.EndY, normal.Item1, normal.Item2);
 
         return System.Math.Abs(leftStart - rightStart) <= policy.MeasuredLineTolerance &&
                System.Math.Abs(leftEnd - rightEnd) <= policy.MeasuredLineTolerance;
@@ -1087,8 +1020,6 @@ internal static class DimensionOperations
         var dot = System.Math.Abs((left.X * right.X) + (left.Y * right.Y));
         return dot >= 0.995;
     }
-
-    private static double Project(double x, double y, double axisX, double axisY) => (x * axisX) + (y * axisY);
 
     private sealed class RepresentativePacketSplitInfo
     {
@@ -1109,7 +1040,6 @@ internal static class DimensionOperations
     {
         public bool IsConnected { get; set; }
         public bool HasSharedPointChain { get; set; }
-        public bool UsedAdjacentOrderFallback { get; set; }
         public string Mode { get; set; } = string.Empty;
     }
 

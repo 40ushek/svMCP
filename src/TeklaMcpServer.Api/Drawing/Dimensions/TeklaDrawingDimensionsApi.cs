@@ -386,14 +386,9 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
         out (double X, double Y) lineVector) => DimensionPlacementHeuristics.TryGetDimStyleLineVector(dimensionLine, out lineVector);
 
     internal static bool ComparePointsLeftToRight((double X, double Y) left, (double X, double Y) right)
-    {
-        if (!(left.X >= right.X && left.Y >= right.Y))
-            return left.X > right.X && left.Y < right.Y;
+        => DimensionPlacementHeuristics.ComparePointsLeftToRight(left, right);
 
-        return true;
-    }
-
-    private static double TryGetViewScale(View view)
+    internal static double TryGetViewScale(View view)
     {
         try
         {
@@ -486,6 +481,11 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
     private static double ScoreTextPolygonAgainstDimensionLine(
         IReadOnlyList<double[]> polygon,
         DrawingLineInfo dimensionLine)
+        => ScoreTextCenterAgainstDimensionLine(GetPolygonCenter(polygon), dimensionLine);
+
+    private static double ScoreTextCenterAgainstDimensionLine(
+        (double X, double Y) center,
+        DrawingLineInfo dimensionLine)
     {
         if (!TryNormalizeDirection(
                 dimensionLine.EndX - dimensionLine.StartX,
@@ -495,7 +495,6 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
             return double.MaxValue;
         }
 
-        var center = GetPolygonCenter(polygon);
         var lineCenterX = (dimensionLine.StartX + dimensionLine.EndX) / 2.0;
         var lineCenterY = (dimensionLine.StartY + dimensionLine.EndY) / 2.0;
         var normalX = -axis.Y;
@@ -513,40 +512,6 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
         return (
             polygon.Average(static point => point[0]),
             polygon.Average(static point => point[1]));
-    }
-
-    private static double GetPolygonSpanAlongDirection(
-        IReadOnlyList<double[]> polygon,
-        double axisX,
-        double axisY)
-    {
-        if (!TryNormalizeDirection(axisX, axisY, out var normalizedAxis))
-            return 0.0;
-
-        var min = double.MaxValue;
-        var max = double.MinValue;
-        foreach (var point in polygon)
-        {
-            var projection = (point[0] * normalizedAxis.X) + (point[1] * normalizedAxis.Y);
-            min = System.Math.Min(min, projection);
-            max = System.Math.Max(max, projection);
-        }
-
-        return max > min ? max - min : 0.0;
-    }
-
-    private static List<double[]> OffsetPolygon(
-        IReadOnlyList<double[]> polygon,
-        double offsetX,
-        double offsetY)
-    {
-        return polygon
-            .Select(point => new[]
-            {
-                System.Math.Round(point[0] + offsetX, 3),
-                System.Math.Round(point[1] + offsetY, 3)
-            })
-            .ToList();
     }
 
     private static (double Width, double Height)? TryMeasureTextSizeForFallback(
@@ -737,27 +702,12 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
         double distance,
         out (double X, double Y) direction) => DimensionProjectionHelper.TryCreateCommonReferenceLine(points, upDirection, distance, out direction);
 
-    internal static DrawingLineInfo? TryCreateReferenceLine(DimensionSegmentInfo segment)
-    {
-        return segment.DimensionLine == null
-            ? null
-            : CreateLineInfo(
-                segment.DimensionLine.StartX,
-                segment.DimensionLine.StartY,
-                segment.DimensionLine.EndX,
-                segment.DimensionLine.EndY);
-    }
+    /// <summary>Copy with coordinates and length rounded the way all line infos are.</summary>
+    internal static DrawingLineInfo? CopyLine(DrawingLineInfo? line)
+        => line == null ? null : CreateLineInfo(line.StartX, line.StartY, line.EndX, line.EndY);
 
-    internal static DrawingLineInfo? TryCreateReferenceLineFromSnapshot(TeklaDimensionSegmentSnapshot segment)
-    {
-        return segment.DimensionLine == null
-            ? null
-            : CreateLineInfo(
-                segment.DimensionLine.StartX,
-                segment.DimensionLine.StartY,
-                segment.DimensionLine.EndX,
-                segment.DimensionLine.EndY);
-    }
+    internal static DrawingBoundsInfo? CopyBounds(DrawingBoundsInfo? bounds)
+        => bounds == null ? null : CreateBoundsInfo(bounds.MinX, bounds.MinY, bounds.MaxX, bounds.MaxY);
 
     internal static (double X, double Y) CreateReferencePoint(
         double pointX,
@@ -778,48 +728,6 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
         double offsetProjection,
         (double X, double Y) direction,
         (double X, double Y) upDirection) => DimensionProjectionHelper.CreatePointOnDimensionLine(alongProjection, offsetProjection, direction, upDirection);
-
-    internal static List<DrawingPointInfo> BuildMeasuredPointList(
-        IReadOnlyList<DimensionSegmentInfo> segments,
-        double directionX,
-        double directionY)
-    {
-        var nodes = new Dictionary<(double X, double Y), HashSet<(double X, double Y)>>();
-
-        foreach (var segment in segments)
-        {
-            var start = (System.Math.Round(segment.StartX, 3), System.Math.Round(segment.StartY, 3));
-            var end = (System.Math.Round(segment.EndX, 3), System.Math.Round(segment.EndY, 3));
-
-            if (!nodes.TryGetValue(start, out var startNeighbours))
-            {
-                startNeighbours = [];
-                nodes[start] = startNeighbours;
-            }
-
-            if (!nodes.TryGetValue(end, out var endNeighbours))
-            {
-                endNeighbours = [];
-                nodes[end] = endNeighbours;
-            }
-
-            startNeighbours.Add(end);
-            endNeighbours.Add(start);
-        }
-
-        if (nodes.Count == 0)
-            return [];
-
-        var orderedKeys = OrderMeasuredPointKeys(nodes, directionX, directionY);
-        return orderedKeys
-            .Select((point, index) => new DrawingPointInfo
-            {
-                X = point.X,
-                Y = point.Y,
-                Order = index
-            })
-            .ToList();
-    }
 
     internal static List<DrawingPointInfo> BuildMeasuredPointListFromSnapshots(
         IReadOnlyList<TeklaDimensionSegmentSnapshot> segments,
@@ -912,7 +820,7 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
 
         var source = endpoints.Count > 0 ? endpoints : candidates.ToList();
         return source
-            .OrderByDescending(point => Project(point.X, point.Y, direction.X, direction.Y))
+            .OrderByDescending(point => DimensionProjectionHelper.Project(point.X, point.Y, direction.X, direction.Y))
             .ThenBy(point => point.X)
             .ThenBy(point => point.Y)
             .First();
@@ -939,7 +847,7 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
 
             var nextCandidates = neighbours
                 .Where(candidate => !visitedEdges.Contains(NormalizeEdge(current, candidate)))
-                .OrderByDescending(candidate => Project(candidate.X, candidate.Y, direction.X, direction.Y))
+                .OrderByDescending(candidate => DimensionProjectionHelper.Project(candidate.X, candidate.Y, direction.X, direction.Y))
                 .ThenBy(candidate => previous.HasValue && candidate.Equals(previous.Value) ? 1 : 0)
                 .ThenBy(candidate => candidate.X)
                 .ThenBy(candidate => candidate.Y)
@@ -967,10 +875,6 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
             ? (first, second)
             : (second, first);
     }
-
-    private static double Project(double x, double y, double axisX, double axisY) => (x * axisX) + (y * axisY);
-
-    private static Vector? TryParseVector(string? s) => DimensionCreatePlacementHelper.TryParseVector(s);
 
     private static View ResolveTargetView(Tekla.Structures.Drawing.Drawing drawing, int? viewId)
     {
@@ -1067,49 +971,6 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
 
         // Never return fewer than 2 points — fall back to original if over-filtered.
         return filtered.Count >= 2 ? filtered : points;
-    }
-
-    private static List<Point> CollectDimensionSegmentPoints(View targetView, out int dimensionsScanned)
-    {
-        var points = new List<Point>();
-        dimensionsScanned = 0;
-
-        var segmentObjects = targetView.GetAllObjects(typeof(StraightDimension));
-        while (segmentObjects.MoveNext())
-        {
-            if (segmentObjects.Current is not StraightDimension segment)
-                continue;
-
-            dimensionsScanned++;
-            points.Add(new Point(segment.StartPoint.X, segment.StartPoint.Y, segment.StartPoint.Z));
-            points.Add(new Point(segment.EndPoint.X, segment.EndPoint.Y, segment.EndPoint.Z));
-        }
-
-        if (points.Count >= 2)
-            return points;
-
-        points.Clear();
-        dimensionsScanned = 0;
-
-        var dimObjects = targetView.GetAllObjects(typeof(StraightDimensionSet));
-        while (dimObjects.MoveNext())
-        {
-            if (dimObjects.Current is not StraightDimensionSet dimSet)
-                continue;
-
-            dimensionsScanned++;
-            var segEnum = dimSet.GetObjects();
-            while (segEnum.MoveNext())
-            {
-                if (segEnum.Current is not StraightDimension segment)
-                    continue;
-
-                points.Add(new Point(segment.StartPoint.X, segment.StartPoint.Y, segment.StartPoint.Z));
-                points.Add(new Point(segment.EndPoint.X, segment.EndPoint.Y, segment.EndPoint.Z));
-            }
-        }
-
-        return points;
     }
 
     private static bool TryFindSecondaryDiagonal(

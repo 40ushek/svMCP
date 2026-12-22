@@ -145,19 +145,19 @@ public sealed class DimensionCombineActionPlannerTests
         return candidate;
     }
 
-    private static DrawingDimensionInfo CreateDimension(
+    private static TeklaDimensionSetSnapshot CreateDimension(
         int id,
         DimensionSourceKind sourceKind,
         double distance,
         double startX = 0,
         double endX = 100)
     {
-        return new DrawingDimensionInfo
+        return new TeklaDimensionSetSnapshot
         {
             Id = id,
             ViewId = 10,
             ViewType = "FrontView",
-            DimensionType = "Relative",
+            TeklaDimensionType = "Relative",
             Orientation = "horizontal",
             Distance = distance,
             DirectionX = 1,
@@ -181,8 +181,8 @@ public sealed class DimensionCombineActionPlannerTests
                 MaxY = 5
             },
             Segments =
-            [
-                new DimensionSegmentInfo
+            {
+                new TeklaDimensionSegmentSnapshot
                 {
                     Id = id * 100,
                     StartX = startX,
@@ -215,7 +215,7 @@ public sealed class DimensionCombineActionPlannerTests
                         EndY = -distance
                     }
                 }
-            ]
+            }
         };
     }
 }

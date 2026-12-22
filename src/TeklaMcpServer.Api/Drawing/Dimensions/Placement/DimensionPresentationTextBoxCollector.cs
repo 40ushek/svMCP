@@ -149,7 +149,7 @@ internal static class DimensionPresentationTextBoxCollector
     {
         var polygonKey = string.Join(
             "|",
-            box.Polygon.Select(static point => $"{point[0]:0.###},{point[1]:0.###}"));
+            box.Polygon.Select(static point => System.FormattableString.Invariant($"{point[0]:0.###},{point[1]:0.###}")));
 
         return $"{box.Text}::{polygonKey}";
     }

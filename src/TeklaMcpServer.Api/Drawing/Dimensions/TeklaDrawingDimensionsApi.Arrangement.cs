@@ -128,7 +128,7 @@ public sealed partial class TeklaDrawingDimensionsApi
             {
                 ViewId = stack.ViewId,
                 ViewType = stack.ViewType,
-                DimensionType = ResolveStackDimensionType(stack),
+                DimensionType = DimensionGroupSpacingAnalyzer.ResolveStackDimensionType(stack),
                 Orientation = stack.Orientation,
                 DirectionX = stack.Direction?.X,
                 DirectionY = stack.Direction?.Y,
@@ -241,7 +241,7 @@ public sealed partial class TeklaDrawingDimensionsApi
             {
                 ViewId = plan.ViewId,
                 ViewType = plan.ViewType,
-                DimensionType = ResolveStackDimensionType(stack),
+                DimensionType = DimensionGroupSpacingAnalyzer.ResolveStackDimensionType(stack),
                 Orientation = plan.Orientation,
                 DirectionX = stack.Direction?.X,
                 DirectionY = stack.Direction?.Y,
@@ -275,25 +275,6 @@ public sealed partial class TeklaDrawingDimensionsApi
         return result;
     }
 
-    private static DrawingLineInfo? CopyLine(DrawingLineInfo? line)
-    {
-        if (line == null)
-            return null;
-
-        return CreateLineInfo(line.StartX, line.StartY, line.EndX, line.EndY);
-    }
-
-    private static string ResolveStackDimensionType(DimensionGroupLineStack stack)
-    {
-        var types = stack.Groups
-            .Select(static group => group.DimensionType)
-            .Where(static value => !string.IsNullOrWhiteSpace(value))
-            .Distinct(System.StringComparer.Ordinal)
-            .ToList();
-
-        return types.Count == 1 ? types[0] : string.Empty;
-    }
-
     public ArrangeDimensionsResult ArrangeDimensions(
         int? viewId,
         double targetGap,
@@ -303,23 +284,6 @@ public sealed partial class TeklaDrawingDimensionsApi
             throw new System.ArgumentOutOfRangeException(nameof(targetGap), "targetGap must be >= 0.");
 
         return ApplyDimensionDistanceAdjustments(viewId, targetGap, allowInwardCorrectionFromPartsBounds);
-    }
-
-    internal List<DimensionGroupSpacingAnalysis> AnalyzeDimensionGroupSpacing(int? viewId)
-    {
-        return DimensionGroupSpacingAnalyzer.AnalyzeStacks(GetArrangeGroupsDeduped(viewId));
-    }
-
-    internal List<DimensionGroupArrangementPlan> PlanDimensionGroupSpacing(
-        int? viewId,
-        double targetGap,
-        bool allowInwardCorrectionFromPartsBounds = false)
-    {
-        var groups = GetArrangeGroupsDeduped(viewId);
-        var decisionContext = BuildArrangeDecisionContext(groups, viewId);
-        return DimensionGroupSpacingAnalyzer.BuildStacks(groups)
-            .Select(stack => DimensionGroupArrangementPlanner.BuildPlan(stack, targetGap, decisionContext, allowInwardCorrectionFromPartsBounds))
-            .ToList();
     }
 
     internal List<DimensionDistanceAdjustmentPlan> PlanDimensionDistanceAdjustments(
@@ -505,6 +469,7 @@ public sealed partial class TeklaDrawingDimensionsApi
 
             var originalDistances = new Dictionary<int, double>();
             var modifiedIds = new List<int>();
+            var failedIds = new List<int>();
 
             try
             {
@@ -516,7 +481,13 @@ public sealed partial class TeklaDrawingDimensionsApi
 
                     originalDistances[id] = ds.Distance;
                     ds.Distance += delta;
-                    ds.Modify();
+                    if (!ds.Modify())
+                    {
+                        // Not applied: keep the rest of the batch and report this one.
+                        failedIds.Add(id);
+                        continue;
+                    }
+
                     modifiedIds.Add(id);
                 }
 
@@ -547,15 +518,19 @@ public sealed partial class TeklaDrawingDimensionsApi
                 throw;
             }
 
-            foreach (var pair in targets)
+            foreach (var id in failedIds)
             {
-                var id = pair.Key;
-                var ds = pair.Value;
+                result.SkippedCount++;
+                result.SkipReasons.Add($"dim {id}: Modify returned false");
+            }
+
+            foreach (var id in modifiedIds)
+            {
                 result.Applied.Add(new ArrangeDimensionApplied
                 {
                     DimensionId = id,
                     DistanceDelta = deltas[id],
-                    NewDistance = ds.Distance
+                    NewDistance = targets[id].Distance
                 });
             }
 

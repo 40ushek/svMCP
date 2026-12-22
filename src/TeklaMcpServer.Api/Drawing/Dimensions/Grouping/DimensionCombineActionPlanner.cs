@@ -96,7 +96,7 @@ internal static class DimensionCombineActionPlanner
         return result;
     }
 
-    private static string CreateCandidateKey(DimensionCombineCandidateDebugInfo candidate)
+    internal static string CreateCandidateKey(DimensionCombineCandidateDebugInfo candidate)
     {
         var dimensionIds = string.Join(",", candidate.DimensionIds.Distinct().OrderBy(static id => id));
         return $"{candidate.CombineConnectivityMode}|{dimensionIds}";

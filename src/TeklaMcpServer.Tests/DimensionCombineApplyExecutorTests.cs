@@ -97,7 +97,8 @@ public sealed class DimensionCombineApplyExecutorTests
             Assert.False(result.Success);
             Assert.Equal("fault_injection:after_first_delete_before_commit", result.Reason);
             Assert.True(result.RollbackAttempted);
-            Assert.True(result.RollbackSucceeded);
+            Assert.False(result.RollbackSucceeded);
+            Assert.Equal("source_dimensions_not_restored:1", result.RollbackReason);
             Assert.Equal(["left"], deletedSources);
             Assert.Equal(["rollback-delete", "rollback-commit"], rollbackSteps);
         }

@@ -31,7 +31,7 @@ internal static class DimensionPlacementHeuristics
         return TeklaDrawingDimensionsApi.TryNormalizeDirection(rawX, rawY, out lineVector);
     }
 
-    private static bool ComparePointsLeftToRight((double X, double Y) left, (double X, double Y) right)
+    internal static bool ComparePointsLeftToRight((double X, double Y) left, (double X, double Y) right)
     {
         if (!(left.X >= right.X && left.Y >= right.Y))
             return left.X > right.X && left.Y < right.Y;

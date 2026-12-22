@@ -5,15 +5,12 @@ namespace TeklaMcpServer.Api.Drawing;
 
 internal static class DimensionDiagonalPlacementHelper
 {
-    internal static string NormalizeAttributesFile(string? attributesFile)
-        => string.IsNullOrWhiteSpace(attributesFile) ? "standard" : attributesFile!.Trim();
-
     internal static StraightDimensionSet.StraightDimensionSetAttributes CreateAttributes(string? attributesFile)
     {
 #pragma warning disable CS0618
         var attributes = new StraightDimensionSet.StraightDimensionSetAttributes();
 #pragma warning restore CS0618
-        attributes.LoadAttributes(NormalizeAttributesFile(attributesFile));
+        attributes.LoadAttributes(DimensionAnglePlacementHelper.NormalizeAttributesFile(attributesFile));
         return attributes;
     }
 

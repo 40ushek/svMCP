@@ -154,7 +154,7 @@ public sealed partial class TeklaDrawingDimensionsApi
             }
 
             var result = new List<DimensionTextPlacementDebugInfo>();
-            using var presentationConnection = TryCreatePresentationConnection();
+            using var presentationConnection = DimensionTextBoxContextLoader.TryCreatePresentationConnection();
 
             while (dimObjects.MoveNext())
             {
@@ -182,18 +182,25 @@ public sealed partial class TeklaDrawingDimensionsApi
                 {
                     var segmentSnapshot = BuildDimensionSegmentSnapshot(segment, dimSet, dimSet.Distance, lineContext);
                     var expectedText = string.Empty;
+                    var viewScale = 1.0;
                     if (segment.GetView() is Tekla.Structures.Drawing.View ownerView)
+                    {
+                        viewScale = TryGetViewScale(ownerView);
                         expectedText = TryGetMeasuredValueText(segment, dimSet, ownerView) ?? string.Empty;
+                    }
 
                     var candidateList = new List<RelatedTextCandidateDebugInfo>();
                     var runtimeTextBoxes = DimensionTextBoxCollector.Collect(segment, dimSet, FrameTypes.None);
                     CollectRuntimeTextDebug(candidateList, runtimeTextBoxes, expectedText, segmentSnapshot.DimensionLine);
-                    CollectPresentationTextDebug(candidateList, presentationConnection, segment.GetIdentifier().ID, "presentation:segment", expectedText, segmentSnapshot.DimensionLine);
-                    CollectPresentationTextDebug(candidateList, presentationConnection, currentDimensionId, "presentation:dimensionSet", expectedText, segmentSnapshot.DimensionLine);
+                    CollectPresentationTextDebug(candidateList, presentationConnection, segment.GetIdentifier().ID, "presentation:segment", expectedText, segmentSnapshot.DimensionLine, viewScale);
+                    CollectPresentationTextDebug(candidateList, presentationConnection, currentDimensionId, "presentation:dimensionSet", expectedText, segmentSnapshot.DimensionLine, viewScale);
 
-                    var selectedSource = candidateList.Any(static candidate => candidate.MatchesExpected)
-                        ? "runtime"
-                        : "fallback";
+                    var matchingCandidates = candidateList.Where(static candidate => candidate.MatchesExpected).ToList();
+                    var selectedSource = matchingCandidates.Count == 0
+                        ? "fallback"
+                        : matchingCandidates.Any(static candidate => !candidate.Owner.StartsWith("presentation:", System.StringComparison.Ordinal))
+                            ? "runtime"
+                            : "presentation";
 
                     info.Segments.Add(new DimensionSegmentTextPlacementDebugInfo
                     {
@@ -240,7 +247,7 @@ public sealed partial class TeklaDrawingDimensionsApi
             var segmentCount = 0;
             var presentationTextBoxDiagnostics = new List<DimensionPresentationTextBoxDebugInfo>();
             var presentationDiagnostics = new List<string>();
-            using var presentationConnection = TryCreatePresentationConnection();
+            using var presentationConnection = DimensionTextBoxContextLoader.TryCreatePresentationConnection();
             presentationDiagnostics.Add(presentationConnection == null ? "presentation=null" : "presentation=connected");
 
             Tekla.Structures.Drawing.View? targetView = null;
@@ -350,8 +357,6 @@ public sealed partial class TeklaDrawingDimensionsApi
                 }
             }
 
-            var debugChildTypes = new List<string>();
-
             // AngleDimension has no child text objects; text OBB is reconstructed from
             // presentation primitives (primary) with analytical fallback.
             // GetAllObjects requires AutoFetch = true to enumerate AngleDimension objects.
@@ -396,7 +401,7 @@ public sealed partial class TeklaDrawingDimensionsApi
                 dimensionIds.Add(currentDimensionId);
             }
 
-            // RadiusDimension — text OBB from presentation primitives with analytical fallback.
+            // RadiusDimension — text OBB from presentation primitives only.
             DrawingEnumeratorBase.AutoFetch = true;
             var radiusDimObjects = viewId.HasValue
                 ? targetView!.GetAllObjects(typeof(RadiusDimension))
@@ -448,7 +453,6 @@ public sealed partial class TeklaDrawingDimensionsApi
                     CreatedCount = 0,
                     DimensionCount = 0,
                     SegmentCount = 0,
-                    DebugChildTypes = debugChildTypes,
                     PresentationTextBoxes = presentationTextBoxDiagnostics,
                     PresentationDiagnostics = presentationDiagnostics
                 };
@@ -463,7 +467,6 @@ public sealed partial class TeklaDrawingDimensionsApi
                 CreatedIds = overlayResult.CreatedIds,
                 DimensionCount = dimensionIds.Count,
                 SegmentCount = segmentCount,
-                DebugChildTypes = debugChildTypes,
                 PresentationTextBoxes = presentationTextBoxDiagnostics,
                 PresentationDiagnostics = presentationDiagnostics
             };
@@ -618,7 +621,7 @@ public sealed partial class TeklaDrawingDimensionsApi
         var presentationDiagnostics = new List<string>();
         var targetView = viewId.HasValue ? ResolveTargetView(activeDrawing, viewId) : null;
         var selectedAngleDimensions = new List<AngleDimension>();
-        using var presentationConnection = TryCreatePresentationConnection();
+        using var presentationConnection = DimensionTextBoxContextLoader.TryCreatePresentationConnection();
         presentationDiagnostics.Add(presentationConnection == null ? "presentation=null" : "presentation=connected");
         var previousAutoFetch = DrawingEnumeratorBase.AutoFetch;
 
@@ -698,7 +701,7 @@ public sealed partial class TeklaDrawingDimensionsApi
             if (dim.GetView() is not Tekla.Structures.Drawing.View view)
                 return;
 
-            presentationDiagnostics.Add($"dim={dim.GetIdentifier().ID}: view.Origin=({view.Origin.X:0.###},{view.Origin.Y:0.###}), view.Scale={TryGetViewScale(view)}");
+            presentationDiagnostics.Add(System.FormattableString.Invariant($"dim={dim.GetIdentifier().ID}: view.Origin=({view.Origin.X:0.###},{view.Origin.Y:0.###}), view.Scale={TryGetViewScale(view)}"));
             var shapes = CreateAngleDimensionPresentationShapes(dim, view);
             if (shapes.Count == 0)
                 shapes = DimensionAngleDebugOverlayBuilder.CreateShapes(dim, view);
@@ -811,18 +814,6 @@ public sealed partial class TeklaDrawingDimensionsApi
         return builder.ToString();
     }
 
-    private static PresentationConnection? TryCreatePresentationConnection()
-    {
-        try
-        {
-            return new PresentationConnection();
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
     private static void CollectPrimitivesDiagnostics(
         System.Collections.Generic.IList<PrimitiveBase> primitives,
         List<string> diag,
@@ -835,14 +826,14 @@ public sealed partial class TeklaDrawingDimensionsApi
         {
             if (prim is LinePrimitive linePrim)
             {
-                diag.Add($"{indent}LinePrimitive: start=({linePrim.StartPoint.X:0.###},{linePrim.StartPoint.Y:0.###}), end=({linePrim.EndPoint.X:0.###},{linePrim.EndPoint.Y:0.###})");
+                diag.Add(System.FormattableString.Invariant($"{indent}LinePrimitive: start=({linePrim.StartPoint.X:0.###},{linePrim.StartPoint.Y:0.###}), end=({linePrim.EndPoint.X:0.###},{linePrim.EndPoint.Y:0.###})"));
             }
             else if (prim is ArcPrimitive arcPrim)
             {
                 try
                 {
                     var g = arcPrim.GetArc();
-                    diag.Add($"{indent}ArcPrimitive: center=({g.Circle.Center.X:0.###},{g.Circle.Center.Y:0.###}), r={g.Circle.Radius:0.###}");
+                    diag.Add(System.FormattableString.Invariant($"{indent}ArcPrimitive: center=({g.Circle.Center.X:0.###},{g.Circle.Center.Y:0.###}), r={g.Circle.Radius:0.###}"));
                 }
                 catch (System.Exception ex)
                 {
@@ -851,15 +842,15 @@ public sealed partial class TeklaDrawingDimensionsApi
             }
             else if (prim is TextPrimitive txtPrim)
             {
-                diag.Add($"{indent}TextPrimitive: pos=({txtPrim.Position.X:0.###},{txtPrim.Position.Y:0.###}), angle={txtPrim.Angle:0.###}rad, height_paper={txtPrim.Height:0.###}, height_view={txtPrim.Height * scale:0.###}, proportion={txtPrim.Proportion:0.###}, font=\"{txtPrim.Font}\", text=\"{txtPrim.Text}\"");
+                diag.Add(System.FormattableString.Invariant($"{indent}TextPrimitive: pos=({txtPrim.Position.X:0.###},{txtPrim.Position.Y:0.###}), angle={txtPrim.Angle:0.###}rad, height_paper={txtPrim.Height:0.###}, height_view={txtPrim.Height * scale:0.###}, proportion={txtPrim.Proportion:0.###}, font=\"{txtPrim.Font}\", text=\"{txtPrim.Text}\""));
             }
             else if (prim is CirclePrimitive circlePrim)
             {
-                diag.Add($"{indent}CirclePrimitive: center=({circlePrim.CenterPoint.X:0.###},{circlePrim.CenterPoint.Y:0.###}), r={circlePrim.Radius:0.###}");
+                diag.Add(System.FormattableString.Invariant($"{indent}CirclePrimitive: center=({circlePrim.CenterPoint.X:0.###},{circlePrim.CenterPoint.Y:0.###}), r={circlePrim.Radius:0.###}"));
             }
             else if (prim is PointPrimitive pointPrim)
             {
-                diag.Add($"{indent}PointPrimitive: pos=({pointPrim.Position.X:0.###},{pointPrim.Position.Y:0.###})");
+                diag.Add(System.FormattableString.Invariant($"{indent}PointPrimitive: pos=({pointPrim.Position.X:0.###},{pointPrim.Position.Y:0.###})"));
             }
             else if (prim is PathPrimitive)
             {
@@ -879,11 +870,11 @@ public sealed partial class TeklaDrawingDimensionsApi
             }
             else if (prim is BitmapPrimitive bitmapPrim)
             {
-                diag.Add($"{indent}BitmapPrimitive: pos=({bitmapPrim.Position.X:0.###},{bitmapPrim.Position.Y:0.###}), w={bitmapPrim.Width:0.###}, h={bitmapPrim.Height:0.###}");
+                diag.Add(System.FormattableString.Invariant($"{indent}BitmapPrimitive: pos=({bitmapPrim.Position.X:0.###},{bitmapPrim.Position.Y:0.###}), w={bitmapPrim.Width:0.###}, h={bitmapPrim.Height:0.###}"));
             }
             else if (prim is SymbolPrimitive symbolPrim)
             {
-                diag.Add($"{indent}SymbolPrimitive: pos=({symbolPrim.Position.X:0.###},{symbolPrim.Position.Y:0.###}), w={symbolPrim.Width:0.###}, h={symbolPrim.Height:0.###}");
+                diag.Add(System.FormattableString.Invariant($"{indent}SymbolPrimitive: pos=({symbolPrim.Position.X:0.###},{symbolPrim.Position.Y:0.###}), w={symbolPrim.Width:0.###}, h={symbolPrim.Height:0.###}"));
             }
             else if (prim is PrimitiveGroup grp)
             {
@@ -910,7 +901,8 @@ public sealed partial class TeklaDrawingDimensionsApi
         int objectId,
         string owner,
         string expectedText,
-        DrawingLineInfo? dimensionLine)
+        DrawingLineInfo? dimensionLine,
+        double viewScale)
     {
         if (connection == null)
             return;
@@ -930,11 +922,12 @@ public sealed partial class TeklaDrawingDimensionsApi
 
         foreach (var textPrimitive in EnumeratePresentationTextPrimitives(segment))
         {
-            var centerX = textPrimitive.Position.X;
-            var centerY = textPrimitive.Position.Y;
+            // Presentation primitives are in paper units, the dimension line is in view units.
+            var centerX = textPrimitive.Position.X * viewScale;
+            var centerY = textPrimitive.Position.Y * viewScale;
             var score = dimensionLine == null
                 ? double.MaxValue
-                : ScorePresentationTextAgainstDimensionLine(textPrimitive, dimensionLine);
+                : ScoreTextCenterAgainstDimensionLine((centerX, centerY), dimensionLine);
 
             target.Add(new RelatedTextCandidateDebugInfo
             {
@@ -978,27 +971,6 @@ public sealed partial class TeklaDrawingDimensionsApi
         }
     }
 
-    private static double ScorePresentationTextAgainstDimensionLine(
-        TextPrimitive textPrimitive,
-        DrawingLineInfo dimensionLine)
-    {
-        if (!TryNormalizeDirection(
-                dimensionLine.EndX - dimensionLine.StartX,
-                dimensionLine.EndY - dimensionLine.StartY,
-                out var axis))
-        {
-            return double.MaxValue;
-        }
-
-        var lineCenterX = (dimensionLine.StartX + dimensionLine.EndX) / 2.0;
-        var lineCenterY = (dimensionLine.StartY + dimensionLine.EndY) / 2.0;
-        var normalX = -axis.Y;
-        var normalY = axis.X;
-        var alongDelta = System.Math.Abs(((textPrimitive.Position.X - lineCenterX) * axis.X) + ((textPrimitive.Position.Y - lineCenterY) * axis.Y));
-        var normalDelta = System.Math.Abs(((textPrimitive.Position.X - lineCenterX) * normalX) + ((textPrimitive.Position.Y - lineCenterY) * normalY));
-        return (normalDelta * 1000.0) + alongDelta;
-    }
-
     private static string TryGetShortDimension(StraightDimensionSet dimSet)
     {
         try
@@ -1037,8 +1009,19 @@ public sealed partial class TeklaDrawingDimensionsApi
             if (dimSet == null)
                 throw new System.Exception($"DimensionSet {dimensionId} not found");
 
+            var originalDistance = dimSet.Distance;
             dimSet.Distance += delta;
-            dimSet.Modify();
+            if (!dimSet.Modify())
+            {
+                return new MoveDimensionResult
+                {
+                    Moved = false,
+                    DimensionId = dimensionId,
+                    NewDistance = originalDistance,
+                    Reason = "Modify returned false."
+                };
+            }
+
             activeDrawing.CommitChanges();
             return new MoveDimensionResult { Moved = true, DimensionId = dimensionId, NewDistance = dimSet.Distance };
         }
@@ -1084,8 +1067,19 @@ public sealed partial class TeklaDrawingDimensionsApi
                 };
             }
 
+            var originalDistance = angleDimension.Distance;
             angleDimension.Distance += delta;
-            angleDimension.Modify();
+            if (!angleDimension.Modify())
+            {
+                return new MoveDimensionResult
+                {
+                    Moved = false,
+                    DimensionId = dimensionId,
+                    NewDistance = originalDistance,
+                    Reason = "Modify returned false."
+                };
+            }
+
             activeDrawing.CommitChanges();
             return new MoveDimensionResult { Moved = true, DimensionId = dimensionId, NewDistance = angleDimension.Distance };
         }
@@ -1154,9 +1148,9 @@ public sealed partial class TeklaDrawingDimensionsApi
             if (dimension.GetIdentifier().ID != dimensionId)
                 continue;
 
-            dimension.Delete();
-            activeDrawing.CommitChanges();
-            deleted = true;
+            deleted = dimension.Delete();
+            if (deleted)
+                activeDrawing.CommitChanges();
             break;
         }
 
@@ -1403,7 +1397,11 @@ public sealed partial class TeklaDrawingDimensionsApi
                 return created?.GetIdentifier().ID;
             },
             deleteSourceDimensions: orderedSourceDimensions
-                .Select(static dimensionSet => (System.Action)(() => dimensionSet.Delete()))
+                .Select(static dimensionSet => (System.Action)(() =>
+                {
+                    if (!dimensionSet.Delete())
+                        throw new System.InvalidOperationException($"source_delete_failed:{dimensionSet.GetIdentifier().ID}");
+                }))
                 .ToList(),
             commitCombine: () => activeDrawing.CommitChanges("(MCP) CombineDimensions"),
             rollbackDeleteCreatedDimension: () =>
@@ -1653,7 +1651,7 @@ public sealed partial class TeklaDrawingDimensionsApi
         result.ViewType = targetView.ViewType.ToString();
 
         // Make the command idempotent: a re-run must not duplicate angle dimensions.
-        // Delete any existing AngleDimension objects in the target view before placing new ones.
+        // The existing ones are deleted only after new ones were inserted, so a failed run keeps them.
         var existingAngleDims = targetView.GetAllObjects(typeof(AngleDimension));
         var toDelete = new List<AngleDimension>();
         while (existingAngleDims.MoveNext())
@@ -1661,9 +1659,6 @@ public sealed partial class TeklaDrawingDimensionsApi
             if (existingAngleDims.Current is AngleDimension existing)
                 toDelete.Add(existing);
         }
-        foreach (var dim in toDelete)
-            dim.Delete();
-
         // Find the first model Part in the view (ContourPlate, Beam, etc.).
         // The contour is taken from the solid section (below), so any part type works.
         Tekla.Structures.Identifier? partIdentifier = null;
@@ -1830,6 +1825,9 @@ public sealed partial class TeklaDrawingDimensionsApi
                 : "AngleDimension.Insert returned false for all contour vertices.";
             return result;
         }
+
+        foreach (var dim in toDelete)
+            dim.Delete();
 
         activeDrawing.CommitChanges("(MCP) PlaceContourAngleDimensions");
 

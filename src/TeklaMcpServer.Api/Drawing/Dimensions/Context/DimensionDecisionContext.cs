@@ -9,7 +9,6 @@ internal sealed class DimensionDecisionContext
     public DrawingViewContext View { get; set; } = new();
     public List<string> Warnings { get; } = [];
 
-    public bool HasDimensions => Dimensions.Count > 0;
     public bool IsEmpty => Dimensions.Count == 0 && View.IsEmpty;
 
     public DimensionContext? FindDimension(int dimensionId) =>

@@ -1,5 +1,4 @@
 using System.Linq;
-using System.Reflection;
 using TeklaMcpServer.Api.Drawing;
 using System.Globalization;
 
@@ -100,20 +99,48 @@ internal sealed partial class DrawingCommandHandler
         return true;
     }
 
+    private bool TryParseOptionalDimensionId(string[] args, out int? dimensionId)
+    {
+        dimensionId = null;
+        if (args.Length <= 2 || string.IsNullOrWhiteSpace(args[2]))
+            return true;
+
+        if (!int.TryParse(args[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedDimensionId))
+        {
+            WriteError("dimensionId must be an integer.");
+            return false;
+        }
+
+        dimensionId = parsedDimensionId;
+        return true;
+    }
+
+    private bool TryParseArrangeArguments(string[] args, out double targetGap, out bool allowInwardCorrectionFromPartsBounds)
+    {
+        targetGap = 10.0;
+        allowInwardCorrectionFromPartsBounds = false;
+        if (args.Length > 2 && !string.IsNullOrWhiteSpace(args[2]) &&
+            (!double.TryParse(args[2], NumberStyles.Float, CultureInfo.InvariantCulture, out targetGap) || targetGap < 0))
+        {
+            WriteError("targetGap must be a non-negative number.");
+            return false;
+        }
+
+        if (args.Length > 3 && !string.IsNullOrWhiteSpace(args[3]) &&
+            !bool.TryParse(args[3], out allowInwardCorrectionFromPartsBounds))
+        {
+            WriteError("allowInwardCorrectionFromPartsBounds must be true or false.");
+            return false;
+        }
+
+        return true;
+    }
+
     private bool HandleDrawDimensionTextBoxes(TeklaDrawingDimensionsApi api, string[] args)
     {
         var viewId = DrawingCommandParsers.ParseOptionalViewId(args);
-        int? dimensionId = null;
-        if (args.Length > 2 && !string.IsNullOrWhiteSpace(args[2]))
-        {
-            if (!int.TryParse(args[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedDimensionId))
-            {
-                WriteError("dimensionId must be an integer.");
-                return true;
-            }
-
-            dimensionId = parsedDimensionId;
-        }
+        if (!TryParseOptionalDimensionId(args, out var dimensionId))
+            return true;
 
         var color = args.Length > 3 && !string.IsNullOrWhiteSpace(args[3]) ? args[3] : "Yellow";
         var group = args.Length > 4 && !string.IsNullOrWhiteSpace(args[4]) ? args[4] : "dimension-text-boxes";
@@ -126,7 +153,6 @@ internal sealed partial class DrawingCommandHandler
             createdIds = result.CreatedIds,
             dimensionCount = result.DimensionCount,
             segmentCount = result.SegmentCount,
-            debugChildTypes = result.DebugChildTypes,
             presentationTextBoxes = result.PresentationTextBoxes,
             presentationDiagnostics = result.PresentationDiagnostics
         });
@@ -136,17 +162,8 @@ internal sealed partial class DrawingCommandHandler
     private bool HandleDrawAngleDimensionDebugGeometry(TeklaDrawingDimensionsApi api, string[] args)
     {
         var viewId = DrawingCommandParsers.ParseOptionalViewId(args);
-        int? dimensionId = null;
-        if (args.Length > 2 && !string.IsNullOrWhiteSpace(args[2]))
-        {
-            if (!int.TryParse(args[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedDimensionId))
-            {
-                WriteError("dimensionId must be an integer.");
-                return true;
-            }
-
-            dimensionId = parsedDimensionId;
-        }
+        if (!TryParseOptionalDimensionId(args, out var dimensionId))
+            return true;
 
         var group = args.Length > 3 && !string.IsNullOrWhiteSpace(args[3])
             ? args[3]
@@ -159,17 +176,8 @@ internal sealed partial class DrawingCommandHandler
     private bool HandleGetAngleDimensionDebug(TeklaDrawingDimensionsApi api, string[] args)
     {
         var viewId = DrawingCommandParsers.ParseOptionalViewId(args);
-        int? dimensionId = null;
-        if (args.Length > 2 && !string.IsNullOrWhiteSpace(args[2]))
-        {
-            if (!int.TryParse(args[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedDimensionId))
-            {
-                WriteError("dimensionId must be an integer.");
-                return true;
-            }
-
-            dimensionId = parsedDimensionId;
-        }
+        if (!TryParseOptionalDimensionId(args, out var dimensionId))
+            return true;
 
         var result = api.GetAngleDimensionDebug(viewId, dimensionId);
         WriteJson(result);
@@ -179,17 +187,8 @@ internal sealed partial class DrawingCommandHandler
     private bool HandleGetDimensionTextPlacementDebug(TeklaDrawingDimensionsApi api, string[] args)
     {
         var viewId = DrawingCommandParsers.ParseOptionalViewId(args);
-        int? dimensionId = null;
-        if (args.Length > 2 && !string.IsNullOrWhiteSpace(args[2]))
-        {
-            if (!int.TryParse(args[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedDimensionId))
-            {
-                WriteError("dimensionId must be an integer.");
-                return true;
-            }
-
-            dimensionId = parsedDimensionId;
-        }
+        if (!TryParseOptionalDimensionId(args, out var dimensionId))
+            return true;
 
         var result = api.GetDimensionTextPlacementDebug(viewId, dimensionId);
         WriteJson(new
@@ -236,17 +235,8 @@ internal sealed partial class DrawingCommandHandler
     private bool HandleGetDimensionSourceDebug(TeklaDrawingDimensionsApi api, string[] args)
     {
         var viewId = DrawingCommandParsers.ParseOptionalViewId(args);
-        int? dimensionId = null;
-        if (args.Length > 2 && !string.IsNullOrWhiteSpace(args[2]))
-        {
-            if (!int.TryParse(args[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedDimensionId))
-            {
-                WriteError("dimensionId must be an integer.");
-                return true;
-            }
-
-            dimensionId = parsedDimensionId;
-        }
+        if (!TryParseOptionalDimensionId(args, out var dimensionId))
+            return true;
 
         var result = api.GetDimensionSourceDebug(viewId, dimensionId);
         WriteJson(new
@@ -320,272 +310,125 @@ internal sealed partial class DrawingCommandHandler
 
     private bool HandleGetDimensionGroupsDebug(TeklaDrawingDimensionsApi api, string[] args)
     {
-        var viewId = DrawingCommandParsers.ParseOptionalViewId(args);
-        var method = typeof(TeklaDrawingDimensionsApi).GetMethod("GetDimensionGroupReductionDebug", BindingFlags.Instance | BindingFlags.NonPublic);
-        if (method == null)
+        var result = api.GetDimensionGroupReductionDebug(DrawingCommandParsers.ParseOptionalViewId(args));
+        WriteJson(new
         {
-            WriteError("Internal GetDimensionGroupReductionDebug() was not found.");
-            return true;
-        }
-
-        object? result;
-        try
-        {
-            result = method.Invoke(api, new object?[] { viewId });
-        }
-        catch (TargetInvocationException ex) when (ex.InnerException != null)
-        {
-            WriteJson(new
+            groups = result.Groups.Select(group => new
             {
-                error = ex.InnerException.Message,
-                type = ex.InnerException.GetType().Name,
-                stack = ex.InnerException.StackTrace
-            });
-            return true;
-        }
-
-        if (result == null)
-        {
-            WriteError("Internal GetDimensionGroupReductionDebug() returned null.");
-            return true;
-        }
-
-        var resultType = result.GetType();
-        var groups = resultType.GetProperty("Groups")?.GetValue(result) as System.Collections.IEnumerable;
-        if (groups == null)
-        {
-            WriteError("Reduction debug groups were not found.");
-            return true;
-        }
-
-        var payload = groups.Cast<object>().Select(group => new
-        {
-            rawGroup = SerializeGroup(group.GetType().GetProperty("RawGroup")?.GetValue(group)),
-            reducedGroup = SerializeGroup(group.GetType().GetProperty("ReducedGroup")?.GetValue(group)),
-            reduction = SerializeReductionItems(group.GetType().GetProperty("Items")?.GetValue(group) as System.Collections.IEnumerable),
-            packets = SerializeRepresentativePackets(group.GetType().GetProperty("Packets")?.GetValue(group) as System.Collections.IEnumerable),
-            combineCandidates = SerializeCombineCandidates(group.GetType().GetProperty("CombineCandidates")?.GetValue(group) as System.Collections.IEnumerable)
+                rawGroup = SerializeGroup(group.RawGroup),
+                reducedGroup = SerializeGroup(group.ReducedGroup),
+                reduction = group.Items.Select(SerializeReductionItem),
+                packets = group.Packets.Select(SerializeRepresentativePacket),
+                combineCandidates = group.CombineCandidates.Select(SerializeCombineCandidate)
+            })
         });
-
-        WriteJson(new { groups = payload });
         return true;
     }
 
     private bool HandleGetDimensionOrchestrationDebug(TeklaDrawingDimensionsApi api, string[] args)
     {
-        var viewId = DrawingCommandParsers.ParseOptionalViewId(args);
-        var method = typeof(TeklaDrawingDimensionsApi).GetMethod("GetDimensionOrchestrationDebug", BindingFlags.Instance | BindingFlags.NonPublic);
-        if (method == null)
-        {
-            WriteError("Internal GetDimensionOrchestrationDebug() was not found.");
-            return true;
-        }
-
-        object? result;
-        try
-        {
-            result = method.Invoke(api, new object?[] { viewId });
-        }
-        catch (TargetInvocationException ex) when (ex.InnerException != null)
-        {
-            WriteJson(new
-            {
-                error = ex.InnerException.Message,
-                type = ex.InnerException.GetType().Name,
-                stack = ex.InnerException.StackTrace
-            });
-            return true;
-        }
-
-        if (result == null)
-        {
-            WriteError("Internal GetDimensionOrchestrationDebug() returned null.");
-            return true;
-        }
-
-        var resultType = result.GetType();
-        var packets = resultType.GetProperty("Packets")?.GetValue(result) as System.Collections.IEnumerable;
-        if (packets == null)
-        {
-            WriteError("Orchestration debug packets were not found.");
-            return true;
-        }
-
+        var result = api.GetDimensionOrchestrationDebug(DrawingCommandParsers.ParseOptionalViewId(args));
         WriteJson(new
         {
-            viewId = resultType.GetProperty("ViewId")?.GetValue(result),
-            packetCount = packets.Cast<object>().Count(),
-            packets = SerializeOrchestrationPackets(packets)
+            viewId = result.ViewId,
+            packetCount = result.Packets.Count,
+            packets = result.Packets.Select(SerializeOrchestrationPacket),
+            warnings = result.Warnings
         });
         return true;
     }
 
     private bool HandleGetDimensionAiOrchestrationPlan(TeklaDrawingDimensionsApi api, string[] args)
     {
-        var viewId = DrawingCommandParsers.ParseOptionalViewId(args);
-        var method = typeof(TeklaDrawingDimensionsApi).GetMethod("GetDimensionAiOrchestrationPlan", BindingFlags.Instance | BindingFlags.NonPublic);
-        if (method == null)
-        {
-            WriteError("Internal GetDimensionAiOrchestrationPlan() was not found.");
-            return true;
-        }
-
-        object? result;
-        try
-        {
-            result = method.Invoke(api, new object?[] { viewId });
-        }
-        catch (TargetInvocationException ex) when (ex.InnerException != null)
-        {
-            WriteJson(new
-            {
-                error = ex.InnerException.Message,
-                type = ex.InnerException.GetType().Name,
-                stack = ex.InnerException.StackTrace
-            });
-            return true;
-        }
-
-        if (result == null)
-        {
-            WriteError("Internal GetDimensionAiOrchestrationPlan() returned null.");
-            return true;
-        }
-
-        var resultType = result.GetType();
-        var steps = resultType.GetProperty("Steps")?.GetValue(result) as System.Collections.IEnumerable;
-        if (steps == null)
-        {
-            WriteError("AI orchestration plan steps were not found.");
-            return true;
-        }
-
+        var result = api.GetDimensionAiOrchestrationPlan(DrawingCommandParsers.ParseOptionalViewId(args));
         WriteJson(new
         {
-            viewId = resultType.GetProperty("ViewId")?.GetValue(result),
-            stepCount = steps.Cast<object>().Count(),
-            steps = SerializeAiOrchestrationPlanSteps(steps)
+            viewId = result.ViewId,
+            stepCount = result.Steps.Count,
+            steps = result.Steps.Select(SerializeAiOrchestrationPlanStep),
+            warnings = result.Warnings
         });
         return true;
     }
 
-    private static IEnumerable<object> SerializeRepresentativePackets(System.Collections.IEnumerable? packets)
+    private static object SerializeRepresentativePacket(DimensionRepresentativePacketDebugInfo packet) => new
     {
-        if (packets == null)
-            return [];
+        packetIndex = packet.PacketIndex,
+        startDimensionId = packet.StartDimensionId,
+        endDimensionId = packet.EndDimensionId,
+        dimensionIds = packet.DimensionIds,
+        itemCount = packet.ItemCount,
+        selectionMode = packet.SelectionMode,
+        representativeDimensionId = packet.RepresentativeDimensionId,
+        splitGapFromPreviousEndToCurrentStart = packet.SplitGapFromPreviousEndToCurrentStart,
+        splitGapFromPreviousStartToCurrentEnd = packet.SplitGapFromPreviousStartToCurrentEnd,
+        splitThreshold = packet.SplitThreshold,
+        isCombineCandidate = packet.IsCombineCandidate,
+        combineConnectivityMode = packet.CombineConnectivityMode,
+        blockingReasons = packet.BlockingReasons,
+        combinePreview = SerializeCombinePreview(packet.CombinePreview)
+    };
 
-        return packets.Cast<object>().Select(packet =>
-        {
-            var type = packet.GetType();
-            return new
-            {
-                packetIndex = type.GetProperty("PacketIndex")?.GetValue(packet),
-                startDimensionId = type.GetProperty("StartDimensionId")?.GetValue(packet),
-                endDimensionId = type.GetProperty("EndDimensionId")?.GetValue(packet),
-                dimensionIds = (type.GetProperty("DimensionIds")?.GetValue(packet) as System.Collections.IEnumerable)?.Cast<object>().ToArray(),
-                itemCount = type.GetProperty("ItemCount")?.GetValue(packet),
-                selectionMode = type.GetProperty("SelectionMode")?.GetValue(packet),
-                representativeDimensionId = type.GetProperty("RepresentativeDimensionId")?.GetValue(packet),
-                splitGapFromPreviousEndToCurrentStart = type.GetProperty("SplitGapFromPreviousEndToCurrentStart")?.GetValue(packet),
-                splitGapFromPreviousStartToCurrentEnd = type.GetProperty("SplitGapFromPreviousStartToCurrentEnd")?.GetValue(packet),
-                splitThreshold = type.GetProperty("SplitThreshold")?.GetValue(packet),
-                isCombineCandidate = type.GetProperty("IsCombineCandidate")?.GetValue(packet),
-                combineConnectivityMode = type.GetProperty("CombineConnectivityMode")?.GetValue(packet),
-                blockingReasons = (type.GetProperty("BlockingReasons")?.GetValue(packet) as System.Collections.IEnumerable)?.Cast<object>().ToArray(),
-                combinePreview = SerializeCombinePreview(type.GetProperty("CombinePreview")?.GetValue(packet))
-            };
-        });
-    }
-
-    private static IEnumerable<object> SerializeCombineCandidates(System.Collections.IEnumerable? candidates)
+    private static object SerializeCombineCandidate(DimensionCombineCandidateDebugInfo candidate) => new
     {
-        if (candidates == null)
-            return [];
+        dimensionIds = candidate.DimensionIds,
+        isCombineCandidate = candidate.IsCombineCandidate,
+        combineConnectivityMode = candidate.CombineConnectivityMode,
+        blockingReasons = candidate.BlockingReasons,
+        combinePreview = SerializeCombinePreview(candidate.CombinePreview)
+    };
 
-        return candidates.Cast<object>().Select(candidate =>
-        {
-            var type = candidate.GetType();
-            return new
-            {
-                dimensionIds = (type.GetProperty("DimensionIds")?.GetValue(candidate) as System.Collections.IEnumerable)?.Cast<object>().ToArray(),
-                isCombineCandidate = type.GetProperty("IsCombineCandidate")?.GetValue(candidate),
-                combineConnectivityMode = type.GetProperty("CombineConnectivityMode")?.GetValue(candidate),
-                blockingReasons = (type.GetProperty("BlockingReasons")?.GetValue(candidate) as System.Collections.IEnumerable)?.Cast<object>().ToArray(),
-                combinePreview = SerializeCombinePreview(type.GetProperty("CombinePreview")?.GetValue(candidate))
-            };
-        });
-    }
-
-    private static object? SerializeCombinePreview(object? preview)
+    private static object? SerializeCombinePreview(DimensionCombinePreviewDebugInfo? preview) => preview == null ? null : new
     {
-        if (preview == null)
-            return null;
+        baseDimensionId = preview.BaseDimensionId,
+        dimensionIds = preview.DimensionIds,
+        startPoint = SerializePoint(preview.StartPoint),
+        endPoint = SerializePoint(preview.EndPoint),
+        pointList = preview.PointList.Select(SerializePoint),
+        lengthList = preview.LengthList,
+        realLengthList = preview.RealLengthList,
+        distance = preview.Distance
+    };
 
-        var type = preview.GetType();
-        var startPoint = type.GetProperty("StartPoint")?.GetValue(preview);
-        var endPoint = type.GetProperty("EndPoint")?.GetValue(preview);
-
-        return new
-        {
-            baseDimensionId = type.GetProperty("BaseDimensionId")?.GetValue(preview),
-            dimensionIds = (type.GetProperty("DimensionIds")?.GetValue(preview) as System.Collections.IEnumerable)?.Cast<object>().ToArray(),
-            startPoint = SerializePoint(startPoint),
-            endPoint = SerializePoint(endPoint),
-            pointList = (type.GetProperty("PointList")?.GetValue(preview) as System.Collections.IEnumerable)?.Cast<object>().Select(SerializePoint).ToArray(),
-            lengthList = (type.GetProperty("LengthList")?.GetValue(preview) as System.Collections.IEnumerable)?.Cast<object>().ToArray(),
-            realLengthList = (type.GetProperty("RealLengthList")?.GetValue(preview) as System.Collections.IEnumerable)?.Cast<object>().ToArray(),
-            distance = type.GetProperty("Distance")?.GetValue(preview)
-        };
-    }
-
-    private static object? SerializePoint(object? point)
+    private static object? SerializePoint(DrawingPointInfo? point) => point == null ? null : new
     {
-        if (point == null)
-            return null;
+        x = point.X,
+        y = point.Y,
+        order = point.Order
+    };
 
-        var type = point.GetType();
-        return new
-        {
-            x = type.GetProperty("X")?.GetValue(point),
-            y = type.GetProperty("Y")?.GetValue(point),
-            order = type.GetProperty("Order")?.GetValue(point)
-        };
-    }
+    private static object? SerializeLine(DrawingLineInfo? line) => line == null ? null : new
+    {
+        startX = line.StartX,
+        startY = line.StartY,
+        endX = line.EndX,
+        endY = line.EndY,
+        length = line.Length
+    };
+
+    private static object? SerializeBounds(DrawingBoundsInfo? bounds) => bounds == null ? null : new
+    {
+        minX = bounds.MinX,
+        minY = bounds.MinY,
+        maxX = bounds.MaxX,
+        maxY = bounds.MaxY,
+        width = bounds.Width,
+        height = bounds.Height
+    };
+
+    private static object? SerializeVector(DrawingVectorInfo? vector) => vector == null ? null : new
+    {
+        x = vector.X,
+        y = vector.Y
+    };
 
     private bool HandleGetDimensionArrangementDebug(TeklaDrawingDimensionsApi api, string[] args)
     {
         var viewId = DrawingCommandParsers.ParseOptionalViewId(args);
-        var targetGap = 10.0;
-        var allowInwardCorrectionFromPartsBounds = false;
-        if (args.Length > 2 && !string.IsNullOrWhiteSpace(args[2]))
-        {
-            if (!double.TryParse(args[2], NumberStyles.Float, CultureInfo.InvariantCulture, out targetGap) || targetGap < 0)
-            {
-                WriteError("targetGap must be a non-negative number.");
-                return true;
-            }
-        }
-        if (args.Length > 3 && !string.IsNullOrWhiteSpace(args[3]) &&
-            !bool.TryParse(args[3], out allowInwardCorrectionFromPartsBounds))
-        {
-            WriteError("allowInwardCorrectionFromPartsBounds must be true or false.");
+        if (!TryParseArrangeArguments(args, out var targetGap, out var allowInwardCorrectionFromPartsBounds))
             return true;
-        }
 
-        var method = typeof(TeklaDrawingDimensionsApi).GetMethod("GetDimensionArrangementDebug", BindingFlags.Instance | BindingFlags.NonPublic);
-        if (method == null)
-        {
-            WriteError("Internal GetDimensionArrangementDebug() was not found.");
-            return true;
-        }
-
-        var result = method.Invoke(api, new object?[] { viewId, targetGap, allowInwardCorrectionFromPartsBounds }) as DimensionArrangementDebugResult;
-        if (result == null)
-        {
-            WriteError("Internal GetDimensionArrangementDebug() returned null.");
-            return true;
-        }
-
+        var result = api.GetDimensionArrangementDebug(viewId, targetGap, allowInwardCorrectionFromPartsBounds);
         WriteDimensionArrangementDebugResult(result);
         return true;
     }
@@ -593,22 +436,8 @@ internal sealed partial class DrawingCommandHandler
     private bool HandleArrangeDimensions(TeklaDrawingDimensionsApi api, string[] args)
     {
         var viewId = DrawingCommandParsers.ParseOptionalViewId(args);
-        var targetGap = 10.0;
-        var allowInwardCorrectionFromPartsBounds = false;
-        if (args.Length > 2 && !string.IsNullOrWhiteSpace(args[2]))
-        {
-            if (!double.TryParse(args[2], NumberStyles.Float, CultureInfo.InvariantCulture, out targetGap) || targetGap < 0)
-            {
-                WriteError("targetGap must be a non-negative number.");
-                return true;
-            }
-        }
-        if (args.Length > 3 && !string.IsNullOrWhiteSpace(args[3]) &&
-            !bool.TryParse(args[3], out allowInwardCorrectionFromPartsBounds))
-        {
-            WriteError("allowInwardCorrectionFromPartsBounds must be true or false.");
+        if (!TryParseArrangeArguments(args, out var targetGap, out var allowInwardCorrectionFromPartsBounds))
             return true;
-        }
 
         var result = api.ArrangeDimensions(viewId, targetGap, allowInwardCorrectionFromPartsBounds);
         WriteArrangeDimensionsResult(result);
@@ -802,21 +631,6 @@ internal sealed partial class DrawingCommandHandler
 
     private void WriteGetDimensionsResult(GetDimensionsResult result)
     {
-        static object? SerializeLine(DrawingLineInfo? line)
-        {
-            if (line == null)
-                return null;
-
-            return new
-            {
-                startX = line.StartX,
-                startY = line.StartY,
-                endX = line.EndX,
-                endY = line.EndY,
-                length = line.Length
-            };
-        }
-
         WriteJson(new
         {
             total = result.Total,
@@ -850,30 +664,10 @@ internal sealed partial class DrawingCommandHandler
                     dimensionType = item.DimensionType,
                     teklaDimensionType = item.TeklaDimensionType,
                     referenceLine = SerializeLine(item.ReferenceLine),
-                    startPoint = item.StartPoint == null ? null : new
-                    {
-                        x = item.StartPoint.X,
-                        y = item.StartPoint.Y,
-                        order = item.StartPoint.Order
-                    },
-                    endPoint = item.EndPoint == null ? null : new
-                    {
-                        x = item.EndPoint.X,
-                        y = item.EndPoint.Y,
-                        order = item.EndPoint.Order
-                    },
-                    centerPoint = item.CenterPoint == null ? null : new
-                    {
-                        x = item.CenterPoint.X,
-                        y = item.CenterPoint.Y,
-                        order = item.CenterPoint.Order
-                    },
-                    pointList = item.PointList.Select(p => new
-                    {
-                        x = p.X,
-                        y = p.Y,
-                        order = p.Order
-                    }),
+                    startPoint = SerializePoint(item.StartPoint),
+                    endPoint = SerializePoint(item.EndPoint),
+                    centerPoint = SerializePoint(item.CenterPoint),
+                    pointList = item.PointList.Select(SerializePoint),
                     lengthList = item.LengthList,
                     realLengthList = item.RealLengthList,
                     distance = item.Distance
@@ -930,106 +724,71 @@ internal sealed partial class DrawingCommandHandler
         });
     }
 
-    private static IEnumerable<object> SerializeAiOrchestrationPlanSteps(System.Collections.IEnumerable? steps)
+    private static object SerializeAiOrchestrationPlanStep(DimensionAiOrchestrationPlanStep step) => new
     {
-        if (steps == null)
-            return [];
-
-        return steps.Cast<object>().Select(step =>
+        stepOrder = step.StepOrder,
+        action = step.Action.ToString(),
+        dimensionIds = step.DimensionIds,
+        primaryDimensionId = step.PrimaryDimensionId,
+        relatedDimensionIds = step.RelatedDimensionIds,
+        viewId = step.ViewId,
+        dimensionType = step.DimensionType,
+        reason = step.Reason,
+        source = step.Source,
+        toolName = step.ToolName,
+        toolArguments = SerializeAiToolArguments(step.ToolArguments),
+        applyToolArguments = SerializeAiToolArguments(step.ApplyToolArguments),
+        previewOnly = step.PreviewOnly,
+        evidence = new
         {
-            var type = step.GetType();
-            var evidence = type.GetProperty("Evidence")?.GetValue(step);
-            return new
-            {
-                stepOrder = type.GetProperty("StepOrder")?.GetValue(step),
-                action = type.GetProperty("Action")?.GetValue(step)?.ToString(),
-                dimensionIds = (type.GetProperty("DimensionIds")?.GetValue(step) as System.Collections.IEnumerable)?.Cast<object>().ToArray(),
-                primaryDimensionId = type.GetProperty("PrimaryDimensionId")?.GetValue(step),
-                relatedDimensionIds = (type.GetProperty("RelatedDimensionIds")?.GetValue(step) as System.Collections.IEnumerable)?.Cast<object>().ToArray(),
-                viewId = type.GetProperty("ViewId")?.GetValue(step),
-                dimensionType = type.GetProperty("DimensionType")?.GetValue(step),
-                reason = type.GetProperty("Reason")?.GetValue(step),
-                source = type.GetProperty("Source")?.GetValue(step),
-                toolName = type.GetProperty("ToolName")?.GetValue(step),
-                toolArguments = SerializeAiToolArguments(type.GetProperty("ToolArguments")?.GetValue(step)),
-                applyToolArguments = SerializeAiToolArguments(type.GetProperty("ApplyToolArguments")?.GetValue(step)),
-                previewOnly = type.GetProperty("PreviewOnly")?.GetValue(step),
-                evidence = evidence == null
-                    ? null
-                    : new
-                    {
-                        layoutPolicyStatus = evidence.GetType().GetProperty("LayoutPolicyStatus")?.GetValue(evidence),
-                        layoutRecommendedAction = evidence.GetType().GetProperty("LayoutRecommendedAction")?.GetValue(evidence),
-                        layoutCombineClassification = evidence.GetType().GetProperty("LayoutCombineClassification")?.GetValue(evidence),
-                        reductionStatus = evidence.GetType().GetProperty("ReductionStatus")?.GetValue(evidence),
-                        reductionReason = evidence.GetType().GetProperty("ReductionReason")?.GetValue(evidence),
-                        combineConnectivityMode = evidence.GetType().GetProperty("CombineConnectivityMode")?.GetValue(evidence),
-                        preferredDimensionId = evidence.GetType().GetProperty("PreferredDimensionId")?.GetValue(evidence),
-                        representativeDimensionId = evidence.GetType().GetProperty("RepresentativeDimensionId")?.GetValue(evidence),
-                        lineDirection = SerializeDebugVector(evidence.GetType().GetProperty("LineDirection")?.GetValue(evidence) as DrawingVectorInfo),
-                        normalDirection = SerializeDebugVector(evidence.GetType().GetProperty("NormalDirection")?.GetValue(evidence) as DrawingVectorInfo),
-                        startAlong = evidence.GetType().GetProperty("StartAlong")?.GetValue(evidence),
-                        endAlong = evidence.GetType().GetProperty("EndAlong")?.GetValue(evidence),
-                        geometryBand = SerializeGeometryBand(
-                            evidence.GetType().GetProperty("GeometryBand")?.GetValue(evidence)?.GetType().GetProperty("StartAlong")?.GetValue(evidence.GetType().GetProperty("GeometryBand")?.GetValue(evidence)),
-                            evidence.GetType().GetProperty("GeometryBand")?.GetValue(evidence)?.GetType().GetProperty("EndAlong")?.GetValue(evidence.GetType().GetProperty("GeometryBand")?.GetValue(evidence)),
-                            evidence.GetType().GetProperty("GeometryBand")?.GetValue(evidence)?.GetType().GetProperty("MinOffset")?.GetValue(evidence.GetType().GetProperty("GeometryBand")?.GetValue(evidence)),
-                            evidence.GetType().GetProperty("GeometryBand")?.GetValue(evidence)?.GetType().GetProperty("MaxOffset")?.GetValue(evidence.GetType().GetProperty("GeometryBand")?.GetValue(evidence))),
-                        segmentGeometryCount = evidence.GetType().GetProperty("SegmentGeometryCount")?.GetValue(evidence),
-                        hasTextBounds = evidence.GetType().GetProperty("HasTextBounds")?.GetValue(evidence)
-                    }
-            };
-        });
-    }
+            layoutPolicyStatus = step.Evidence.LayoutPolicyStatus,
+            layoutRecommendedAction = step.Evidence.LayoutRecommendedAction,
+            layoutCombineClassification = step.Evidence.LayoutCombineClassification,
+            reductionStatus = step.Evidence.ReductionStatus,
+            reductionReason = step.Evidence.ReductionReason,
+            combineConnectivityMode = step.Evidence.CombineConnectivityMode,
+            preferredDimensionId = step.Evidence.PreferredDimensionId,
+            representativeDimensionId = step.Evidence.RepresentativeDimensionId,
+            lineDirection = SerializeVector(step.Evidence.LineDirection),
+            normalDirection = SerializeVector(step.Evidence.NormalDirection),
+            startAlong = step.Evidence.StartAlong,
+            endAlong = step.Evidence.EndAlong,
+            geometryBand = SerializeGeometryBand(step.Evidence.GeometryBand),
+            segmentGeometryCount = step.Evidence.SegmentGeometryCount,
+            hasTextBounds = step.Evidence.HasTextBounds
+        }
+    };
 
-    private static object? SerializeAiToolArguments(object? arguments)
+    private static object? SerializeAiToolArguments(DimensionAiOrchestrationToolArguments? arguments) => arguments == null ? null : new
     {
-        if (arguments == null)
-            return null;
+        viewId = arguments.ViewId,
+        dimensionIds = arguments.DimensionIds,
+        targetGap = arguments.TargetGap,
+        previewOnly = arguments.PreviewOnly
+    };
 
-        var type = arguments.GetType();
-        return new
-        {
-            viewId = type.GetProperty("ViewId")?.GetValue(arguments),
-            dimensionIds = (type.GetProperty("DimensionIds")?.GetValue(arguments) as System.Collections.IEnumerable)?.Cast<object>().ToArray(),
-            targetGap = type.GetProperty("TargetGap")?.GetValue(arguments),
-            previewOnly = type.GetProperty("PreviewOnly")?.GetValue(arguments)
-        };
-    }
-
-    private static IEnumerable<object> SerializeOrchestrationPackets(System.Collections.IEnumerable? packets)
+    private static object SerializeOrchestrationPacket(DimensionOrchestrationActionPacket packet) => new
     {
-        if (packets == null)
-            return [];
-
-        return packets.Cast<object>().Select(packet =>
+        action = packet.Action.ToString(),
+        dimensionIds = packet.DimensionIds,
+        primaryDimensionId = packet.PrimaryDimensionId,
+        relatedDimensionIds = packet.RelatedDimensionIds,
+        viewId = packet.ViewId,
+        dimensionType = packet.DimensionType,
+        reason = packet.Reason,
+        source = packet.Source,
+        evidence = new
         {
-            var type = packet.GetType();
-            var evidence = type.GetProperty("Evidence")?.GetValue(packet);
-            return new
-            {
-                action = type.GetProperty("Action")?.GetValue(packet)?.ToString(),
-                dimensionIds = (type.GetProperty("DimensionIds")?.GetValue(packet) as System.Collections.IEnumerable)?.Cast<object>().ToArray(),
-                primaryDimensionId = type.GetProperty("PrimaryDimensionId")?.GetValue(packet),
-                relatedDimensionIds = (type.GetProperty("RelatedDimensionIds")?.GetValue(packet) as System.Collections.IEnumerable)?.Cast<object>().ToArray(),
-                viewId = type.GetProperty("ViewId")?.GetValue(packet),
-                dimensionType = type.GetProperty("DimensionType")?.GetValue(packet),
-                reason = type.GetProperty("Reason")?.GetValue(packet),
-                source = type.GetProperty("Source")?.GetValue(packet),
-                evidence = evidence == null ? null : new
-                {
-                    layoutPolicyStatus = evidence.GetType().GetProperty("LayoutPolicyStatus")?.GetValue(evidence),
-                    layoutRecommendedAction = evidence.GetType().GetProperty("LayoutRecommendedAction")?.GetValue(evidence),
-                    layoutCombineClassification = evidence.GetType().GetProperty("LayoutCombineClassification")?.GetValue(evidence),
-                    reductionStatus = evidence.GetType().GetProperty("ReductionStatus")?.GetValue(evidence),
-                    reductionReason = evidence.GetType().GetProperty("ReductionReason")?.GetValue(evidence),
-                    combineConnectivityMode = evidence.GetType().GetProperty("CombineConnectivityMode")?.GetValue(evidence),
-                    preferredDimensionId = evidence.GetType().GetProperty("PreferredDimensionId")?.GetValue(evidence),
-                    representativeDimensionId = evidence.GetType().GetProperty("RepresentativeDimensionId")?.GetValue(evidence)
-                }
-            };
-        });
-    }
+            layoutPolicyStatus = packet.Evidence.LayoutPolicyStatus,
+            layoutRecommendedAction = packet.Evidence.LayoutRecommendedAction,
+            layoutCombineClassification = packet.Evidence.LayoutCombineClassification,
+            reductionStatus = packet.Evidence.ReductionStatus,
+            reductionReason = packet.Evidence.ReductionReason,
+            combineConnectivityMode = packet.Evidence.CombineConnectivityMode,
+            preferredDimensionId = packet.Evidence.PreferredDimensionId,
+            representativeDimensionId = packet.Evidence.RepresentativeDimensionId
+        }
+    };
 
     private void WriteCombineDimensionsResult(CombineDimensionsResult result)
     {
@@ -1039,102 +798,39 @@ internal sealed partial class DrawingCommandHandler
             candidateCount = result.CandidateCount,
             combinedCount = result.CombinedCount,
             skippedCount = result.SkippedCount,
-            combined = result.Combined.Select(item => new
-            {
-                viewId = item.ViewId,
-                viewType = item.ViewType,
-                dimensionType = item.DimensionType,
-                packetIndex = item.PacketIndex,
-                baseDimensionId = item.BaseDimensionId,
-                connectivityMode = item.ConnectivityMode,
-                previewOnly = item.PreviewOnly,
-                combined = item.Combined,
-                createdDimensionId = item.CreatedDimensionId,
-                rollbackAttempted = item.RollbackAttempted,
-                rollbackSucceeded = item.RollbackSucceeded,
-                rollbackReason = item.RollbackReason,
-                arrangeHandoffAttempted = item.ArrangeHandoffAttempted,
-                arrangeHandoffSucceeded = item.ArrangeHandoffSucceeded,
-                arrangeHandoffReason = item.ArrangeHandoffReason,
-                arrangeHandoffAppliedDimensionIds = item.ArrangeHandoffAppliedDimensionIds,
-                distance = item.Distance,
-                reason = item.Reason,
-                dimensionIds = item.DimensionIds,
-                deletedDimensionIds = item.DeletedDimensionIds,
-                blockingReasons = item.BlockingReasons,
-                pointList = item.PointList.Select(point => new
-                {
-                    x = point.X,
-                    y = point.Y,
-                    order = point.Order
-                })
-            }),
-            skipped = result.Skipped.Select(item => new
-            {
-                viewId = item.ViewId,
-                viewType = item.ViewType,
-                dimensionType = item.DimensionType,
-                packetIndex = item.PacketIndex,
-                baseDimensionId = item.BaseDimensionId,
-                connectivityMode = item.ConnectivityMode,
-                previewOnly = item.PreviewOnly,
-                combined = item.Combined,
-                createdDimensionId = item.CreatedDimensionId,
-                rollbackAttempted = item.RollbackAttempted,
-                rollbackSucceeded = item.RollbackSucceeded,
-                rollbackReason = item.RollbackReason,
-                arrangeHandoffAttempted = item.ArrangeHandoffAttempted,
-                arrangeHandoffSucceeded = item.ArrangeHandoffSucceeded,
-                arrangeHandoffReason = item.ArrangeHandoffReason,
-                arrangeHandoffAppliedDimensionIds = item.ArrangeHandoffAppliedDimensionIds,
-                distance = item.Distance,
-                reason = item.Reason,
-                dimensionIds = item.DimensionIds,
-                deletedDimensionIds = item.DeletedDimensionIds,
-                blockingReasons = item.BlockingReasons,
-                pointList = item.PointList.Select(point => new
-                {
-                    x = point.X,
-                    y = point.Y,
-                    order = point.Order
-                })
-            })
+            combined = result.Combined.Select(SerializeCombineResult),
+            skipped = result.Skipped.Select(SerializeCombineResult)
         });
     }
 
+    private static object SerializeCombineResult(CombineDimensionCandidateResult item) => new
+    {
+        viewId = item.ViewId,
+        viewType = item.ViewType,
+        dimensionType = item.DimensionType,
+        packetIndex = item.PacketIndex,
+        baseDimensionId = item.BaseDimensionId,
+        connectivityMode = item.ConnectivityMode,
+        previewOnly = item.PreviewOnly,
+        combined = item.Combined,
+        createdDimensionId = item.CreatedDimensionId,
+        rollbackAttempted = item.RollbackAttempted,
+        rollbackSucceeded = item.RollbackSucceeded,
+        rollbackReason = item.RollbackReason,
+        arrangeHandoffAttempted = item.ArrangeHandoffAttempted,
+        arrangeHandoffSucceeded = item.ArrangeHandoffSucceeded,
+        arrangeHandoffReason = item.ArrangeHandoffReason,
+        arrangeHandoffAppliedDimensionIds = item.ArrangeHandoffAppliedDimensionIds,
+        distance = item.Distance,
+        reason = item.Reason,
+        dimensionIds = item.DimensionIds,
+        deletedDimensionIds = item.DeletedDimensionIds,
+        blockingReasons = item.BlockingReasons,
+        pointList = item.PointList.Select(SerializePoint)
+    };
+
     private void WriteDimensionArrangementDebugResult(DimensionArrangementDebugResult result)
     {
-        static object? SerializeLine(DrawingLineInfo? line)
-        {
-            if (line == null)
-                return null;
-
-            return new
-            {
-                startX = line.StartX,
-                startY = line.StartY,
-                endX = line.EndX,
-                endY = line.EndY,
-                length = line.Length
-            };
-        }
-
-        static object? SerializeBounds(DrawingBoundsInfo? bounds)
-        {
-            if (bounds == null)
-                return null;
-
-            return new
-            {
-                minX = bounds.MinX,
-                minY = bounds.MinY,
-                maxX = bounds.MaxX,
-                maxY = bounds.MaxY,
-                width = bounds.Width,
-                height = bounds.Height
-            };
-        }
-
         WriteJson(new
         {
             rawViewFilteredTotal = result.RawViewFilteredTotal,
@@ -1143,6 +839,7 @@ internal sealed partial class DrawingCommandHandler
             groupCount = result.GroupCount,
             dedupRejectedCount = result.DedupRejectedCount,
             targetGapPaper = result.TargetGapPaper,
+            warnings = result.Warnings,
             dedup = result.Dedup.Select(group => new
             {
                 viewId = group.ViewId,
@@ -1289,230 +986,93 @@ internal sealed partial class DrawingCommandHandler
         });
     }
 
-    private static object? SerializeDirection(object? direction)
+    private static object SerializeMember(DimensionItem member) => new
     {
-        if (direction == null)
-            return null;
+        dimensionId = member.DimensionId,
+        segmentId = member.SegmentId,
+        sourceKind = member.SourceKind,
+        geometryKind = member.GeometryKind,
+        startX = member.StartX,
+        startY = member.StartY,
+        endX = member.EndX,
+        endY = member.EndY,
+        distance = member.Distance,
+        directionX = member.DirectionX,
+        directionY = member.DirectionY,
+        topDirection = member.TopDirection,
+        sortKey = member.SortKey,
+        bounds = SerializeBounds(member.Bounds),
+        referenceLine = SerializeLine(member.ReferenceLine),
+        leadLineMain = SerializeLine(member.LeadLineMain),
+        leadLineSecond = SerializeLine(member.LeadLineSecond)
+    };
 
-        var type = direction.GetType();
-        var xField = type.GetField("Item1");
-        var yField = type.GetField("Item2");
-        var xProp = type.GetProperty("X");
-        var yProp = type.GetProperty("Y");
-        var x = xProp?.GetValue(direction) ?? xField?.GetValue(direction);
-        var y = yProp?.GetValue(direction) ?? yField?.GetValue(direction);
-        return new { x, y };
-    }
-
-    private static object SerializeMembers(System.Collections.IEnumerable? members)
+    private static object SerializeGroup(DimensionGroup group) => new
     {
-        if (members == null)
-            return System.Array.Empty<object>();
+        viewId = group.ViewId,
+        viewType = group.ViewType,
+        dimensionType = group.DimensionType,
+        sourceKind = group.SourceKind,
+        geometryKind = group.GeometryKind,
+        orientation = group.Orientation,
+        topDirection = group.TopDirection,
+        direction = group.Direction == null ? null : new { x = group.Direction.Value.X, y = group.Direction.Value.Y },
+        referenceLine = SerializeLine(group.ReferenceLine),
+        bounds = SerializeBounds(group.Bounds),
+        maximumDistance = group.MaximumDistance,
+        rawItemCount = group.RawItemCount,
+        reducedItemCount = group.ReducedItemCount,
+        members = group.Members.Select(SerializeMember)
+    };
 
-        return members.Cast<object>().Select(member => new
-        {
-            dimensionId = member.GetType().GetProperty("DimensionId")?.GetValue(member),
-            segmentId = member.GetType().GetProperty("SegmentId")?.GetValue(member),
-            sourceKind = member.GetType().GetProperty("SourceKind")?.GetValue(member),
-            geometryKind = member.GetType().GetProperty("GeometryKind")?.GetValue(member),
-            startX = member.GetType().GetProperty("StartX")?.GetValue(member),
-            startY = member.GetType().GetProperty("StartY")?.GetValue(member),
-            endX = member.GetType().GetProperty("EndX")?.GetValue(member),
-            endY = member.GetType().GetProperty("EndY")?.GetValue(member),
-            distance = member.GetType().GetProperty("Distance")?.GetValue(member),
-            directionX = member.GetType().GetProperty("DirectionX")?.GetValue(member),
-            directionY = member.GetType().GetProperty("DirectionY")?.GetValue(member),
-            topDirection = member.GetType().GetProperty("TopDirection")?.GetValue(member),
-            sortKey = member.GetType().GetProperty("SortKey")?.GetValue(member),
-            bounds = SerializeBounds(member.GetType().GetProperty("Bounds")?.GetValue(member) as DrawingBoundsInfo),
-            referenceLine = SerializeLine(member.GetType().GetProperty("ReferenceLine")?.GetValue(member) as DrawingLineInfo),
-            leadLineMain = SerializeLine(member.GetType().GetProperty("LeadLineMain")?.GetValue(member) as DrawingLineInfo),
-            leadLineSecond = SerializeLine(member.GetType().GetProperty("LeadLineSecond")?.GetValue(member) as DrawingLineInfo)
-        });
-
-        static object? SerializeLine(DrawingLineInfo? line)
-        {
-            if (line == null)
-                return null;
-
-            return new
-            {
-                startX = line.StartX,
-                startY = line.StartY,
-                endX = line.EndX,
-                endY = line.EndY,
-                length = line.Length
-            };
-        }
-
-        static object? SerializeBounds(DrawingBoundsInfo? bounds)
-        {
-            if (bounds == null)
-                return null;
-
-            return new
-            {
-                minX = bounds.MinX,
-                minY = bounds.MinY,
-                maxX = bounds.MaxX,
-                maxY = bounds.MaxY,
-                width = bounds.Width,
-                height = bounds.Height
-            };
-        }
-    }
-
-    private static object? SerializeGroup(object? group)
+    private static object SerializeReductionItem(DimensionReductionItemDebugInfo item)
     {
-        if (group == null)
-            return null;
-
+        var context = item.Context;
+        var layoutPolicy = item.LayoutPolicy;
         return new
         {
-            viewId = group.GetType().GetProperty("ViewId")?.GetValue(group),
-            viewType = group.GetType().GetProperty("ViewType")?.GetValue(group),
-            dimensionType = group.GetType().GetProperty("DimensionType")?.GetValue(group),
-            sourceKind = group.GetType().GetProperty("SourceKind")?.GetValue(group),
-            geometryKind = group.GetType().GetProperty("GeometryKind")?.GetValue(group),
-            orientation = group.GetType().GetProperty("Orientation")?.GetValue(group),
-            topDirection = group.GetType().GetProperty("TopDirection")?.GetValue(group),
-            direction = SerializeDirection(group.GetType().GetProperty("Direction")?.GetValue(group)),
-            referenceLine = SerializeDebugLine(group.GetType().GetProperty("ReferenceLine")?.GetValue(group) as DrawingLineInfo),
-            bounds = SerializeDebugBounds(group.GetType().GetProperty("Bounds")?.GetValue(group) as DrawingBoundsInfo),
-            maximumDistance = group.GetType().GetProperty("MaximumDistance")?.GetValue(group),
-            rawItemCount = group.GetType().GetProperty("RawItemCount")?.GetValue(group),
-            reducedItemCount = group.GetType().GetProperty("ReducedItemCount")?.GetValue(group),
-            members = SerializeMembers(group.GetType().GetProperty("Members")?.GetValue(group) as System.Collections.IEnumerable)
+            status = item.Status,
+            reason = item.Reason,
+            packetIndex = item.PacketIndex,
+            representativeDimensionId = item.RepresentativeDimensionId,
+            role = context?.Role,
+            hasSourceGeometry = context?.HasSourceGeometry,
+            sourceDrawingObjectIds = context?.SourceDrawingObjectIds,
+            sourceModelIds = context?.SourceModelIds,
+            localBounds = SerializeBounds(context?.LocalBounds),
+            geometryWarnings = context?.GeometryWarnings,
+            relatedSourceCount = context?.RelatedSourceCount,
+            associationMatchedCount = context?.AssociationMatchedCount,
+            associationAmbiguousCount = context?.AssociationAmbiguousCount,
+            associationNoGeometryCount = context?.AssociationNoGeometryCount,
+            associationNoCandidatesCount = context?.AssociationNoCandidatesCount,
+            associationWarnings = context?.AssociationWarnings,
+            lineDirection = SerializeVector(context?.AnnotationLineDirection),
+            normalDirection = SerializeVector(context?.AnnotationNormalDirection),
+            startAlong = context?.AnnotationStartAlong,
+            endAlong = context?.AnnotationEndAlong,
+            geometryBand = SerializeGeometryBand(context?.AnnotationGeometry.LocalBand),
+            segmentGeometryCount = context?.AnnotationSegmentGeometryCount,
+            hasTextBounds = context?.AnnotationHasTextBounds,
+            annotationTextBounds = SerializeBounds(context?.AnnotationTextBounds),
+            annotationGeometryWarnings = context?.AnnotationGeometryWarnings,
+            layoutPolicyStatus = layoutPolicy?.Status.ToString(),
+            layoutPolicyReason = layoutPolicy?.Reason,
+            layoutPolicyPreferredDimensionId = layoutPolicy?.PreferredDimensionId,
+            layoutRecommendedAction = layoutPolicy?.RecommendedAction.ToString(),
+            layoutCombineCandidate = layoutPolicy?.CombineCandidate,
+            layoutCombineReason = layoutPolicy?.CombineReason,
+            layoutCombineClassification = layoutPolicy?.CombineClassification.ToString(),
+            layoutCombineWithDimensionIds = layoutPolicy?.CombineWithDimensionIds,
+            member = new[] { SerializeMember(item.Item) }
         };
     }
 
-    private static object SerializeReductionItems(System.Collections.IEnumerable? items)
+    private static object? SerializeGeometryBand(DimensionGeometryBand? band) => band == null ? null : new
     {
-        if (items == null)
-            return System.Array.Empty<object>();
-
-        return items.Cast<object>().Select(item => new
-        {
-            status = item.GetType().GetProperty("Status")?.GetValue(item),
-            reason = item.GetType().GetProperty("Reason")?.GetValue(item),
-            packetIndex = item.GetType().GetProperty("PacketIndex")?.GetValue(item),
-            representativeDimensionId = item.GetType().GetProperty("RepresentativeDimensionId")?.GetValue(item),
-            role = GetContextPropertyValue(item, "Role"),
-            hasSourceGeometry = GetContextPropertyValue(item, "HasSourceGeometry"),
-            sourceDrawingObjectIds = (GetContextPropertyValue(item, "SourceDrawingObjectIds") as System.Collections.IEnumerable)?.Cast<object>().ToArray(),
-            sourceModelIds = (GetContextPropertyValue(item, "SourceModelIds") as System.Collections.IEnumerable)?.Cast<object>().ToArray(),
-            localBounds = SerializeDebugBounds(GetContextPropertyValue(item, "LocalBounds") as DrawingBoundsInfo),
-            geometryWarnings = (GetContextPropertyValue(item, "GeometryWarnings") as System.Collections.IEnumerable)?.Cast<object>().ToArray(),
-            relatedSourceCount = GetContextPropertyValue(item, "RelatedSourceCount"),
-            associationMatchedCount = GetContextPropertyValue(item, "AssociationMatchedCount"),
-            associationAmbiguousCount = GetContextPropertyValue(item, "AssociationAmbiguousCount"),
-            associationNoGeometryCount = GetContextPropertyValue(item, "AssociationNoGeometryCount"),
-            associationNoCandidatesCount = GetContextPropertyValue(item, "AssociationNoCandidatesCount"),
-            associationWarnings = (GetContextPropertyValue(item, "AssociationWarnings") as System.Collections.IEnumerable)?.Cast<object>().ToArray(),
-            lineDirection = SerializeDebugVector(GetContextPropertyValue(item, "AnnotationLineDirection") as DrawingVectorInfo),
-            normalDirection = SerializeDebugVector(GetContextPropertyValue(item, "AnnotationNormalDirection") as DrawingVectorInfo),
-            startAlong = GetContextPropertyValue(item, "AnnotationStartAlong"),
-            endAlong = GetContextPropertyValue(item, "AnnotationEndAlong"),
-            geometryBand = SerializeGeometryBand(
-                GetContextPropertyValue(item, "AnnotationBandStartAlong"),
-                GetContextPropertyValue(item, "AnnotationBandEndAlong"),
-                GetContextPropertyValue(item, "AnnotationBandMinOffset"),
-                GetContextPropertyValue(item, "AnnotationBandMaxOffset")),
-            segmentGeometryCount = GetContextPropertyValue(item, "AnnotationSegmentGeometryCount"),
-            hasTextBounds = GetContextPropertyValue(item, "AnnotationHasTextBounds"),
-            annotationTextBounds = SerializeDebugBounds(GetContextPropertyValue(item, "AnnotationTextBounds") as DrawingBoundsInfo),
-            annotationGeometryWarnings = (GetContextPropertyValue(item, "AnnotationGeometryWarnings") as System.Collections.IEnumerable)?.Cast<object>().ToArray(),
-            layoutPolicyStatus = GetLayoutPolicyPropertyValue(item, "Status")?.ToString(),
-            layoutPolicyReason = GetLayoutPolicyPropertyValue(item, "Reason"),
-            layoutPolicyPreferredDimensionId = GetLayoutPolicyPropertyValue(item, "PreferredDimensionId"),
-            layoutRecommendedAction = GetLayoutPolicyPropertyValue(item, "RecommendedAction")?.ToString(),
-            layoutCombineCandidate = GetLayoutPolicyPropertyValue(item, "CombineCandidate"),
-            layoutCombineReason = GetLayoutPolicyPropertyValue(item, "CombineReason"),
-            layoutCombineClassification = GetLayoutPolicyPropertyValue(item, "CombineClassification")?.ToString(),
-            layoutCombineWithDimensionIds = (GetLayoutPolicyPropertyValue(item, "CombineWithDimensionIds") as System.Collections.IEnumerable)?.Cast<object>().ToArray(),
-            member = SerializeMembers(new[]
-            {
-                item.GetType().GetProperty("Item")?.GetValue(item)
-            }.Where(static value => value != null)) as object
-        });
-    }
-
-    private static object? GetContextPropertyValue(object item, string propertyName)
-    {
-        var context = item.GetType().GetProperty("Context")?.GetValue(item);
-        if (context == null)
-            return null;
-
-        return context.GetType().GetProperty(propertyName)?.GetValue(context);
-    }
-
-    private static object? GetLayoutPolicyPropertyValue(object item, string propertyName)
-    {
-        var layoutPolicy = item.GetType().GetProperty("LayoutPolicy")?.GetValue(item);
-        if (layoutPolicy == null)
-            return null;
-
-        return layoutPolicy.GetType().GetProperty(propertyName)?.GetValue(layoutPolicy);
-    }
-
-    private static object? SerializeDebugLine(DrawingLineInfo? line)
-    {
-        if (line == null)
-            return null;
-
-        return new
-        {
-            startX = line.StartX,
-            startY = line.StartY,
-            endX = line.EndX,
-            endY = line.EndY,
-            length = line.Length
-        };
-    }
-
-    private static object? SerializeDebugBounds(DrawingBoundsInfo? bounds)
-    {
-        if (bounds == null)
-            return null;
-
-        return new
-        {
-            minX = bounds.MinX,
-            minY = bounds.MinY,
-            maxX = bounds.MaxX,
-            maxY = bounds.MaxY,
-            width = bounds.Width,
-            height = bounds.Height
-        };
-    }
-
-    private static object? SerializeDebugVector(DrawingVectorInfo? vector)
-    {
-        if (vector == null)
-            return null;
-
-        return new
-        {
-            x = vector.X,
-            y = vector.Y
-        };
-    }
-
-    private static object? SerializeGeometryBand(
-        object? startAlong,
-        object? endAlong,
-        object? minOffset,
-        object? maxOffset)
-    {
-        if (startAlong == null && endAlong == null && minOffset == null && maxOffset == null)
-            return null;
-
-        return new
-        {
-            startAlong,
-            endAlong,
-            minOffset,
-            maxOffset
-        };
-    }
+        startAlong = band.StartAlong,
+        endAlong = band.EndAlong,
+        minOffset = band.MinOffset,
+        maxOffset = band.MaxOffset
+    };
 }

@@ -25,34 +25,6 @@ internal sealed class DimensionSourceAssociationResolver
         _partPointApi = partPointApi;
     }
 
-    public DimensionSourceAssociationResult Resolve(StraightDimensionSet dimSet, DrawingDimensionInfo dimensionInfo)
-    {
-        var result = new DimensionSourceAssociationResult();
-        result.MeasuredPoints.AddRange(dimensionInfo.MeasuredPoints.Select(static point => new DrawingPointInfo
-        {
-            X = point.X,
-            Y = point.Y,
-            Order = point.Order
-        }));
-
-        var ownerViewId = dimensionInfo.ViewId;
-        CollectDimensionSourceCandidates(result.Candidates, dimSet.GetRelatedObjects(), "dimensionSet", ownerViewId);
-        var actualSegments = EnumerateSegments(dimSet);
-        for (var i = 0; i < actualSegments.Count; i++)
-        {
-            var segmentId = i < dimensionInfo.Segments.Count ? dimensionInfo.Segments[i].Id : 0;
-            var owner = segmentId > 0 ? $"segment:{segmentId}" : $"segmentIndex:{i}";
-            CollectDimensionSourceCandidates(result.Candidates, actualSegments[i].GetRelatedObjects(), owner, ownerViewId);
-        }
-
-        result.PointMappings.AddRange(_mapper.Map(
-            result.MeasuredPoints,
-            result.Candidates,
-            BuildPreferredOwnersByPointOrder(result.MeasuredPoints, dimensionInfo.Segments)));
-
-        return result;
-    }
-
     public DimensionSourceAssociationResult Resolve(StraightDimensionSet dimSet, TeklaDimensionSetSnapshot dimensionSnapshot)
     {
         var result = new DimensionSourceAssociationResult();
@@ -78,24 +50,6 @@ internal sealed class DimensionSourceAssociationResolver
             result.Candidates,
             BuildPreferredOwnersByPointOrder(result.MeasuredPoints, dimensionSnapshot.Segments)));
 
-        return result;
-    }
-
-    public DimensionSourceAssociationResult Resolve(DrawingDimensionInfo dimensionInfo)
-    {
-        var result = new DimensionSourceAssociationResult();
-        result.MeasuredPoints.AddRange(dimensionInfo.MeasuredPoints.Select(static point => new DrawingPointInfo
-        {
-            X = point.X,
-            Y = point.Y,
-            Order = point.Order
-        }));
-
-        CollectSnapshotSourceCandidates(result, dimensionInfo);
-        result.PointMappings.AddRange(_mapper.Map(
-            result.MeasuredPoints,
-            result.Candidates,
-            new Dictionary<int, IReadOnlyList<string>>()));
         return result;
     }
 
@@ -270,11 +224,6 @@ internal sealed class DimensionSourceAssociationResolver
     {
         return System.Math.Abs(point.X - x) <= tolerance
                && System.Math.Abs(point.Y - y) <= tolerance;
-    }
-
-    private void CollectSnapshotSourceCandidates(DimensionSourceAssociationResult result, DrawingDimensionInfo dimensionInfo)
-    {
-        CollectSnapshotSourceCandidates(result, dimensionInfo.SourceReferences, dimensionInfo.ViewId);
     }
 
     private void CollectSnapshotSourceCandidates(

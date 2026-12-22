@@ -208,7 +208,7 @@ public sealed class DimensionGroupFactoryTests
     public void BuildGroups_SplitsSingleSetIntoLineLevelMembers()
     {
         var dimension = CreateDimension(1, 10, "FrontView", "Horizontal", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        dimension.Segments.Add(new DimensionSegmentInfo
+        dimension.Segments.Add(new TeklaDimensionSegmentSnapshot
         {
             Id = 1002,
             StartX = 0,
@@ -311,7 +311,7 @@ public sealed class DimensionGroupFactoryTests
     public void BuildGroups_MergesSharedPointAcrossLocalBandStepWithinSameDimension()
     {
         var dimension = CreateDimension(1, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        var secondSegment = new DimensionSegmentInfo
+        var secondSegment = new TeklaDimensionSegmentSnapshot
         {
             Id = 1002,
             StartX = 100,
@@ -373,7 +373,7 @@ public sealed class DimensionGroupFactoryTests
     public void BuildGroups_DoesNotMergeSharedPointAcrossFarBandStepWithinSameDimension()
     {
         var dimension = CreateDimension(1, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        var secondSegment = new DimensionSegmentInfo
+        var secondSegment = new TeklaDimensionSegmentSnapshot
         {
             Id = 1002,
             StartX = 100,
@@ -430,7 +430,7 @@ public sealed class DimensionGroupFactoryTests
     {
         var dimension = CreateDimension(1, 10, "FrontView", "RelativeAndAbsolute", "vertical", 40, 0, 1, 1, -1, 0, 10, 0, 0, 0, 0, 10, 60);
         dimension.Segments.Clear();
-        dimension.MeasuredPoints =
+        dimension.MeasuredPoints.AddRange(
         [
             new DrawingPointInfo { X = 0, Y = 1172.5, Order = 0 },
             new DrawingPointInfo { X = 0, Y = 1112.5, Order = 1 },
@@ -438,7 +438,7 @@ public sealed class DimensionGroupFactoryTests
             new DrawingPointInfo { X = 0, Y = 912.5, Order = 3 },
             new DrawingPointInfo { X = 0, Y = 838.5, Order = 4 },
             new DrawingPointInfo { X = 0, Y = -1172.5, Order = 5 }
-        ];
+        ]);
 
         dimension.Segments.Add(CreateVerticalSegment(1001, 0, -1172.5, 0, 838.5, -200));
         dimension.Segments.Add(CreateVerticalSegment(1002, 0, 912.5, 3250, 1052.5, -200));
@@ -458,14 +458,14 @@ public sealed class DimensionGroupFactoryTests
     public void BuildGroups_UsesMeasuredPointOrderForSameDimensionBandTransition()
     {
         var dimension = CreateDimension(1, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        dimension.MeasuredPoints =
+        dimension.MeasuredPoints.AddRange(
         [
             new DrawingPointInfo { X = 0, Y = 0, Order = 0 },
             new DrawingPointInfo { X = 100, Y = 0, Order = 1 },
             new DrawingPointInfo { X = 220, Y = 0, Order = 2 }
-        ];
+        ]);
 
-        var secondSegment = new DimensionSegmentInfo
+        var secondSegment = new TeklaDimensionSegmentSnapshot
         {
             Id = 1002,
             StartX = 100,
@@ -526,17 +526,17 @@ public sealed class DimensionGroupFactoryTests
     public void BuildGroups_EliminatesSimpleItemCoveredByMoreInformativeChain()
     {
         var chain = CreateDimension(1, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        chain.MeasuredPoints =
+        chain.MeasuredPoints.AddRange(
         [
             new DrawingPointInfo { X = 0, Y = 0, Order = 0 },
             new DrawingPointInfo { X = 100, Y = 0, Order = 1 },
             new DrawingPointInfo { X = 220, Y = 0, Order = 2 }
-        ];
+        ]);
         chain.ReferenceLine = new DrawingLineInfo { StartX = 0, StartY = -1440, EndX = 100, EndY = -1440 };
         chain.Segments[0].DimensionLine = chain.ReferenceLine;
         chain.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = -1440 };
         chain.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = -1440 };
-        chain.Segments.Add(new DimensionSegmentInfo
+        chain.Segments.Add(new TeklaDimensionSegmentSnapshot
         {
             Id = 1002,
             StartX = 100,
@@ -578,11 +578,11 @@ public sealed class DimensionGroupFactoryTests
         });
 
         var overall = CreateDimension(2, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 220, 0, 0, 220, 5);
-        overall.MeasuredPoints =
+        overall.MeasuredPoints.AddRange(
         [
             new DrawingPointInfo { X = 0, Y = 0, Order = 0 },
             new DrawingPointInfo { X = 220, Y = 0, Order = 1 }
-        ];
+        ]);
         overall.ReferenceLine = new DrawingLineInfo { StartX = 0, StartY = -1440, EndX = 220, EndY = -1440 };
         overall.Segments[0].DimensionLine = overall.ReferenceLine;
         overall.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = -1440 };
@@ -698,17 +698,17 @@ public sealed class DimensionGroupFactoryTests
     public void BuildGroups_DoesNotEliminateCoveredItemOnDifferentMeasuredLine()
     {
         var chain = CreateDimension(1, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        chain.MeasuredPoints =
+        chain.MeasuredPoints.AddRange(
         [
             new DrawingPointInfo { X = 0, Y = 0, Order = 0 },
             new DrawingPointInfo { X = 100, Y = 0, Order = 1 },
             new DrawingPointInfo { X = 220, Y = 0, Order = 2 }
-        ];
+        ]);
         chain.ReferenceLine = new DrawingLineInfo { StartX = 0, StartY = -1440, EndX = 220, EndY = -1440 };
         chain.Segments[0].DimensionLine = chain.ReferenceLine;
         chain.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = -1440 };
         chain.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = -1440 };
-        chain.Segments.Add(new DimensionSegmentInfo
+        chain.Segments.Add(new TeklaDimensionSegmentSnapshot
         {
             Id = 1002,
             StartX = 100,
@@ -750,11 +750,11 @@ public sealed class DimensionGroupFactoryTests
         });
 
         var shiftedOverall = CreateDimension(2, 10, "FrontView", "Relative", "horizontal", 1460, 1, 0, -1, 0, -1, 20, 0, 220, 0, 20, 220, 25);
-        shiftedOverall.MeasuredPoints =
+        shiftedOverall.MeasuredPoints.AddRange(
         [
             new DrawingPointInfo { X = 0, Y = 20, Order = 0 },
             new DrawingPointInfo { X = 220, Y = 20, Order = 1 }
-        ];
+        ]);
         shiftedOverall.ReferenceLine = new DrawingLineInfo { StartX = 0, StartY = -1440, EndX = 220, EndY = -1440 };
         shiftedOverall.Segments[0].DimensionLine = shiftedOverall.ReferenceLine;
         shiftedOverall.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 20, EndX = 0, EndY = -1440 };
@@ -796,12 +796,12 @@ public sealed class DimensionGroupFactoryTests
     public void BuildGroups_KeepsSeparateRepresentativePacketsWhenGapExceedsMaximumDistance()
     {
         var first = CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        var second = CreateDimension(2, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 400, 500, 400, 0, 500, 5);
+        var second = CreateDimension(2, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 170, 270, 170, 0, 270, 5);
 
         first.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = 40 };
         first.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = 40 };
-        second.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 400, StartY = 0, EndX = 400, EndY = 40 };
-        second.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 500, StartY = 0, EndX = 500, EndY = 40 };
+        second.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 170, StartY = 0, EndX = 170, EndY = 40 };
+        second.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 270, StartY = 0, EndX = 270, EndY = 40 };
 
         var groups = DimensionGroupFactory.BuildGroups([first, second]);
 
@@ -958,7 +958,60 @@ public sealed class DimensionGroupFactoryTests
         Assert.Equal(packet.RepresentativeDimensionId, packet.CombinePreview!.BaseDimensionId);
     }
 
-    private static DrawingDimensionInfo CreateDimension(
+    [Fact]
+    public void BuildGroups_DoesNotRelateSeparateSetsByTheirLocalPointOrders()
+    {
+        var first = CreateMeasuredDimension(1, 0, 100);
+        var second = CreateMeasuredDimension(2, 5000, 5100);
+
+        var debug = DimensionGroupFactory.BuildGroupsWithReductionDebug([first, second]);
+
+        Assert.Equal(2, debug.ReducedGroups.Count);
+        Assert.All(debug.Groups, group => Assert.DoesNotContain(group.CombineCandidates, candidate => candidate.IsCombineCandidate));
+    }
+
+    [Fact]
+    public void BuildGroups_CombinePreviewPointsFollowTheMeasuredDirection()
+    {
+        // Every set numbers its own points from the far end, so the orders of both sets collide.
+        var left = CreateMeasuredDimension(1, 0, 100);
+        var right = CreateMeasuredDimension(2, 100, 200);
+
+        var debug = DimensionGroupFactory.BuildGroupsWithReductionDebug([left, right]);
+
+        var candidate = Assert.Single(debug.Groups).CombineCandidates.First(static candidate => candidate.IsCombineCandidate);
+        Assert.Equal([200.0, 100.0, 0.0], candidate.CombinePreview!.PointList.Select(static point => point.X));
+        Assert.Equal([0, 1, 2], candidate.CombinePreview.PointList.Select(static point => point.Order));
+        Assert.Equal([100.0, 200.0], candidate.CombinePreview.LengthList);
+    }
+
+    [Fact]
+    public void BuildItems_ChainLeadLinesStandAtTheOuterPoints()
+    {
+        var dimension = CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 200, 5);
+        dimension.Segments.Add(CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, 100, 200, 100, 0, 200, 5).Segments[0]);
+        dimension.MeasuredPoints.AddRange(
+        [
+            new DrawingPointInfo { X = 200, Y = 0, Order = 0 },
+            new DrawingPointInfo { X = 100, Y = 0, Order = 1 },
+            new DrawingPointInfo { X = 0, Y = 0, Order = 2 }
+        ]);
+
+        var item = Assert.Single(DimensionGroupFactory.BuildItems([dimension]));
+
+        Assert.Equal(200, item.LeadLineMain!.StartX, 3);
+        Assert.Equal(0, item.LeadLineSecond!.StartX, 3);
+    }
+
+    private static TeklaDimensionSetSnapshot CreateMeasuredDimension(int id, double startX, double endX)
+    {
+        var dimension = CreateDimension(id, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, startX, endX, startX, 0, endX, 5);
+        dimension.MeasuredPoints.Add(new DrawingPointInfo { X = endX, Y = 0, Order = 0 });
+        dimension.MeasuredPoints.Add(new DrawingPointInfo { X = startX, Y = 0, Order = 1 });
+        return dimension;
+    }
+
+    private static TeklaDimensionSetSnapshot CreateDimension(
         int id,
         int? viewId,
         string viewType,
@@ -992,14 +1045,14 @@ public sealed class DimensionGroupFactoryTests
         var geometryKind = TeklaDrawingDimensionsApi.ResolveDimensionGeometryKind(orientation);
         var classifiedType = System.Enum.TryParse<DimensionType>(dimensionType, ignoreCase: true, out var explicitDomainType)
             ? explicitDomainType
-            : DimensionGroupFactory.MapDomainDimensionType(sourceKind, geometryKind);
+            : DimensionGroupFactory.MapDomainDimensionType(geometryKind);
 
-        return new DrawingDimensionInfo
+        return new TeklaDimensionSetSnapshot
         {
             Id = id,
             ViewId = viewId,
             ViewType = viewType,
-            DimensionType = dimensionType,
+            TeklaDimensionType = dimensionType,
             Orientation = orientation,
             Distance = distance,
             DirectionX = directionX,
@@ -1023,8 +1076,8 @@ public sealed class DimensionGroupFactoryTests
                 EndY = offsetEndY
             },
             Segments =
-            [
-                new DimensionSegmentInfo
+            {
+                new TeklaDimensionSegmentSnapshot
                 {
                     StartX = startX,
                     StartY = startY,
@@ -1056,11 +1109,11 @@ public sealed class DimensionGroupFactoryTests
                         EndY = offsetEndY
                     }
                 }
-            ]
+            }
         };
     }
 
-    private static DimensionSegmentInfo CreateVerticalSegment(
+    private static TeklaDimensionSegmentSnapshot CreateVerticalSegment(
         int id,
         double startX,
         double startY,
@@ -1068,7 +1121,7 @@ public sealed class DimensionGroupFactoryTests
         double endY,
         double referenceX)
     {
-        return new DimensionSegmentInfo
+        return new TeklaDimensionSegmentSnapshot
         {
             Id = id,
             StartX = startX,

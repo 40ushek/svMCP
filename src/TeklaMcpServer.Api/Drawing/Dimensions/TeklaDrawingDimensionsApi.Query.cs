@@ -271,7 +271,7 @@ public sealed partial class TeklaDrawingDimensionsApi
                 snapshot.DirectionX = representative.DirectionX;
                 snapshot.DirectionY = representative.DirectionY;
                 snapshot.TopDirection = representative.TopDirection;
-                snapshot.ReferenceLine = TryCreateReferenceLineFromSnapshot(representative);
+                snapshot.ReferenceLine = CopyLine(representative.DimensionLine);
             }
         }
 
@@ -291,7 +291,7 @@ public sealed partial class TeklaDrawingDimensionsApi
             DrawingObjectId = source.DrawingObjectId,
             ModelId = source.ModelId
         }));
-        snapshot.ClassifiedDimensionType = DimensionGroupFactory.MapDomainDimensionType(snapshot.SourceKind, snapshot.GeometryKind);
+        snapshot.ClassifiedDimensionType = DimensionGroupFactory.MapDomainDimensionType(snapshot.GeometryKind);
 
         return snapshot;
     }
@@ -514,10 +514,10 @@ public sealed partial class TeklaDrawingDimensionsApi
         return new TeklaDimensionSegmentSnapshot
         {
             Id = segment.GetIdentifier().ID,
-            StartX = System.Math.Round(start.X, 1),
-            StartY = System.Math.Round(start.Y, 1),
-            EndX = System.Math.Round(end.X, 1),
-            EndY = System.Math.Round(end.Y, 1),
+            StartX = System.Math.Round(start.X, 3),
+            StartY = System.Math.Round(start.Y, 3),
+            EndX = System.Math.Round(end.X, 3),
+            EndY = System.Math.Round(end.Y, 3),
             Distance = System.Math.Round(distance, 3),
             DirectionX = segmentDirection.X,
             DirectionY = segmentDirection.Y,
