@@ -36,15 +36,15 @@ dotnet build src/TeklaMcpServer/TeklaMcpServer.csproj -c Release
 ### 3. Деплой после изменений
 
 ```bash
-# 1. Закрыть Claude Desktop
+# 1. Закрыть MCP-клиент (Claude Desktop, Claude Code…)
 # 2. Собрать
 dotnet build src/TeklaMcpServer/TeklaMcpServer.csproj -c Release
-# 3. Открыть Claude Desktop
+# 3. Открыть MCP-клиент
 ```
 
-> **Важно:** TeklaMcpServer.exe заблокирован пока Claude Desktop открыт.
-> Если менялся только TeklaBridge — его можно пересобрать без закрытия Claude Desktop,
-> результат копируется в `bridge/` автоматически через цель `BuildAndCopyTeklaBridge`.
+> **Важно:** пока MCP-клиент запущен, заблокированы и `TeklaMcpServer.exe`, и `TeklaBridge.exe`:
+> мост работает постоянно (`--loop`) и завершается вместе с сервером.
+> Перед пересборкой или копированием любого из них закройте клиент.
 
 ### Дополнительно для Tekla Structures 2025
 
@@ -57,10 +57,10 @@ TeklaBridge должен запускаться из папки расширен
 **Деплой TeklaBridge для TS2025:**
 
 ```bash
-# Сборка TeklaBridge (без закрытия Claude Desktop)
+# Сборка TeklaBridge (MCP-клиент должен быть закрыт)
 dotnet build src/TeklaBridge/TeklaBridge.csproj -c Release
 
-# Скопировать TeklaBridge.exe и TeklaMcpServer.Api.dll в папку расширений
+# Скопировать TeklaBridge.exe и TeklaMcpServer.Api.dll в папку расширений (всегда вместе)
 $src = "src\TeklaBridge\bin\Release\net48"
 $dst = "C:\TeklaStructures\2025.0\Environments\common\extensions\svMCP"
 New-Item -ItemType Directory -Force $dst
@@ -68,6 +68,9 @@ Copy-Item "$src\TeklaBridge.exe" $dst
 Copy-Item "$src\TeklaMcpServer.Api.dll" $dst
 # Также скопировать сторонние зависимости (System.Text.Json, Newtonsoft.Json и т.д.)
 ```
+
+> Сборка `TeklaMcpServer.Host` сама копирует в эту папку только `TeklaMcpServer.Host.exe` и
+> `TeklaMcpServer.Api.dll` и их зависимости, но **не** `TeklaBridge.exe`. Мост и `Api.dll` должны быть из одной сборки.
 
 **exe.config:** создаётся вручную один раз и хранится в extensions-папке.
 Содержит `<bindingRedirect>` + `<codeBase>` для всех Tekla DLL, указывающие на `C:\TeklaStructures\2025.0\bin\`.
@@ -83,7 +86,7 @@ Claude Desktop
     │  stdio (JSON-RPC / MCP)
     ▼
 TeklaMcpServer.exe  (net8.0-windows)
-    │  Process.Start → stdout pipe
+    │  PersistentBridge: постоянный процесс, JSON-строки через stdin/stdout
     ▼
 TeklaBridge.exe  (net48)
     │  .NET Remoting IPC (TS2021) / Trimble.Remoting MMF (TS2025)
@@ -101,7 +104,9 @@ MCP SDK требует **net8+**. Совместить в одном проце�
 | TS2021 | .NET Remoting, named pipes | Reflection-фикс имени канала (суффикс `-Console:`) |
 | TS2025 | Trimble.Remoting, Memory Mapped Files | Запуск из extensions-папки с `exe.config` + `<codeBase>` |
 
-TeklaBridge — тонкая net48-обёртка: принимает команду первым аргументом, выполняет Tekla API, возвращает JSON в stdout.
+TeklaBridge — тонкая net48-обёртка. Сервер запускает её один раз с `--loop` и отправляет команды JSON-строками;
+для ручной проверки команду можно передать и аргументом. Ответа сервер ждёт 30 секунд, после чего завершает мост
+и запускает его заново на следующем вызове.
 
 ## Структура проекта
 
@@ -114,7 +119,9 @@ src/
 │   ├── Drawing/              # Общий drawing-layer: DrawingContext, DrawingViewContext,
 │   │                         # MarksViewContext, API/DTO/builder-ы по views/marks/dimensions
 │   │                         # DrawingViewInfo, DrawingViewsResult, DrawingMarkInfo, …
+│   │                         # План по областям: ROADMAP_*.md рядом с кодом
 │   ├── Algorithms/
+│   │   ├── Geometry/         # ConvexHull, FarthestPointPair, PolygonGeometry
 │   │   ├── Packing/          # MaxRectsBinPacker
 │   │   └── Marks/            # MarkLayoutEngine, candidate generation, scoring, overlap resolver
 │   └── Filtering/
@@ -132,8 +139,9 @@ src/
 │   ├── Program.cs            # Точка входа + IPC fix + Console capture
 │   └── Commands/
 │       ├── ModelCommandHandler.cs
-│       └── DrawingCommandHandler.cs
-└── svMCP/                    # Заглушка (не используется)
+│       └── DrawingCommandHandler*.cs
+├── TeklaMcpServer.Host/      # Локальная debug-утилита (net48) для проверки геометрии в открытом чертеже
+└── TeklaMcpServer.Tests/     # Тесты (xunit, net8.0-windows)
 ```
 
 ### Разделение ответственности
@@ -163,6 +171,12 @@ src/
 | `select_elements_by_class` | Выделить элементы по номеру класса Tekla |
 | `filter_model_objects_by_type` | Найти и выделить объекты модели по типу (beam, plate, bolt, assembly…) |
 
+Синтаксис выражений `filter_model_objects_by_type`:
+- правило: `Категория|Свойство|Оператор|Значение`, правила разделяются `;`
+- `|AND` или `|OR` в конце правила связывает его со **следующим**: `Part|PROFILE|IS_EQUAL|HEA300|AND;Part|CLASS|IS_EQUAL|3`
+- группы в скобках (в том числе вложенные) связываются `|AND;` или `|OR;`; регистр операторов не важен
+- неверное правило, неизвестный оператор, свойство или тип возвращают ошибку, а не пустой или неполный результат
+
 ### Чертежи
 
 > Требуется открытый Drawing Editor в Tekla Structures
@@ -172,8 +186,11 @@ src/
 | `list_drawings` | Список всех чертежей модели |
 | `find_drawings` | Поиск по имени и/или марке (contains, без учёта регистра) |
 | `find_drawings_by_properties` | Поиск по нескольким свойствам (JSON-фильтры) |
-| `open_drawing` | Открыть (активировать) чертёж по GUID |
+| `get_selected_drawings_in_document_manager` | Чертежи, выделенные пользователем в Document Manager |
+| `open_drawing` | Открыть (активировать) чертёж по GUID; `showDrawing=false` — в фоне, без показа в редакторе |
 | `close_drawing` | Закрыть активный чертёж |
+| `update_drawing` | Обновить чертёж по GUID |
+| `delete_drawing` | Удалить чертёж по GUID |
 | `export_drawings_to_pdf` | Экспорт чертежей в PDF по GUID |
 | `create_general_arrangement_drawing` | Legacy workaround: создать GA-чертёж из сохранённого вида модели через макрос |
 | `create_single_part_drawing` | Создать Single Part drawing через Tekla Open API |
@@ -191,9 +208,11 @@ src/
 | `move_view` | Переместить вид на листе (абсолютно или на смещение) |
 | `set_view_scale` | Изменить масштаб одного или нескольких видов |
 | `fit_views_to_sheet` | Основной путь авторасстановки видов: подбор стандартного масштаба, ортографическая раскладка без перекрытий и post-alignment по проекционной связи |
+| `arrange_views_only` | Та же расстановка видов без изменения их масштабов |
 | `get_drawing_marks` | Прочитать марки: позиция, bbox/OBB, `resolvedGeometry`, перекрытия, leader lines, содержимое PropertyElement; фильтрация по виду |
 | `create_part_marks` | Создать марки детали с заданным содержимым и стилем |
 | `delete_all_marks` | Удалить все марки на активном чертеже |
+| `move_mark` | Переместить одну марку в заданную точку вставки |
 | `get_drawing_parts` | Все модельные объекты чертежа: PART_POS, ASSEMBLY_POS, PROFILE, MATERIAL, NAME |
 | `get_drawing_dimensions` | Все `StraightDimensionSet` активного чертежа: id, `dimensionType`, distance, `viewId/viewType`, orientation, `direction`, `topDirection`, `referenceLine`, bbox set/segments, `dimensionLine`, `leadLineMain/Second`, `textBounds` |
 | `get_dimension_contexts` | Internal/context read path для размеров по виду |
@@ -202,16 +221,28 @@ src/
 | `move_dimension` | Сдвинуть размерную линию на delta (изменяет `StraightDimensionSet.Distance`) |
 | `create_dimension` | Создать `StraightDimensionSet` по набору точек |
 | `delete_dimension` | Удалить `StraightDimensionSet` по ID |
+| `move_angle_dimension` | Сдвинуть `AngleDimension`; типы `AngleAtVertex*` Tekla API визуально не двигает — вернётся `moved=false` с причиной |
 | `place_control_diagonals` | Контрольные диагональные размеры по реальной solid-геометрии видимых деталей вида; фильтрация по `MATERIAL_TYPE` (по умолчанию сталь/бетон/дерево, без утеплителя); направление всегда снизу вверх |
+| `place_contour_angle_dimensions` | Угловые размеры в вершинах контура единственной ContourPlate; старые угловые размеры вида заменяются |
+| `place_contour_radius_dimensions` | Радиусы дуговых участков контура ContourPlate |
 | `get_part_geometry_in_view` | Получить геометрию детали (bbox, start/end, оси) в локальной СК вида |
 | `get_all_parts_geometry_in_view` | Пакетно получить геометрию всех деталей вида за один вызов |
+| `get_part_points_in_view` | Характерные точки детали в локальной СК вида |
+| `get_all_part_points_in_view` | То же для всех деталей вида |
 | `get_grid_axes` | Получить оси сетки в заданном виде чертежа |
 | `resolve_mark_overlaps` | Автоматически разрешить перекрытия текстовых блоков марок внутри каждого вида — минимальные локальные сдвиги |
 | `arrange_marks` | Полная автоматическая расстановка марок внутри каждого вида вокруг anchor point |
 | `arrange_marks_no_collisions` | Комбинированный проход: `arrange_marks` + повторные `resolve_mark_overlaps` до стабилизации |
+| `arrange_marks_force` | Экспериментальный силовой проход: улучшает текущие положения марок |
 | `draw_debug_overlay` | Dev/debug: отрисовать временный overlay (line/polygon/text/cross) в чертеже |
 | `clear_debug_overlay` | Dev/debug: очистить overlay слой целиком или по группе |
 | `draw_selected_mark_part_axis_geometry` | Dev/debug: показать ось детали и геометрию для выбранных марок |
+| `draw_selected_mark_text_boxes` | Dev/debug: текстовые рамки выбранных марок |
+| `draw_selected_mark_resolved_geometry` | Dev/debug: `resolvedGeometry` выбранных марок |
+| `draw_mark_boxes` | Dev/debug: рамки всех марок чертежа или вида |
+| `draw_dimension_text_boxes` | Dev/debug: рамки текста размеров |
+| `get_angle_dimension_debug` | Dev/debug: данные угловых размеров |
+| `draw_angle_dimension_debug_geometry` | Dev/debug: геометрия угловых размеров |
 
 Раскладка марок сейчас устроена так:
 - единица обработки — один `View`, а не весь drawing sheet
@@ -219,6 +250,7 @@ src/
 - `get_drawing_marks` уже строится поверх этого context layer, но сохраняет прежний внешний DTO `DrawingMarkInfo`
 - все вычисления layout engine идут в локальной системе координат вида
 - Tekla-слой только собирает нейтральные `MarkLayoutItem` и переводит смещения между координатами вида и листа
+- перекрытия ищутся только между марками одного вида; зазоры и отступы задаются в мм бумаги и переводятся в координаты вида через его масштаб
 - `resolve_mark_overlaps` использует только локальный `MarkOverlapResolver` для минимальных сдвигов внутри вида
 - `arrange_marks` использует `MarkLayoutEngine`: candidate generation, scoring, greedy placement и затем локальный overlap resolver
 - для leader-line marks якорь берется из `LeaderLinePlacing.StartPoint` в координатах вида; `StartPoint` не меняется, двигается только `InsertionPoint`
@@ -246,10 +278,9 @@ src/
 - `get_drawing_dimensions` уже возвращает line-based read model: `dimensionType`, `viewId/viewType`, `orientation`, `direction`, `topDirection`, `referenceLine`, bbox set/segments и `dimensionLine/leadLineMain/leadLineSecond`
 - `get_dimension_contexts` даёт отдельный context path поверх того же drawing/view-level слоя
 - `arrange_dimensions` уже работает, но это не полный layout engine, а conservative deterministic spacing path для параллельных стеков
-- `combine_dimensions` уже работает как controlled combine path и не тождественен обычной группировке
-- `TextBounds` пока остаётся `null`, пока Tekla-side text geometry не подтверждена runtime-spike'ом
-- блок `Drawing/Dimensions` сейчас перепроектируется по эталону `D:\repos\svMCP\dim`
-- публичные `arrange_dimensions` и `get_dimension_arrangement_debug` временно скрыты до завершения line-based redesign
+- `combine_dimensions` уже работает как controlled combine path и не тождественен обычной группировке; если исходные размеры уже удалены и вернуть их нельзя, ответ содержит `rollbackSucceeded=false` и причину
+- `textBounds` — оценка по полигону текста; `null`, если построить его не удалось
+- `get_dimension_arrangement_debug` и остальные `get_dimension_*_debug` доступны только через bridge, не как MCP tools
 
 ## Диагностика
 
@@ -284,7 +315,7 @@ $bridge = "C:\TeklaStructures\2025.0\Environments\common\extensions\svMCP\TeklaB
 | поиск чертежа (перебор всех чертежей модели, IPC-вызов `GetIdentifier().GUID` на каждый) | **~6.7 с** |
 | само `SetActiveDrawing` | ~0.17 с |
 
-**Фикс:** статический кэш `Dictionary<Guid, Drawing>` в `TeklaDrawingQueryApi` (строится один раз за `--loop`-сессию, инвалидация — `InvalidateDrawingCache()`). Поиск O(1) вместо перебора 251 чертежа.
+**Фикс:** статический кэш `Dictionary<Guid, Drawing>` в `TeklaDrawingQueryApi` (строится за `--loop`-сессию; перечитывается, если GUID не найден, и сбрасывается после удаления чертежа). Поиск O(1) вместо перебора 251 чертежа.
 
 Результат на батче из 100 single-part чертежей (простановка угловых размеров):
 
@@ -296,7 +327,7 @@ $bridge = "C:\TeklaStructures\2025.0\Environments\common\extensions\svMCP\TeklaB
 
 Параметр `showDrawing` в `open_drawing` (`args[2]`, по умолчанию `true`): `false` активирует чертёж в фоне без рендера Drawing Editor. `SetActiveDrawing(drawing, false)` — заметно быстрее для batch (видимый режим ~1 с/чертёж, фон с прогретым кэшем ~0.2 с/чертёж).
 
-`place_contour_angle_dimensions` **идемпотентен**: перед простановкой удаляет существующие `AngleDimension` в целевом виде, поэтому повторный прогон не двоит размеры.
+`place_contour_angle_dimensions` **идемпотентен**: после успешной простановки удаляет прежние `AngleDimension` целевого вида, поэтому повторный прогон не двоит размеры.
 
 ---
 

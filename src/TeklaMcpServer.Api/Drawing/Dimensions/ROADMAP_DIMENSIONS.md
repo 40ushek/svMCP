@@ -27,7 +27,7 @@ It should answer:
 - what is intentionally deferred
 
 Operational/current-state notes belong in
-[`README.md`](D:\repos\svMCP\src\TeklaMcpServer.Api\Drawing\Dimensions\README.md).
+[`README.md`](README.md).
 
 ## Architectural Invariants
 

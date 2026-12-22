@@ -9,28 +9,31 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Build & Run
 
 ```bash
-# Build and deploy everything (TeklaBridge + TeklaMcpServer.Api + TeklaMcpServer)
-dotnet build src/TeklaMcpServer.Host/TeklaMcpServer.Host.csproj -c Release
+# MCP server + bridge (bridge is copied to TeklaMcpServer/bin/<cfg>/net8.0-windows/bridge/)
+dotnet build src/TeklaMcpServer/TeklaMcpServer.csproj -c Release
 
 # Bridge-only rebuild
 dotnet build src/TeklaBridge/TeklaBridge.csproj -c Release
+
+# Tests
+dotnet test src/TeklaMcpServer.Tests/TeklaMcpServer.Tests.csproj
 ```
 
 - Requires .NET 8 SDK, .NET Framework 4.8, and Tekla Structures 2025 (Windows only)
 - The server communicates via **stdio** — launched by an MCP client, not run interactively
-- **Claude Desktop is NOT used** — TeklaMcpServer.exe is never locked. Rebuild and redeploy at any time without closing anything.
-- Both TeklaBridge.exe and TeklaMcpServer.exe deploy automatically to `C:\TeklaStructures\2025.0\Environments\common\extensions\svMCP\` on build (MSBuild target in Host .csproj)
+- While an MCP client is running, both `TeklaMcpServer.exe` and `TeklaBridge.exe` are locked (the bridge is a persistent `--loop` process). Close the client before rebuilding or copying them.
+- For TS2025 the bridge that actually runs is the copy in `C:\TeklaStructures\2025.0\Environments\common\extensions\svMCP\`. Building `TeklaMcpServer.Host` copies only the host, `TeklaMcpServer.Api.dll` and their dependencies there; copy `TeklaBridge.exe` by hand (see README) and keep both from the same build.
 
 ## Architecture
 
 ### Two-process design
 
 ```
-Claude Desktop
+MCP client
     │  stdio (JSON-RPC / MCP)
     ▼
 TeklaMcpServer.exe  (net8.0-windows)
-    │  Process.Start → stdout pipe
+    │  PersistentBridge: one long-lived process, JSON lines over stdin/stdout
     ▼
 TeklaBridge.exe  (net48)
     │  .NET Remoting IPC (TS2021) / Trimble.Remoting MMF (TS2025)
@@ -47,14 +50,15 @@ Tekla Structures 2021 / 2025
 | TS2021 | .NET Remoting, named pipes | `bridge/` next to TeklaMcpServer |
 | TS2025 | Trimble.Remoting, MMF | `C:\TeklaStructures\2025.0\Environments\common\extensions\svMCP\` |
 
-TeklaBridge accepts a command as the first CLI argument, calls Tekla API, and returns JSON to stdout.
+The server starts TeklaBridge once with `--loop` and sends it commands as JSON lines (30 s response timeout; the process is restarted after a failure). For manual checks a command can also be passed as the first CLI argument.
 
 ### Projects
 
 - **TeklaMcpServer/** — MCP server (net8.0-windows). Entry point: [Program.cs](TeklaMcpServer/Program.cs)
 - **TeklaBridge/** — Bridge subprocess (net48). Entry point: [TeklaBridge/Program.cs](TeklaBridge/Program.cs)
 - **TeklaMcpServer.Api/** — All Tekla API logic (net48): interfaces, DTOs, and implementations. The single place for all Tekla interaction code.
-- **svMCP/** — Unused placeholder library (netstandard2.0)
+- **TeklaMcpServer.Host/** — Local debug utility (net48) for checking geometry in the open drawing
+- **TeklaMcpServer.Tests/** — Tests (xunit, net8.0-windows)
 
 ### Responsibility split
 
@@ -80,11 +84,11 @@ New Tekla logic goes entirely into `TeklaMcpServer.Api/`. TeklaBridge stays as a
 ```
 src/
 ├── TeklaMcpServer.Api/       # ALL Tekla API code (net48) — interfaces, DTOs, implementations
-│   ├── Connection/           # ITeklaConnectionApi, ConnectionInfo
 │   ├── Selection/            # IModelSelectionApi, ModelObjectInfo, TeklaModelSelectionApi
 │   │                         # ISelectionCacheManager, SelectionCacheManager
 │   │                         # SelectionResult, ToolInputSelectionHandler
-│   ├── Drawing/              # IDrawingQueryApi, DrawingInfo
+│   ├── Drawing/              # Views, marks, dimensions, geometry, contexts, command parsers
+│   ├── Algorithms/           # Geometry, mark layout, bin packing (no Tekla drawing calls)
 │   └── Filtering/
 │       ├── Common/           # FilterExpressionParser, FilterTokenizer, FilterAstBuilder, FilterHelper
 │       │                     # FilterNode, GroupNode, SimpleExpressionNode, Token, TokenType, exceptions
@@ -103,60 +107,14 @@ src/
 │   └── Commands/
 │       ├── ModelCommandHandler.cs
 │       └── DrawingCommandHandler*.cs
-└── svMCP/                    # Unused stub
+├── TeklaMcpServer.Host/      # Debug utility
+└── TeklaMcpServer.Tests/     # Tests
 ```
 
 ## Available Tools
 
-Полный и актуальный список инструментов поддерживается в `README.md` и `ROADMAP.md`.
-Ниже — краткий перечень основных групп.
-
-### Connection
-
-| Tool | Description |
-|------|-------------|
-| `check_connection` | Verify connection to Tekla Structures; return model name/path |
-
-### Model
-
-| Tool | Description |
-|------|-------------|
-| `get_selected_elements_properties` | Properties of selected elements: Part, BoltGroup, Weld, RebarGroup — all types |
-| `get_selected_elements_total_weight` | Total weight of selected elements (kg) |
-| `select_elements_by_class` | Select model elements by Tekla class number |
-| `filter_model_objects_by_type` | Filter / select model objects by type (beam, plate, bolt, assembly…) |
-
-### Drawing
-
-| Tool | Description |
-|------|-------------|
-| `list_drawings` | List all drawings in the model |
-| `find_drawings` | Search by name / mark (case-insensitive contains) |
-| `find_drawings_by_properties` | Search by multiple JSON filters (name, mark, type, status) |
-| `export_drawings_to_pdf` | Export drawings to PDF by GUID |
-| `create_general_arrangement_drawing` | Create GA drawing from a saved model view via macro |
-| `open_drawing` | Open (activate) drawing by GUID |
-| `close_drawing` | Close active drawing |
-| `get_drawing_context` | Active drawing and currently selected objects |
-| `select_drawing_objects` | Select drawing objects by model object IDs |
-| `filter_drawing_objects` | Filter drawing objects by type (Mark, Part, DimensionBase…) |
-| `set_mark_content` | Modify mark content and font settings |
-| `get_drawing_views` | Read drawing views and sheet/layout data |
-| `move_view` | Move a drawing view |
-| `set_view_scale` | Set one or many view scales |
-| `fit_views_to_sheet` | Auto-fit and arrange views on sheet |
-| `get_drawing_marks` | Read marks and text bounding boxes |
-| `create_part_marks` | Create part marks with configured content/style |
-| `delete_all_marks` | Delete all marks in active drawing |
-| `resolve_mark_overlaps` | Resolve mark text overlaps per view |
-| `arrange_marks` | Full mark auto-layout per view |
-| `arrange_marks_no_collisions` | Run arrange + repeated overlap cleanup until stable |
-| `get_drawing_dimensions` | Read drawing dimensions with `dimensionType`, `viewId/viewType`, orientation, `direction`, `topDirection`, `referenceLine`, set/segment bounds and nullable `textBounds` |
-| `move_dimension` | Move a dimension by delta |
-| `create_dimension` | Create a `StraightDimensionSet` |
-| `delete_dimension` | Delete a `StraightDimensionSet` |
-| `get_part_geometry_in_view` | Read part geometry in view coordinates |
-| `get_grid_axes` | Read drawing grid axes for a specific view |
+Полный список инструментов поддерживается в одном месте — [README.md](../README.md), раздел «Доступные инструменты».
+При добавлении или удалении инструмента обновляйте его там.
 
 ### Контрольные диагональные размеры
 
@@ -187,11 +145,10 @@ direction = `"-dy,dx,0"` (перпендикуляр к диагонали)
 - `get_drawing_dimensions` сейчас отдаёт line-based read model:
   - set-level: `dimensionType`, `viewId`, `viewType`, `viewScale`, `orientation`, `direction`, `topDirection`, `referenceLine`, `bounds`
   - segment-level: `bounds`, `textBounds`, `dimensionLine`, `leadLineMain`, `leadLineSecond`
-- `TextBounds` пока intentionally conservative: `null`, без fake geometry
+- `textBounds` — оценка по полигону текста; `null`, если построить его не удалось
 - measured value пока не торчит в публичный JSON; compile-spike подтверждён через `StraightDimension.Value.GetUnformattedString()`
-- dimensions arrangement сейчас перепроектируется по эталону `D:\repos\svMCP\dim`
-- публичные `arrange_dimensions` и `get_dimension_arrangement_debug` временно скрыты до завершения line-based redesign
-- контракт для будущего arrange:
+- `arrange_dimensions` и `combine_dimensions` — публичные инструменты; `get_dimension_*_debug` доступны только через bridge
+- контракт arrange:
   - входной gap задаётся в бумажных единицах
   - внутри он переводится в drawing units как `paperGap * viewScale`
   - `move_dimension` по-прежнему двигает `StraightDimensionSet.Distance` в drawing/sheet units
@@ -309,7 +266,7 @@ Tekla layout table bounds are read from the Presentation Model (`DrawingPresenta
 
 **Do not** replace step 1 with step 2 for templates that emit canvas markers — markers give exact frame corners in O(1).
 
-**Cache lifetime**: `ReadLayoutInfo()` caches by `drawingId` in a static field on `DrawingReservedAreaReader`. TeklaBridge is a subprocess launched per MCP call and exits after the response — so the cache is always cold at the start of each MCP call. Within a single call (e.g. `fit_views_to_sheet`) repeated reads hit the cache. Invalidated explicitly on `open_drawing` and `close_drawing`.
+**Cache lifetime**: `ReadLayoutInfo()` caches by `drawingId` in a static field on `DrawingReservedAreaReader`. The bridge process is persistent, and the user can edit tables between calls, so `CommandDispatcher.Dispatch` calls `InvalidateLayoutCache()` before every command: repeated reads within one command (e.g. `fit_views_to_sheet`) hit the cache, the next command reads again.
 
 ## Key Dependencies
 
@@ -317,9 +274,9 @@ Tekla layout table bounds are read from the Presentation Model (`DrawingPresenta
 |---------|---------|---------|
 | `ModelContextProtocol` | 1.0.0 | MCP server SDK |
 | `Microsoft.Extensions.Hosting` | 8.0.0 | DI / hosting |
-| `Tekla.Structures` | 2021.0.0 | Core Tekla API |
-| `Tekla.Structures.Model` | 2021.0.0 | Model manipulation |
-| `Tekla.Structures.Drawing` | 2021.0.0 | Drawing API |
+| `Tekla.Structures` | 2025.0.0 | Core Tekla API |
+| `Tekla.Structures.Model` | 2025.0.0 | Model manipulation |
+| `Tekla.Structures.Drawing` | 2025.0.0 | Drawing API |
 
 ## Diagnostics
 

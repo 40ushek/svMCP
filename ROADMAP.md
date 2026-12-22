@@ -22,18 +22,19 @@
 | Инструмент | Описание |
 |---|---|
 | `list_drawings` / `find_drawings` / `find_drawings_by_properties` | Поиск чертежей |
-| `open_drawing` / `close_drawing` | Открыть / закрыть |
+| `get_selected_drawings_in_document_manager` | Выделенное в Document Manager |
+| `open_drawing` / `close_drawing` / `update_drawing` / `delete_drawing` | Открыть / закрыть / обновить / удалить |
 | `export_drawings_to_pdf` | Экспорт в PDF |
 | `create_general_arrangement_drawing` / `create_single_part_drawing` / `create_assembly_drawing` | Создать чертёж |
 | `get_drawing_context` / `get_drawing_layout_context` / `get_drawing_view_context` / `get_sheet_objects_debug` / `select_drawing_objects` / `filter_drawing_objects` | Контекст, диагностика и выделение |
 | `get_drawing_views` / `get_drawing_reserved_areas` / `get_drawing_section_sides` | Виды, reserved areas и стороны секций |
-| `move_view` / `set_view_scale` / `fit_views_to_sheet` | Управление видами |
-| `get_drawing_marks` / `create_part_marks` / `set_mark_content` / `delete_all_marks` | Марки, их bbox/OBB/resolvedGeometry, content, arrowhead и leader line данные |
-| `resolve_mark_overlaps` / `arrange_marks` / `arrange_marks_no_collisions` | Расстановка марок |
-| `get_drawing_dimensions` / `get_dimension_contexts` / `arrange_dimensions` / `combine_dimensions` / `create_dimension` / `move_dimension` / `delete_dimension` / `place_control_diagonals` | Размеры: rich line-based read API, context layer, arrange/combine, создание/сдвиг/удаление, контрольные диагонали |
-| `get_part_geometry_in_view` / `get_all_parts_geometry_in_view` | Геометрия деталей в виде |
+| `move_view` / `set_view_scale` / `fit_views_to_sheet` / `arrange_views_only` | Управление видами |
+| `get_drawing_marks` / `create_part_marks` / `set_mark_content` / `move_mark` / `delete_all_marks` | Марки, их bbox/OBB/resolvedGeometry, content, arrowhead и leader line данные |
+| `resolve_mark_overlaps` / `arrange_marks` / `arrange_marks_no_collisions` / `arrange_marks_force` | Расстановка марок |
+| `get_drawing_dimensions` / `get_dimension_contexts` / `arrange_dimensions` / `combine_dimensions` / `create_dimension` / `move_dimension` / `move_angle_dimension` / `delete_dimension` / `place_control_diagonals` / `place_contour_angle_dimensions` / `place_contour_radius_dimensions` | Размеры: rich line-based read API, context layer, arrange/combine, создание/сдвиг/удаление, контрольные диагонали, углы и радиусы контура |
+| `get_part_geometry_in_view` / `get_all_parts_geometry_in_view` / `get_part_points_in_view` / `get_all_part_points_in_view` | Геометрия и характерные точки деталей в виде |
 | `get_drawing_parts` / `get_grid_axes` | Объекты и сетка |
-| `draw_debug_overlay` / `clear_debug_overlay` / `draw_selected_mark_part_axis_geometry` | Dev-only overlay слой и debug-геометрия марок |
+| `draw_debug_overlay` / `clear_debug_overlay` / `draw_selected_mark_part_axis_geometry` / `draw_selected_mark_text_boxes` / `draw_selected_mark_resolved_geometry` / `draw_mark_boxes` / `draw_dimension_text_boxes` / `get_angle_dimension_debug` / `draw_angle_dimension_debug_geometry` | Dev-only overlay слой и debug-геометрия марок и размеров |
 
 **Архитектура**
 - Персистентный TeklaBridge (`--loop`): существенно снижает latency повторных вызовов, bridge живёт всю сессию
@@ -101,7 +102,7 @@
 - следующий шаг: стабилизировать geometry/workaround layer вокруг известных API багов, потом evaluator/snapshot pipeline
 
 ### Геометрические утилиты (`TeklaMcpServer.Api/Algorithms/Geometry/`)
-- Применение: контрольные размеры по диагонали, улучшение `FrontViewDrawingArrangeStrategy`, obstacle detection для марок
+- Применение: контрольные размеры по диагонали, улучшение `BaseProjectedDrawingArrangeStrategy`, obstacle detection для марок
 
 ### Прочее
 - `tidy_drawing` — комплексная команда (analyze / preview / apply)
@@ -207,7 +208,7 @@ TS2025: NuGet `2025.0.0.0` vs FileVersion `2025.0.52577.0` → channel mismatch 
 
 **stdout-дисциплина:** только протокольные JSON-строки, одна на запрос. `Console.SetOut(teklaLog)` — **до** `ApplyTeklaChannelFixes()`. Автовосстановление: IPC-ошибка → `KillProcess()` → рестарт на следующем вызове.
 
-**Кэш чертежей ✅ (2026-06-01):** `open_drawing` искал чертёж перебором всех чертежей модели с IPC-вызовом `GetIdentifier().GUID` на каждый (~6.7 с при 251 чертеже); само `SetActiveDrawing` — ~0.17 с. Добавлен статический `Dictionary<Guid, Drawing>` в `TeklaDrawingQueryApi` (строится раз за сессию, `InvalidateDrawingCache()` для сброса). Batch из 100 чертежей: ~12 мин → **~68 с**. Параметр `showDrawing` в `open_drawing` (фоновое открытие без рендера). `place_contour_angle_dimensions` сделан идемпотентным (удаляет старые `AngleDimension` перед простановкой).
+**Кэш чертежей ✅ (2026-06-01):** `open_drawing` искал чертёж перебором всех чертежей модели с IPC-вызовом `GetIdentifier().GUID` на каждый (~6.7 с при 251 чертеже); само `SetActiveDrawing` — ~0.17 с. Добавлен статический `Dictionary<Guid, Drawing>` в `TeklaDrawingQueryApi` (строится раз за сессию, `InvalidateDrawingCache()` для сброса). Batch из 100 чертежей: ~12 мин → **~68 с**. Параметр `showDrawing` в `open_drawing` (фоновое открытие без рендера). `place_contour_angle_dimensions` сделан идемпотентным (заменяет старые `AngleDimension` вида новыми).
 
 ---
 

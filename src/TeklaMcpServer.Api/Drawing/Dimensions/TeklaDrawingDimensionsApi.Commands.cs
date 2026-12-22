@@ -2169,7 +2169,7 @@ public sealed partial class TeklaDrawingDimensionsApi
     }
 
     // True if the part has any boolean operations (cut/add) attached. Used to decide whether the
-    // original contour (Contour.ContourPoints) is trustworthy or the solid section is required.
+    // original contour (GetContourPolycurve) is trustworthy or the solid section is required.
     private static bool HasBooleans(Tekla.Structures.Model.Part part)
     {
         try

@@ -1123,10 +1123,10 @@ origin, а реальный frame rect с offset от origin.
 
 ⚠️ Текущее состояние (после `1fe8677`): `allowTeklaMutation = FinalOnly` снова
 разрешает ранние `Modify()`/`CommitChanges()` во всём старом pipeline (scale
-probe, arrange strategy, projection, centering, detail reposition). То есть
-`FinalOnly` применяет изменения дважды: сначала через старый pipeline, потом
-через selected-candidate apply adapter. Это работает корректно, но не
-соответствует цели 6.9.
+probe, arrange strategy, projection, centering, detail reposition). `FinalOnly`
+применяет изменения один раз — через этот старый pipeline. Ветка применения
+выбранного candidate требует одновременно `FinalOnly` и `!allowTeklaMutation`,
+поэтому сейчас не выполняется никогда.
 
 Цель 6.9 остаётся: разделить `allowTeklaMutation` на два отдельных флага:
 - `allowVirtualPlan` — всегда `true`; весь pipeline работает виртуально;
@@ -1134,8 +1134,7 @@ probe, arrange strategy, projection, centering, detail reposition). То ест�
 
 Сделано:
 - `DebugPreview`/`DryRun` передает в arrange context `ApplyChanges=false`;
-- `FinalOnly` тоже строит layout виртуально и применяет выбранный план один раз
-  в конце через candidate apply adapter;
+- candidate apply adapter для `FinalOnly` написан, но отключён (см. выше);
 - стратегии раскладки считают `ArrangedView`, но не вызывают `view.Modify()` при
   `ApplyChanges=false`;
 - scale probe в `DryRun` стал виртуальным: frame size оценивается от исходного
@@ -1146,13 +1145,13 @@ probe, arrange strategy, projection, centering, detail reposition). То ест�
   изменен;
 - projection alignment, group centering и detail reposition пропускают реальные
   `Modify()`/`CommitChanges()`;
-- `fit_layout_apply_execution` стал единственным местом, где `FinalOnly`
-  вызывает `view.Modify()` для выбранного candidate;
 - scale changes разрешены apply safety policy только для scale-changing режима,
   а режимы сохранения текущего масштаба продолжают блокировать изменение scale.
 
 Осталось:
-- проверить на реальных чертежах, что `FinalOnly` применяет тот же candidate,
+- решить, включать ли candidate apply вместо старого pipeline или удалить его:
+  включение меняет итоговую раскладку, нужна проверка на реальных чертежах;
+- после включения проверить, что `FinalOnly` применяет тот же candidate,
   который виден в trace как selected;
 - вынести projection alignment в полноценную виртуальную операцию над plan, а не
   только пропускать его в plan-only pipeline;

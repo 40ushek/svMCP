@@ -37,7 +37,7 @@
 
 ### 1. Public/runtime DTO
 
-Например текущий [DrawingMarkInfo.cs](/d:/repos/svMCP/src/TeklaMcpServer.Api/Drawing/Marks/DrawingMarkInfo.cs).
+Например текущий [DrawingMarkInfo.cs](DrawingMarkInfo.cs).
 
 Это внешний read model, пригодный для query/debug.
 
@@ -54,7 +54,7 @@
 
 ### 3. Layout algorithm items
 
-Например [MarkLayoutItem.cs](/d:/repos/svMCP/src/TeklaMcpServer.Api/Algorithms/Marks/MarkLayoutItem.cs).
+Например [MarkLayoutItem.cs](../../Algorithms/Marks/MarkLayoutItem.cs).
 
 Это уже execution-level shape для `MarkLayoutEngine`, а не канонический context.
 
@@ -152,13 +152,13 @@ Marks не должны вводить отдельный базовый view-co
 
 Уже есть сильная база:
 
-- [TeklaDrawingMarkApi.Query.cs](/d:/repos/svMCP/src/TeklaMcpServer.Api/Drawing/Marks/TeklaDrawingMarkApi.Query.cs)
-- [TeklaDrawingMarkLayoutAdapter.cs](/d:/repos/svMCP/src/TeklaMcpServer.Api/Drawing/Marks/TeklaDrawingMarkLayoutAdapter.cs)
-- [MarkGeometryResolver.cs](/d:/repos/svMCP/src/TeklaMcpServer.Api/Drawing/Marks/MarkGeometryResolver.cs)
-- [MarkGeometryHelper.cs](/d:/repos/svMCP/src/TeklaMcpServer.Api/Drawing/Marks/MarkGeometryHelper.cs) как compatibility facade
-- [MarkLayoutEngine.cs](/d:/repos/svMCP/src/TeklaMcpServer.Api/Algorithms/Marks/MarkLayoutEngine.cs)
-- [MarkOverlapResolver.cs](/d:/repos/svMCP/src/TeklaMcpServer.Api/Algorithms/Marks/MarkOverlapResolver.cs)
-- [LeaderAnchorResolver.cs](/d:/repos/svMCP/src/TeklaMcpServer.Api/Algorithms/Marks/LeaderAnchorResolver.cs)
+- [TeklaDrawingMarkApi.Query.cs](TeklaDrawingMarkApi.Query.cs)
+- [TeklaDrawingMarkLayoutAdapter.cs](TeklaDrawingMarkLayoutAdapter.cs)
+- [MarkGeometryResolver.cs](MarkGeometryResolver.cs)
+- [MarkGeometryHelper.cs](MarkGeometryHelper.cs) как compatibility facade
+- [MarkLayoutEngine.cs](../../Algorithms/Marks/MarkLayoutEngine.cs)
+- [MarkOverlapResolver.cs](../../Algorithms/Marks/MarkOverlapResolver.cs)
+- [LeaderAnchorResolver.cs](../../Algorithms/Marks/LeaderAnchorResolver.cs)
 
 То есть execution path уже есть.
 
