@@ -1,7 +1,6 @@
 using ModelContextProtocol.Server;
 using System.ComponentModel;
 using System.Globalization;
-using System.Text.Json;
 
 namespace TeklaMcpServer.Tools;
 
@@ -14,56 +13,21 @@ public static partial class ModelTools
     public static string GetDrawingLayoutContext()
     {
         var json = RunBridge("get_drawing_layout_context");
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description("Get all views in the active drawing with position, scale, size, and sheet dimensions (sheetWidth/sheetHeight in mm)")]
     public static string GetDrawingViews()
     {
         var json = RunBridge("get_drawing_views");
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-
-            if (doc.RootElement.ValueKind == JsonValueKind.Array && doc.RootElement.GetArrayLength() == 0)
-                return "No views found in the active drawing.";
-
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json, emptyArrayMessage: "No views found in the active drawing.");
     }
 
     [McpServerTool, Description("Get section placement sides (Top/Bottom/Left/Right) for all section views in the active drawing, based on coordinate system analysis")]
     public static string GetDrawingSectionSides()
     {
         var json = RunBridge("get_drawing_section_sides");
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description("Move a drawing view by relative offset (dx/dy) or to an absolute position")]
@@ -79,18 +43,7 @@ public static partial class ModelTools
             dx.ToString(CultureInfo.InvariantCulture),
             dy.ToString(CultureInfo.InvariantCulture),
             absolute ? "abs" : string.Empty);
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description("Set the scale of one or more drawing views by ID")]
@@ -108,19 +61,11 @@ public static partial class ModelTools
             "set_view_scale",
             viewIdsCsv,
             scale.ToString(CultureInfo.InvariantCulture));
-        try
+        return FormatBridgeResponse(json, root =>
         {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-
-            var updatedCount = doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("updatedCount", out var u) ? u.GetInt32() : 0;
-            return $"Updated scale to 1:{scale} for {updatedCount} view(s).\n{JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true })}";
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+            var updatedCount = root.TryGetProperty("updatedCount", out var u) ? u.GetInt32() : 0;
+            return $"Updated scale to 1:{scale} for {updatedCount} view(s).\n{ToIndentedJson(root)}";
+        });
     }
 
     [McpServerTool, Description("Get all StraightDimensionSet objects from the active drawing (or a specific view). The response keeps the old segment points/distance fields and also includes view ownership, orientation, and bounding boxes for sets and segments.")]
@@ -129,18 +74,7 @@ public static partial class ModelTools
     {
         var arg = viewId.HasValue ? viewId.Value.ToString(CultureInfo.InvariantCulture) : string.Empty;
         var json = RunBridge("get_drawing_dimensions", arg);
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description("Move a StraightDimensionSet by changing its dimension line offset (Distance). Positive delta moves the line away from measured points, negative — closer. dimensionId from get_drawing_dimensions.")]
@@ -151,36 +85,14 @@ public static partial class ModelTools
         var json = RunBridge("move_dimension",
             dimensionId.ToString(CultureInfo.InvariantCulture),
             delta.ToString(CultureInfo.InvariantCulture));
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description("Get all model objects (parts, assemblies) referenced by the active drawing, with type, PART_POS, ASSEMBLY_POS, PROFILE, MATERIAL, NAME. Uses direct DrawingHandler.GetModelObjectIdentifiers — no sheet enumeration.")]
     public static string GetDrawingParts()
     {
         var json = RunBridge("get_drawing_parts");
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description("Get all marks on the active drawing with their property names and computed values (e.g. PART_POS='Б1-1', PROFILE='HEA200'). Optionally filter to a single view by viewId.")]
@@ -189,18 +101,7 @@ public static partial class ModelTools
     {
         var arg = viewId.HasValue ? viewId.Value.ToString(CultureInfo.InvariantCulture) : string.Empty;
         var json = RunBridge("get_drawing_marks", arg);
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description("Automatically resolve overlapping marks on the active drawing by iteratively pushing them apart. Returns how many marks were moved and remaining overlap count.")]
@@ -208,18 +109,7 @@ public static partial class ModelTools
         [Description("Minimum gap between mark bounding boxes after resolution (mm). Default: 2.")] double margin = 2.0)
     {
         var json = RunBridge("resolve_mark_overlaps", margin.ToString(CultureInfo.InvariantCulture));
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description("Arrange all marks on the active drawing to optimal positions around their anchor points, minimising overlap and leader line length. Use this when marks are displaced or clustered. For minor overlap fixes use resolve_mark_overlaps instead.")]
@@ -227,18 +117,7 @@ public static partial class ModelTools
         [Description("Minimum gap between mark bounding boxes (mm). Default: 2.")] double gap = 2.0)
     {
         var json = RunBridge("arrange_marks", gap.ToString(CultureInfo.InvariantCulture));
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description("Experimental force-directed mark improvement pass. Keeps current mark positions as the start state, then relaxes marks using only source-part attraction and part repulsion.")]
@@ -250,18 +129,7 @@ public static partial class ModelTools
             "arrange_marks_force",
             gap.ToString(CultureInfo.InvariantCulture),
             shorteningMode);
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description("Move one drawing mark by drawing object ID to a new insertion point.")]
@@ -278,18 +146,7 @@ public static partial class ModelTools
             markId.ToString(CultureInfo.InvariantCulture),
             insertionX.ToString(CultureInfo.InvariantCulture),
             insertionY.ToString(CultureInfo.InvariantCulture));
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description("One command for mark collision cleanup: runs arrange_marks, then resolve_mark_overlaps repeatedly until no overlaps remain or maxPasses is reached.")]
@@ -310,37 +167,18 @@ public static partial class ModelTools
             gap.ToString(CultureInfo.InvariantCulture),
             margin.ToString(CultureInfo.InvariantCulture),
             maxPasses.ToString(CultureInfo.InvariantCulture));
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description("Delete all marks on the active drawing. Use before recreating marks to start fresh.")]
     public static string DeleteAllMarks()
     {
         var json = RunBridge("delete_all_marks");
-        try
+        return FormatBridgeResponse(json, root =>
         {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-
-            var deleted = doc.RootElement.TryGetProperty("deletedCount", out var d) ? d.GetInt32() : 0;
+            var deleted = root.TryGetProperty("deletedCount", out var d) ? d.GetInt32() : 0;
             return $"Deleted {deleted} marks.";
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        });
     }
 
     [McpServerTool, Description("Fit all views to the sheet: auto-calculates the optimal standard scale and arranges views without overlaps. Set keepScale=true to preserve existing view scales and only rearrange positions. Set dryRun=true to compute layout without moving views in Tekla. titleBlockHeight is an optional manual bottom reserve for compatibility with older scripts.")]
@@ -358,21 +196,13 @@ public static partial class ModelTools
         if (keepScale) tokens.Add("preserveexistingscales");
         if (dryRun)    tokens.Add("debugpreview");
         var json = RunBridge(tokens.ToArray());
-        try
+        return FormatBridgeResponse(json, root =>
         {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return string.Concat("Error: ", err.GetString());
-
-            var optScale = doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("optimalScale", out var s) ? s.GetDouble() : 0;
-            var count    = doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("arranged", out var a) ? a.GetInt32() : 0;
-            var details  = JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
+            var optScale = root.TryGetProperty("optimalScale", out var s) ? s.GetDouble() : 0;
+            var count    = root.TryGetProperty("arranged", out var a) ? a.GetInt32() : 0;
+            var details  = ToIndentedJson(root);
             return string.Concat("Arranged ", count, " views at scale 1:", optScale, System.Environment.NewLine, details);
-        }
-        catch
-        {
-            return string.Concat("Bridge error: ", json);
-        }
+        });
     }
 
     [McpServerTool, Description("Arrange existing drawing views without changing their current scales. Uses the same layout planner/scoring as fit_views_to_sheet, but preserves View.Attributes.Scale and only moves view origins.")]
@@ -385,34 +215,18 @@ public static partial class ModelTools
         var gapStr = gap.ToString(CultureInfo.InvariantCulture);
         var titleBlockStr = titleBlockHeight.ToString(CultureInfo.InvariantCulture);
         var json = RunBridge("arrange_views_only", marginStr, gapStr, titleBlockStr);
-        try
+        return FormatBridgeResponse(json, root =>
         {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return string.Concat("Error: ", err.GetString());
-
-            var count = doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("arranged", out var a) ? a.GetInt32() : 0;
-            var details = JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
+            var count = root.TryGetProperty("arranged", out var a) ? a.GetInt32() : 0;
+            var details = ToIndentedJson(root);
             return string.Concat("Arranged ", count, " views without changing scales.", System.Environment.NewLine, details);
-        }
-        catch
-        {
-            return string.Concat("Bridge error: ", json);
-        }
+        });
     }
 
     [McpServerTool, Description("Debug: read reserved areas (tables, title block) as detected by the layout algorithm. Returns both raw per-table geometry and merged reserved rects used for view placement.")]
     public static string GetDrawingReservedAreas()
     {
         var json = RunBridge("get_drawing_reserved_areas");
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return string.Concat("Bridge error: ", json);
-        }
+        return FormatBridgeResponse(json);
     }
 }

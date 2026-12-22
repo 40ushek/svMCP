@@ -1,6 +1,5 @@
 using ModelContextProtocol.Server;
 using System.ComponentModel;
-using System.Text.Json;
 
 namespace TeklaMcpServer.Tools;
 
@@ -15,16 +14,6 @@ public static partial class ModelTools
         [Description("ID of the drawing view (from get_drawing_views)")] int viewId)
     {
         var json = RunBridge("get_grid_axes", viewId.ToString());
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.TryGetProperty("error", out var err) && err.GetString() is { Length: > 0 } e)
-                return $"Error: {e}";
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 }

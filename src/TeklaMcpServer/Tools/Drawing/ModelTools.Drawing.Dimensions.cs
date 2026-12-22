@@ -1,7 +1,6 @@
 using ModelContextProtocol.Server;
 using System.ComponentModel;
 using System.Globalization;
-using System.Text.Json;
 
 namespace TeklaMcpServer.Tools;
 
@@ -15,18 +14,7 @@ public static partial class ModelTools
         [Description("View ID to read dimension contexts from (from get_drawing_views).")] int viewId)
     {
         var json = RunBridge("get_dimension_contexts", viewId.ToString(CultureInfo.InvariantCulture));
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description("Delete a straight dimension set from the active drawing by its ID (from get_drawing_dimensions).")]
@@ -34,15 +22,11 @@ public static partial class ModelTools
         [Description("ID of the StraightDimensionSet to delete")] int dimensionId)
     {
         var json = RunBridge("delete_dimension", dimensionId.ToString());
-        try
+        return FormatBridgeResponse(json, root =>
         {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.TryGetProperty("error", out var err) && err.GetString() is { Length: > 0 } e)
-                return $"Error: {e}";
-            var deleted = doc.RootElement.TryGetProperty("deleted", out var d) && d.GetBoolean();
+            var deleted = root.TryGetProperty("deleted", out var d) && d.GetBoolean();
             return deleted ? $"Deleted dimension {dimensionId}." : $"Dimension {dimensionId} not found.";
-        }
-        catch { return $"Bridge error: {json}"; }
+        });
     }
 
     [McpServerTool, Description(
@@ -61,18 +45,7 @@ public static partial class ModelTools
             dimensionId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
             color ?? "Yellow",
             group ?? "dimension-text-boxes");
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.TryGetProperty("error", out var err) && err.GetString() is { Length: > 0 } e)
-                return $"Error: {e}";
-
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description(
@@ -86,18 +59,7 @@ public static partial class ModelTools
             "get_angle_dimension_debug",
             viewId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
             dimensionId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty);
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.TryGetProperty("error", out var err) && err.GetString() is { Length: > 0 } e)
-                return $"Error: {e}";
-
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description(
@@ -114,18 +76,7 @@ public static partial class ModelTools
             viewId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
             dimensionId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
             group ?? "angle-dimension-debug");
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.TryGetProperty("error", out var err) && err.GetString() is { Length: > 0 } e)
-                return $"Error: {e}";
-
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description(
@@ -140,18 +91,7 @@ public static partial class ModelTools
             "move_angle_dimension",
             dimensionId.ToString(CultureInfo.InvariantCulture),
             deltaPaper.ToString(CultureInfo.InvariantCulture));
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.TryGetProperty("error", out var err) && err.GetString() is { Length: > 0 } e)
-                return $"Error: {e}";
-
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description(
@@ -171,18 +111,7 @@ public static partial class ModelTools
             viewId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
             targetGap.ToString(CultureInfo.InvariantCulture),
             allowInwardCorrectionFromPartsBounds.ToString(CultureInfo.InvariantCulture));
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.TryGetProperty("error", out var err) && err.GetString() is { Length: > 0 } e)
-                return $"Error: {e}";
-
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description(
@@ -199,18 +128,7 @@ public static partial class ModelTools
             viewId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
             dimensionIds ?? string.Empty,
             previewOnly.ToString());
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.TryGetProperty("error", out var err) && err.GetString() is { Length: > 0 } e)
-                return $"Error: {e}";
-
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description("Create a straight dimension set in a drawing view from a list of model-space points. Points are passed as a flat JSON array [x0,y0,z0, x1,y1,z1, ...] in model coordinates (mm). Tekla projects them onto the view automatically.")]
@@ -227,23 +145,15 @@ public static partial class ModelTools
             direction,
             distance.ToString(CultureInfo.InvariantCulture),
             attributesFile);
-        try
+        return FormatBridgeResponse(json, root =>
         {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.TryGetProperty("error", out var err) && err.GetString() is { Length: > 0 } e)
-                return $"Error: {e}";
-
-            var created = doc.RootElement.TryGetProperty("created", out var c) && c.GetBoolean();
-            var dimId   = doc.RootElement.TryGetProperty("dimensionId", out var d) ? d.GetInt32() : 0;
-            var pts     = doc.RootElement.TryGetProperty("pointCount",  out var p) ? p.GetInt32() : 0;
+            var created = root.TryGetProperty("created", out var c) && c.GetBoolean();
+            var dimId   = root.TryGetProperty("dimensionId", out var d) ? d.GetInt32() : 0;
+            var pts     = root.TryGetProperty("pointCount",  out var p) ? p.GetInt32() : 0;
             return created
-                ? $"Created dimension {dimId} with {pts} points.\n{JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true })}"
+                ? $"Created dimension {dimId} with {pts} points.\n{ToIndentedJson(root)}"
                 : $"Failed to create dimension.\n{json}";
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        });
     }
 
     [McpServerTool, Description("Place one control diagonal dimension between farthest extreme points of the assembly in the target drawing view. If viewId is omitted, FrontView is preferred, otherwise the largest view is used. Uses real part solid geometry filtered by material type.")]
@@ -262,18 +172,7 @@ public static partial class ModelTools
             distance.ToString(CultureInfo.InvariantCulture),
             attributesFile ?? "standard",
             includeMaterialTypes ?? string.Empty);
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.TryGetProperty("error", out var err) && err.GetString() is { Length: > 0 } e)
-                return $"Error: {e}";
-
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description("Place radius dimensions on arc (rounded chamfer) segments of the single ContourPlate in a single-part drawing view. Uses GetContourPolycurve to identify arc segments (CHAMFER_ROUNDING / CHAMFER_ARC) and places a RadiusDimension on each. If viewId is omitted, FrontView is preferred, otherwise the largest view is used.")]
@@ -290,15 +189,7 @@ public static partial class ModelTools
             viewId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
             distance.ToString(CultureInfo.InvariantCulture),
             attributesFile ?? "standard");
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description("Place interior angle dimensions at every vertex of the single ContourPlate in a single-part drawing view. If viewId is omitted, FrontView is preferred, otherwise the largest view is used. Detects plate/view normal flip to keep selecting the interior angle.")]
@@ -317,17 +208,6 @@ public static partial class ModelTools
             distance.ToString(CultureInfo.InvariantCulture),
             attributesFile ?? "standard",
             skipRightAngles ? "true" : "false");
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.TryGetProperty("error", out var err) && err.GetString() is { Length: > 0 } e)
-                return $"Error: {e}";
-
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 }

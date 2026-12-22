@@ -1,7 +1,6 @@
 using ModelContextProtocol.Server;
 using System.ComponentModel;
 using System.Globalization;
-using System.Text.Json;
 
 namespace TeklaMcpServer.Tools;
 
@@ -21,18 +20,8 @@ public static partial class ModelTools
             drawingProperties ?? "standard",
             openDrawing ? "true" : "false",
             viewName);
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-
-            return $"Legacy GA drawing macro executed.\n{JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true })}";
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json, root =>
+            $"Legacy GA drawing macro executed.\n{ToIndentedJson(root)}");
     }
 
     [McpServerTool, Description("Create a Single Part drawing directly through Tekla Open API for one model object ID")]
@@ -49,18 +38,8 @@ public static partial class ModelTools
             modelObjectId.ToString(CultureInfo.InvariantCulture),
             drawingProperties ?? "standard",
             openDrawing ? "true" : "false");
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-
-            return $"Single Part drawing creation command executed:\n{JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true })}";
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json, root =>
+            $"Single Part drawing creation command executed:\n{ToIndentedJson(root)}");
     }
 
     [McpServerTool, Description("Create an Assembly drawing directly through Tekla Open API for one model object ID")]
@@ -77,18 +56,8 @@ public static partial class ModelTools
             modelObjectId.ToString(CultureInfo.InvariantCulture),
             drawingProperties ?? "standard",
             openDrawing ? "true" : "false");
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-
-            return $"Assembly drawing creation command executed:\n{JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true })}";
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json, root =>
+            $"Assembly drawing creation command executed:\n{ToIndentedJson(root)}");
     }
 
     [McpServerTool, Description("Select drawing objects in the active drawing by model object IDs (comma-separated)")]
@@ -99,19 +68,11 @@ public static partial class ModelTools
             return "Error: 'modelObjectIdsCsv' is required and cannot be empty.";
 
         var json = RunBridge("select_drawing_objects", modelObjectIdsCsv);
-        try
+        return FormatBridgeResponse(json, root =>
         {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-
-            var selectedCount = doc.RootElement.TryGetProperty("selectedCount", out var c) ? c.GetInt32() : 0;
-            return $"Selected {selectedCount} drawing objects.\n{JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true })}";
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+            var selectedCount = root.TryGetProperty("selectedCount", out var c) ? c.GetInt32() : 0;
+            return $"Selected {selectedCount} drawing objects.\n{ToIndentedJson(root)}";
+        });
     }
 
     [McpServerTool, Description("Filter drawing objects by Tekla drawing type (e.g. Mark, Part, DimensionBase)")]
@@ -123,21 +84,7 @@ public static partial class ModelTools
             return "Error: 'objectType' is required and cannot be empty.";
 
         var json = RunBridge("filter_drawing_objects", objectType, specificType ?? string.Empty);
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-
-            if (doc.RootElement.ValueKind == JsonValueKind.Array && doc.RootElement.GetArrayLength() == 0)
-                return "No drawing objects matched the filter.";
-
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json, emptyArrayMessage: "No drawing objects matched the filter.");
     }
 
     [McpServerTool, Description("Modify existing drawing marks: content and/or font settings")]
@@ -162,19 +109,11 @@ public static partial class ModelTools
             fontName ?? string.Empty,
             fontColor ?? string.Empty,
             fontHeightArg);
-        try
+        return FormatBridgeResponse(json, root =>
         {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-
-            var updatedCount = doc.RootElement.TryGetProperty("updatedCount", out var u) ? u.GetInt32() : 0;
-            return $"Updated {updatedCount} mark objects.\n{JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true })}";
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+            var updatedCount = root.TryGetProperty("updatedCount", out var u) ? u.GetInt32() : 0;
+            return $"Updated {updatedCount} mark objects.\n{ToIndentedJson(root)}";
+        });
     }
 
     [McpServerTool, Description("Create part marks for parts in the active drawing, per view. If contentElements is empty, the attributes file controls content; if both contentElements and markAttributesFile are empty, fallback content is ASSEMBLY_POS.")]
@@ -185,55 +124,25 @@ public static partial class ModelTools
         [Description("Arrowhead type override: NoArrow, FilledArrow, LineArrow, CircleArrow, FilledCircleArrow. Leave empty to use attributes file default.")] string arrowheadType = "")
     {
         var json = RunBridge("create_part_marks", contentElements ?? string.Empty, markAttributesFile ?? string.Empty, frameType ?? string.Empty, arrowheadType ?? string.Empty);
-        try
+        return FormatBridgeResponse(json, root =>
         {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-
-            var created = doc.RootElement.TryGetProperty("createdCount", out var c) ? c.GetInt32() : 0;
-            var skipped = doc.RootElement.TryGetProperty("skippedCount", out var s) ? s.GetInt32() : 0;
-            return $"Created {created} marks, skipped {skipped}.\n{JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true })}";
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+            var created = root.TryGetProperty("createdCount", out var c) ? c.GetInt32() : 0;
+            var skipped = root.TryGetProperty("skippedCount", out var s) ? s.GetInt32() : 0;
+            return $"Created {created} marks, skipped {skipped}.\n{ToIndentedJson(root)}";
+        });
     }
 
     [McpServerTool, Description("Get active drawing context and currently selected drawing objects")]
     public static string GetDrawingContext()
     {
         var json = RunBridge("get_drawing_context");
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description("Debug active drawing: returns all drawing objects with type, isSheetLevel flag, bounding boxes, and reserved area candidates (sheet-level objects excluding views)")]
     public static string GetSheetObjectsDebug()
     {
         var json = RunBridge("get_sheet_objects_debug");
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 }

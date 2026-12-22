@@ -6,22 +6,22 @@ namespace TeklaMcpServer.Api.Drawing;
 
 public static partial class DrawingCommandParsers
 {
-    public static MoveViewParseResult ParseMoveViewRequest(string[] args)
+    public static CommandParseResult<MoveViewRequest> ParseMoveViewRequest(string[] args)
     {
         if (args.Length < 4)
-            return MoveViewParseResult.Fail("Usage: move_view <viewId> <dx> <dy> [abs]");
+            return CommandParseResult<MoveViewRequest>.Fail("Usage: move_view <viewId> <dx> <dy> [abs]");
 
         if (!int.TryParse(args[1], out var viewId))
-            return MoveViewParseResult.Fail("viewId must be an integer");
+            return CommandParseResult<MoveViewRequest>.Fail("viewId must be an integer");
 
         if (!double.TryParse(args[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var dx) ||
             !double.TryParse(args[3], NumberStyles.Float, CultureInfo.InvariantCulture, out var dy))
         {
-            return MoveViewParseResult.Fail("dx and dy must be numbers");
+            return CommandParseResult<MoveViewRequest>.Fail("dx and dy must be numbers");
         }
 
         var absolute = args.Length > 4 && string.Equals(args[4], "abs", StringComparison.OrdinalIgnoreCase);
-        return MoveViewParseResult.Success(new MoveViewRequest
+        return CommandParseResult<MoveViewRequest>.Success(new MoveViewRequest
         {
             ViewId = viewId,
             Dx = dx,
@@ -30,19 +30,19 @@ public static partial class DrawingCommandParsers
         });
     }
 
-    public static SetViewScaleParseResult ParseSetViewScaleRequest(string[] args)
+    public static CommandParseResult<SetViewScaleRequest> ParseSetViewScaleRequest(string[] args)
     {
         if (args.Length < 3)
-            return SetViewScaleParseResult.Fail("Usage: set_view_scale <viewIdsCsv> <scale>");
+            return CommandParseResult<SetViewScaleRequest>.Fail("Usage: set_view_scale <viewIdsCsv> <scale>");
 
         var ids = ParseIntList(args[1]);
         if (ids.Count == 0)
-            return SetViewScaleParseResult.Fail("No valid view IDs provided");
+            return CommandParseResult<SetViewScaleRequest>.Fail("No valid view IDs provided");
 
         if (!double.TryParse(args[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var scale) || scale <= 0)
-            return SetViewScaleParseResult.Fail("scale must be a positive number");
+            return CommandParseResult<SetViewScaleRequest>.Fail("scale must be a positive number");
 
-        return SetViewScaleParseResult.Success(new SetViewScaleRequest
+        return CommandParseResult<SetViewScaleRequest>.Success(new SetViewScaleRequest
         {
             ViewIds = ids,
             Scale = scale

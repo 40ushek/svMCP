@@ -41,9 +41,9 @@ internal static class DimensionCreatePlacementHelper
         var value = s!.Trim();
         var parts = value.Split(',');
         if (parts.Length == 3 &&
-            double.TryParse(parts[0], out var x) &&
-            double.TryParse(parts[1], out var y) &&
-            double.TryParse(parts[2], out var z))
+            double.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var x) &&
+            double.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var y) &&
+            double.TryParse(parts[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var z))
         {
             return new Vector(x, y, z);
         }

@@ -4,55 +4,55 @@ namespace TeklaMcpServer.Api.Drawing;
 
 public static partial class DrawingCommandParsers
 {
-    public static PartGeometryInViewParseResult ParsePartGeometryInViewRequest(string[] args)
+    public static CommandParseResult<PartGeometryInViewRequest> ParsePartGeometryInViewRequest(string[] args)
     {
         if (args.Length < 3
             || !int.TryParse(args[1], out var viewId)
             || !int.TryParse(args[2], out var modelId))
         {
-            return PartGeometryInViewParseResult.Fail("Usage: get_part_geometry_in_view <viewId> <modelId>");
+            return CommandParseResult<PartGeometryInViewRequest>.Fail("Usage: get_part_geometry_in_view <viewId> <modelId>");
         }
 
-        return PartGeometryInViewParseResult.Success(new PartGeometryInViewRequest
+        return CommandParseResult<PartGeometryInViewRequest>.Success(new PartGeometryInViewRequest
         {
             ViewId = viewId,
             ModelId = modelId
         });
     }
 
-    public static PartPointsInViewParseResult ParsePartPointsInViewRequest(string[] args)
+    public static CommandParseResult<PartPointsInViewRequest> ParsePartPointsInViewRequest(string[] args)
     {
         if (args.Length < 3
             || !int.TryParse(args[1], out var viewId)
             || !int.TryParse(args[2], out var modelId))
         {
-            return PartPointsInViewParseResult.Fail("Usage: get_part_points_in_view <viewId> <modelId>");
+            return CommandParseResult<PartPointsInViewRequest>.Fail("Usage: get_part_points_in_view <viewId> <modelId>");
         }
 
-        return PartPointsInViewParseResult.Success(new PartPointsInViewRequest
+        return CommandParseResult<PartPointsInViewRequest>.Success(new PartPointsInViewRequest
         {
             ViewId = viewId,
             ModelId = modelId
         });
     }
 
-    public static GridAxesParseResult ParseGridAxesRequest(string[] args)
+    public static CommandParseResult<GridAxesRequest> ParseGridAxesRequest(string[] args)
     {
         if (args.Length < 2 || !int.TryParse(args[1], out var viewId))
-            return GridAxesParseResult.Fail("Usage: get_grid_axes <viewId>");
+            return CommandParseResult<GridAxesRequest>.Fail("Usage: get_grid_axes <viewId>");
 
-        return GridAxesParseResult.Success(new GridAxesRequest
+        return CommandParseResult<GridAxesRequest>.Success(new GridAxesRequest
         {
             ViewId = viewId
         });
     }
 
-    public static DrawingViewContextParseResult ParseDrawingViewContextRequest(string[] args)
+    public static CommandParseResult<DrawingViewContextRequest> ParseDrawingViewContextRequest(string[] args)
     {
         if (args.Length < 2 || !int.TryParse(args[1], out var viewId))
-            return DrawingViewContextParseResult.Fail("Usage: get_drawing_view_context <viewId>");
+            return CommandParseResult<DrawingViewContextRequest>.Fail("Usage: get_drawing_view_context <viewId>");
 
-        return DrawingViewContextParseResult.Success(new DrawingViewContextRequest
+        return CommandParseResult<DrawingViewContextRequest>.Success(new DrawingViewContextRequest
         {
             ViewId = viewId
         });

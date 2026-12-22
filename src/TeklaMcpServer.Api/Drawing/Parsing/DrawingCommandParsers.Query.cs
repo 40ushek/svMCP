@@ -6,51 +6,51 @@ namespace TeklaMcpServer.Api.Drawing;
 
 public static partial class DrawingCommandParsers
 {
-    public static FindDrawingsParseResult ParseFindDrawingsRequest(string[] args)
+    public static CommandParseResult<FindDrawingsRequest> ParseFindDrawingsRequest(string[] args)
     {
         var nameContains = args.Length > 1 ? args[1] : string.Empty;
         var markContains = args.Length > 2 ? args[2] : string.Empty;
 
         if (string.IsNullOrWhiteSpace(nameContains) && string.IsNullOrWhiteSpace(markContains))
-            return FindDrawingsParseResult.Fail("Provide at least one filter: nameContains or markContains");
+            return CommandParseResult<FindDrawingsRequest>.Fail("Provide at least one filter: nameContains or markContains");
 
-        return FindDrawingsParseResult.Success(new FindDrawingsRequest
+        return CommandParseResult<FindDrawingsRequest>.Success(new FindDrawingsRequest
         {
             NameContains = nameContains,
             MarkContains = markContains
         });
     }
 
-    public static OpenDrawingParseResult ParseOpenDrawingRequest(string[] args)
+    public static CommandParseResult<OpenDrawingRequest> ParseOpenDrawingRequest(string[] args)
     {
         if (args.Length < 2 || string.IsNullOrWhiteSpace(args[1]))
-            return OpenDrawingParseResult.Fail("Missing drawing GUID");
+            return CommandParseResult<OpenDrawingRequest>.Fail("Missing drawing GUID");
 
         if (!Guid.TryParse(args[1], out var requestedGuid))
-            return OpenDrawingParseResult.Fail("Invalid drawing GUID format");
+            return CommandParseResult<OpenDrawingRequest>.Fail("Invalid drawing GUID format");
 
         // Optional args[2]: showDrawing (true/false). Defaults to true (interactive open).
         var showDrawing = true;
         if (args.Length > 2 && !string.IsNullOrWhiteSpace(args[2]))
         {
             if (!bool.TryParse(args[2], out showDrawing))
-                return OpenDrawingParseResult.Fail("showDrawing must be true or false");
+                return CommandParseResult<OpenDrawingRequest>.Fail("showDrawing must be true or false");
         }
 
-        return OpenDrawingParseResult.Success(new OpenDrawingRequest
+        return CommandParseResult<OpenDrawingRequest>.Success(new OpenDrawingRequest
         {
             RequestedGuid = requestedGuid,
             ShowDrawing = showDrawing
         });
     }
 
-    public static ExportDrawingsPdfParseResult ParseExportDrawingsPdfRequest(
+    public static CommandParseResult<ExportDrawingsPdfRequest> ParseExportDrawingsPdfRequest(
         string[] args,
         string defaultOutputDirectory)
     {
         if (args.Length < 2 || string.IsNullOrWhiteSpace(args[1]))
         {
-            return ExportDrawingsPdfParseResult.Fail(
+            return CommandParseResult<ExportDrawingsPdfRequest>.Fail(
                 "Missing drawing GUID list (comma-separated)");
         }
 
@@ -61,32 +61,32 @@ public static partial class DrawingCommandParsers
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         if (requestedGuids.Count == 0)
-            return ExportDrawingsPdfParseResult.Fail("No valid drawing GUIDs provided");
+            return CommandParseResult<ExportDrawingsPdfRequest>.Fail("No valid drawing GUIDs provided");
 
         var outputDirectory = (args.Length > 2 && !string.IsNullOrWhiteSpace(args[2]))
             ? args[2]
             : defaultOutputDirectory;
 
-        return ExportDrawingsPdfParseResult.Success(new ExportDrawingsPdfRequest
+        return CommandParseResult<ExportDrawingsPdfRequest>.Success(new ExportDrawingsPdfRequest
         {
             RequestedGuids = requestedGuids.ToList(),
             OutputDirectory = outputDirectory
         });
     }
 
-    public static FindDrawingsByPropertiesParseResult ParseFindDrawingsByPropertiesRequest(string[] args)
+    public static CommandParseResult<FindDrawingsByPropertiesRequest> ParseFindDrawingsByPropertiesRequest(string[] args)
     {
         if (args.Length < 2 || string.IsNullOrWhiteSpace(args[1]))
-            return FindDrawingsByPropertiesParseResult.Fail("Missing filters JSON");
+            return CommandParseResult<FindDrawingsByPropertiesRequest>.Fail("Missing filters JSON");
 
         var filters = DrawingPropertyFilterParser.Parse(args[1]);
         if (filters.Count == 0)
         {
-            return FindDrawingsByPropertiesParseResult.Fail(
-                "filtersJson must be a JSON array like [{\\\"property\\\":\\\"Name\\\",\\\"operator\\\":\\\"contains\\\",\\\"value\\\":\\\"GA\\\"}]");
+            return CommandParseResult<FindDrawingsByPropertiesRequest>.Fail(
+                "filtersJson must be a JSON array like [{\"property\":\"Name\",\"operator\":\"contains\",\"value\":\"GA\"}]");
         }
 
-        return FindDrawingsByPropertiesParseResult.Success(new FindDrawingsByPropertiesRequest
+        return CommandParseResult<FindDrawingsByPropertiesRequest>.Success(new FindDrawingsByPropertiesRequest
         {
             Filters = filters
         });

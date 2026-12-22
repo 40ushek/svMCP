@@ -6,11 +6,11 @@ namespace TeklaMcpServer.Api.Drawing;
 
 public static partial class DrawingCommandParsers
 {
-    public static CreateDimensionParseResult ParseCreateDimensionRequest(string[] args)
+    public static CommandParseResult<CreateDimensionRequest> ParseCreateDimensionRequest(string[] args)
     {
         if (args.Length < 4 || !int.TryParse(args[1], out var viewId))
         {
-            return CreateDimensionParseResult.Fail("Usage: create_dimension <viewId> <pointsJson> <direction> <distance> [attributesFile]");
+            return CommandParseResult<CreateDimensionRequest>.Fail("Usage: create_dimension <viewId> <pointsJson> <direction> <distance> [attributesFile]");
         }
 
         var pointsJson = args.Length > 2 ? args[2] : "[]";
@@ -27,10 +27,10 @@ public static partial class DrawingCommandParsers
         }
         catch
         {
-            return CreateDimensionParseResult.Fail("pointsJson must be a JSON array of numbers");
+            return CommandParseResult<CreateDimensionRequest>.Fail("pointsJson must be a JSON array of numbers");
         }
 
-        return CreateDimensionParseResult.Success(new CreateDimensionRequest
+        return CommandParseResult<CreateDimensionRequest>.Success(new CreateDimensionRequest
         {
             ViewId = viewId,
             Points = points,
@@ -40,21 +40,16 @@ public static partial class DrawingCommandParsers
         });
     }
 
-    public static PlaceControlDiagonalsParseResult ParsePlaceControlDiagonalsRequest(string[] args)
+    public static CommandParseResult<PlaceControlDiagonalsRequest> ParsePlaceControlDiagonalsRequest(string[] args)
     {
-        int? viewId = null;
-        if (args.Length > 1 && !string.IsNullOrWhiteSpace(args[1]))
-        {
-            if (!int.TryParse(args[1], out var parsedViewId))
-                return PlaceControlDiagonalsParseResult.Fail("viewId must be an integer");
-            viewId = parsedViewId;
-        }
+        if (!TryParseOptionalViewId(args, out var viewId))
+            return CommandParseResult<PlaceControlDiagonalsRequest>.Fail("viewId must be an integer");
 
         var distance = 60.0;
         if (args.Length > 2 && !string.IsNullOrWhiteSpace(args[2]))
         {
             if (!double.TryParse(args[2], NumberStyles.Float, CultureInfo.InvariantCulture, out distance) || distance <= 0)
-                return PlaceControlDiagonalsParseResult.Fail("distance must be a positive number");
+                return CommandParseResult<PlaceControlDiagonalsRequest>.Fail("distance must be a positive number");
         }
 
         var attributesFile = (args.Length > 3 && !string.IsNullOrWhiteSpace(args[3]))
@@ -83,7 +78,7 @@ public static partial class DrawingCommandParsers
             includeMaterialTypes = parsed.ToArray();
         }
 
-        return PlaceControlDiagonalsParseResult.Success(new PlaceControlDiagonalsRequest
+        return CommandParseResult<PlaceControlDiagonalsRequest>.Success(new PlaceControlDiagonalsRequest
         {
             ViewId = viewId,
             Distance = distance,
@@ -92,21 +87,16 @@ public static partial class DrawingCommandParsers
         });
     }
 
-    public static PlaceContourAngleDimensionsParseResult ParsePlaceContourAngleDimensionsRequest(string[] args)
+    public static CommandParseResult<PlaceContourAngleDimensionsRequest> ParsePlaceContourAngleDimensionsRequest(string[] args)
     {
-        int? viewId = null;
-        if (args.Length > 1 && !string.IsNullOrWhiteSpace(args[1]))
-        {
-            if (!int.TryParse(args[1], out var parsedViewId))
-                return PlaceContourAngleDimensionsParseResult.Fail("viewId must be an integer");
-            viewId = parsedViewId;
-        }
+        if (!TryParseOptionalViewId(args, out var viewId))
+            return CommandParseResult<PlaceContourAngleDimensionsRequest>.Fail("viewId must be an integer");
 
         var distance = 4.0;
         if (args.Length > 2 && !string.IsNullOrWhiteSpace(args[2]))
         {
             if (!double.TryParse(args[2], NumberStyles.Float, CultureInfo.InvariantCulture, out distance) || distance < 0)
-                return PlaceContourAngleDimensionsParseResult.Fail("distance must be a non-negative number");
+                return CommandParseResult<PlaceContourAngleDimensionsRequest>.Fail("distance must be a non-negative number");
         }
 
         var attributesFile = (args.Length > 3 && !string.IsNullOrWhiteSpace(args[3]))
@@ -117,10 +107,10 @@ public static partial class DrawingCommandParsers
         if (args.Length > 4 && !string.IsNullOrWhiteSpace(args[4]))
         {
             if (!bool.TryParse(args[4], out skipRightAngles))
-                return PlaceContourAngleDimensionsParseResult.Fail("skipRightAngles must be true or false");
+                return CommandParseResult<PlaceContourAngleDimensionsRequest>.Fail("skipRightAngles must be true or false");
         }
 
-        return PlaceContourAngleDimensionsParseResult.Success(new PlaceContourAngleDimensionsRequest
+        return CommandParseResult<PlaceContourAngleDimensionsRequest>.Success(new PlaceContourAngleDimensionsRequest
         {
             ViewId = viewId,
             Distance = distance,
@@ -129,28 +119,23 @@ public static partial class DrawingCommandParsers
         });
     }
 
-    public static PlaceContourRadiusDimensionsParseResult ParsePlaceContourRadiusDimensionsRequest(string[] args)
+    public static CommandParseResult<PlaceContourRadiusDimensionsRequest> ParsePlaceContourRadiusDimensionsRequest(string[] args)
     {
-        int? viewId = null;
-        if (args.Length > 1 && !string.IsNullOrWhiteSpace(args[1]))
-        {
-            if (!int.TryParse(args[1], out var parsedViewId))
-                return PlaceContourRadiusDimensionsParseResult.Fail("viewId must be an integer");
-            viewId = parsedViewId;
-        }
+        if (!TryParseOptionalViewId(args, out var viewId))
+            return CommandParseResult<PlaceContourRadiusDimensionsRequest>.Fail("viewId must be an integer");
 
         var distance = 0.0;
         if (args.Length > 2 && !string.IsNullOrWhiteSpace(args[2]))
         {
             if (!double.TryParse(args[2], NumberStyles.Float, CultureInfo.InvariantCulture, out distance) || distance < 0)
-                return PlaceContourRadiusDimensionsParseResult.Fail("distance must be a non-negative number");
+                return CommandParseResult<PlaceContourRadiusDimensionsRequest>.Fail("distance must be a non-negative number");
         }
 
         var attributesFile = (args.Length > 3 && !string.IsNullOrWhiteSpace(args[3]))
             ? args[3]
             : "standard";
 
-        return PlaceContourRadiusDimensionsParseResult.Success(new PlaceContourRadiusDimensionsRequest
+        return CommandParseResult<PlaceContourRadiusDimensionsRequest>.Success(new PlaceContourRadiusDimensionsRequest
         {
             ViewId = viewId,
             Distance = distance,
@@ -158,67 +143,62 @@ public static partial class DrawingCommandParsers
         });
     }
 
-    public static MoveDimensionParseResult ParseMoveDimensionRequest(string[] args)
+    public static CommandParseResult<MoveDimensionRequest> ParseMoveDimensionRequest(string[] args)
     {
         if (args.Length < 3 ||
             !int.TryParse(args[1], out var dimensionId) ||
             !double.TryParse(args[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var delta))
         {
-            return MoveDimensionParseResult.Fail("Usage: move_dimension <dimensionId> <delta>");
+            return CommandParseResult<MoveDimensionRequest>.Fail("Usage: move_dimension <dimensionId> <delta>");
         }
 
-        return MoveDimensionParseResult.Success(new MoveDimensionRequest
+        return CommandParseResult<MoveDimensionRequest>.Success(new MoveDimensionRequest
         {
             DimensionId = dimensionId,
             Delta = delta
         });
     }
 
-    public static DimensionContextsParseResult ParseDimensionContextsRequest(string[] args)
+    public static CommandParseResult<DimensionContextsRequest> ParseDimensionContextsRequest(string[] args)
     {
         if (args.Length < 2 || !int.TryParse(args[1], out var viewId))
-            return DimensionContextsParseResult.Fail("Usage: get_dimension_contexts <viewId>");
+            return CommandParseResult<DimensionContextsRequest>.Fail("Usage: get_dimension_contexts <viewId>");
 
-        return DimensionContextsParseResult.Success(new DimensionContextsRequest
+        return CommandParseResult<DimensionContextsRequest>.Success(new DimensionContextsRequest
         {
             ViewId = viewId
         });
     }
 
-    public static DeleteDimensionParseResult ParseDeleteDimensionRequest(string[] args)
+    public static CommandParseResult<DeleteDimensionRequest> ParseDeleteDimensionRequest(string[] args)
     {
         if (args.Length < 2 || !int.TryParse(args[1], out var dimensionId))
-            return DeleteDimensionParseResult.Fail("Usage: delete_dimension <dimensionId>");
+            return CommandParseResult<DeleteDimensionRequest>.Fail("Usage: delete_dimension <dimensionId>");
 
-        return DeleteDimensionParseResult.Success(new DeleteDimensionRequest
+        return CommandParseResult<DeleteDimensionRequest>.Success(new DeleteDimensionRequest
         {
             DimensionId = dimensionId
         });
     }
 
-    public static CombineDimensionsParseResult ParseCombineDimensionsRequest(string[] args)
+    public static CommandParseResult<CombineDimensionsRequest> ParseCombineDimensionsRequest(string[] args)
     {
-        int? viewId = null;
-        if (args.Length > 1 && !string.IsNullOrWhiteSpace(args[1]))
-        {
-            if (!int.TryParse(args[1], out var parsedViewId))
-                return CombineDimensionsParseResult.Fail("viewId must be an integer");
-            viewId = parsedViewId;
-        }
+        if (!TryParseOptionalViewId(args, out var viewId))
+            return CommandParseResult<CombineDimensionsRequest>.Fail("viewId must be an integer");
 
         var dimensionIdsRaw = args.Length > 2 ? args[2] : string.Empty;
         var dimensionIds = ParseIntList(dimensionIdsRaw);
         if (!string.IsNullOrWhiteSpace(dimensionIdsRaw) && dimensionIds.Count == 0)
-            return CombineDimensionsParseResult.Fail("dimensionIds must be a comma-separated list of integers");
+            return CommandParseResult<CombineDimensionsRequest>.Fail("dimensionIds must be a comma-separated list of integers");
 
         var previewOnly = false;
         if (args.Length > 3 && !string.IsNullOrWhiteSpace(args[3]) &&
             !bool.TryParse(args[3], out previewOnly))
         {
-            return CombineDimensionsParseResult.Fail("previewOnly must be true or false");
+            return CommandParseResult<CombineDimensionsRequest>.Fail("previewOnly must be true or false");
         }
 
-        return CombineDimensionsParseResult.Success(new CombineDimensionsRequest
+        return CommandParseResult<CombineDimensionsRequest>.Success(new CombineDimensionsRequest
         {
             ViewId = viewId,
             DimensionIds = dimensionIds,

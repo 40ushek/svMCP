@@ -238,7 +238,7 @@ namespace TeklaMcpServer.Api.Filtering
 				try
 				{
 					ObjectFilterExpressions.IdNumber idNumberExpr = new ObjectFilterExpressions.IdNumber();
-					NumericConstantFilterExpression idNumberValue = new NumericConstantFilterExpression(double.Parse(value));
+					NumericConstantFilterExpression idNumberValue = new NumericConstantFilterExpression(ParseNumber(value));
 					NumericOperatorType idNumberOp = GetNumericOperator(operatorStr);
 					return new BinaryFilterExpression(idNumberExpr, idNumberOp, idNumberValue);
 				}
@@ -252,7 +252,7 @@ namespace TeklaMcpServer.Api.Filtering
 				try
 				{
 					ObjectFilterExpressions.IsComponent isComponentExpr = new ObjectFilterExpressions.IsComponent();
-					NumericConstantFilterExpression isComponentValue = new NumericConstantFilterExpression(double.Parse(value));
+					NumericConstantFilterExpression isComponentValue = new NumericConstantFilterExpression(ParseNumber(value));
 					NumericOperatorType isComponentOp = GetNumericOperator(operatorStr);
 					return new BinaryFilterExpression(isComponentExpr, isComponentOp, isComponentValue);
 				}
@@ -265,7 +265,7 @@ namespace TeklaMcpServer.Api.Filtering
 				try
 				{
 					ObjectFilterExpressions.Phase phaseExpr = new ObjectFilterExpressions.Phase();
-					NumericConstantFilterExpression phaseValue = new NumericConstantFilterExpression(double.Parse(value));
+					NumericConstantFilterExpression phaseValue = new NumericConstantFilterExpression(ParseNumber(value));
 					NumericOperatorType phaseOp = GetNumericOperator(operatorStr);
 					return new BinaryFilterExpression(phaseExpr, phaseOp, phaseValue);
 				}
@@ -299,7 +299,7 @@ namespace TeklaMcpServer.Api.Filtering
 				try
 				{
 					PartFilterExpressions.Class classExpr = new PartFilterExpressions.Class();
-					NumericConstantFilterExpression classValue = new NumericConstantFilterExpression(double.Parse(value));
+					NumericConstantFilterExpression classValue = new NumericConstantFilterExpression(ParseNumber(value));
 					NumericOperatorType classOp = GetNumericOperator(operatorStr);
 					return new BinaryFilterExpression(classExpr, classOp, classValue);
 				}
@@ -333,7 +333,7 @@ namespace TeklaMcpServer.Api.Filtering
 				try
 				{
 					PartFilterExpressions.Lot lotExpr = new PartFilterExpressions.Lot();
-					NumericConstantFilterExpression lotValue = new NumericConstantFilterExpression(double.Parse(value));
+					NumericConstantFilterExpression lotValue = new NumericConstantFilterExpression(ParseNumber(value));
 					NumericOperatorType lotOp = GetNumericOperator(operatorStr);
 					return new BinaryFilterExpression(lotExpr, lotOp, lotValue);
 				}
@@ -354,7 +354,7 @@ namespace TeklaMcpServer.Api.Filtering
 				try
 				{
 					PartFilterExpressions.Phase phaseExpr = new PartFilterExpressions.Phase();
-					NumericConstantFilterExpression phaseValue = new NumericConstantFilterExpression(double.Parse(value));
+					NumericConstantFilterExpression phaseValue = new NumericConstantFilterExpression(ParseNumber(value));
 					NumericOperatorType phaseOp = GetNumericOperator(operatorStr);
 					return new BinaryFilterExpression(phaseExpr, phaseOp, phaseValue);
 				}
@@ -391,7 +391,7 @@ namespace TeklaMcpServer.Api.Filtering
 				try
 				{
 					PartFilterExpressions.StartNumber startNumberExpr = new PartFilterExpressions.StartNumber();
-					NumericConstantFilterExpression startNumberValue = new NumericConstantFilterExpression(double.Parse(value));
+					NumericConstantFilterExpression startNumberValue = new NumericConstantFilterExpression(ParseNumber(value));
 					NumericOperatorType startNumberOp = GetNumericOperator(operatorStr);
 					return new BinaryFilterExpression(startNumberExpr, startNumberOp, startNumberValue);
 				}
@@ -405,7 +405,7 @@ namespace TeklaMcpServer.Api.Filtering
 				try
 				{
 					PartFilterExpressions.PourPhase pourPhaseExpr = new PartFilterExpressions.PourPhase();
-					NumericConstantFilterExpression pourPhaseValue = new NumericConstantFilterExpression(double.Parse(value));
+					NumericConstantFilterExpression pourPhaseValue = new NumericConstantFilterExpression(ParseNumber(value));
 					NumericOperatorType pourPhaseOp = GetNumericOperator(operatorStr);
 					return new BinaryFilterExpression(pourPhaseExpr, pourPhaseOp, pourPhaseValue);
 				}
@@ -542,7 +542,7 @@ namespace TeklaMcpServer.Api.Filtering
 				try
 				{
 					ComponentFilterExpressions.Phase phaseExpr = new ComponentFilterExpressions.Phase();
-					NumericConstantFilterExpression phaseValue = new NumericConstantFilterExpression(double.Parse(value));
+					NumericConstantFilterExpression phaseValue = new NumericConstantFilterExpression(ParseNumber(value));
 					NumericOperatorType phaseOp = GetNumericOperator(operatorStr);
 					return new BinaryFilterExpression(phaseExpr, phaseOp, phaseValue);
 				}
@@ -649,7 +649,7 @@ namespace TeklaMcpServer.Api.Filtering
 				try
 				{
 					ReinforcingBarFilterExpressions.Class classExpr = new ReinforcingBarFilterExpressions.Class();
-					NumericConstantFilterExpression classValue = new NumericConstantFilterExpression(double.Parse(value));
+					NumericConstantFilterExpression classValue = new NumericConstantFilterExpression(ParseNumber(value));
 					NumericOperatorType classOp = GetNumericOperator(operatorStr);
 					return new BinaryFilterExpression(classExpr, classOp, classValue);
 				}
@@ -662,7 +662,7 @@ namespace TeklaMcpServer.Api.Filtering
 				try
 				{
 					ReinforcingBarFilterExpressions.Diameter diameterExpr = new ReinforcingBarFilterExpressions.Diameter();
-					NumericConstantFilterExpression diameterValue = new NumericConstantFilterExpression(double.Parse(value));
+					NumericConstantFilterExpression diameterValue = new NumericConstantFilterExpression(ParseNumber(value));
 					NumericOperatorType diameterOp = GetNumericOperator(operatorStr);
 					return new BinaryFilterExpression(diameterExpr, diameterOp, diameterValue);
 				}
@@ -683,7 +683,7 @@ namespace TeklaMcpServer.Api.Filtering
 				try
 				{
 					ReinforcingBarFilterExpressions.Length lengthExpr = new ReinforcingBarFilterExpressions.Length();
-					NumericConstantFilterExpression lengthValue = new NumericConstantFilterExpression(double.Parse(value));
+					NumericConstantFilterExpression lengthValue = new NumericConstantFilterExpression(ParseNumber(value));
 					NumericOperatorType lengthOp = GetNumericOperator(operatorStr);
 					return new BinaryFilterExpression(lengthExpr, lengthOp, lengthValue);
 				}
@@ -711,7 +711,7 @@ namespace TeklaMcpServer.Api.Filtering
 				try
 				{
 					ReinforcingBarFilterExpressions.Phase phaseExpr = new ReinforcingBarFilterExpressions.Phase();
-					NumericConstantFilterExpression phaseValue = new NumericConstantFilterExpression(double.Parse(value));
+					NumericConstantFilterExpression phaseValue = new NumericConstantFilterExpression(ParseNumber(value));
 					NumericOperatorType phaseOp = GetNumericOperator(operatorStr);
 					return new BinaryFilterExpression(phaseExpr, phaseOp, phaseValue);
 				}
@@ -761,7 +761,7 @@ namespace TeklaMcpServer.Api.Filtering
 				try
 				{
 					ReinforcingBarFilterExpressions.StartNumber startNumberExpr = new ReinforcingBarFilterExpressions.StartNumber();
-					NumericConstantFilterExpression startNumberValue = new NumericConstantFilterExpression(double.Parse(value));
+					NumericConstantFilterExpression startNumberValue = new NumericConstantFilterExpression(ParseNumber(value));
 					NumericOperatorType startNumberOp = GetNumericOperator(operatorStr);
 					return new BinaryFilterExpression(startNumberExpr, startNumberOp, startNumberValue);
 				}
@@ -930,7 +930,7 @@ namespace TeklaMcpServer.Api.Filtering
 			try
 			{
 				ConstructionObjectFilterExpressions.Phase phaseExpr = new ConstructionObjectFilterExpressions.Phase();
-				NumericConstantFilterExpression phaseValue = new NumericConstantFilterExpression(double.Parse(value));
+				NumericConstantFilterExpression phaseValue = new NumericConstantFilterExpression(ParseNumber(value));
 				NumericOperatorType phaseOp = GetNumericOperator(operatorStr);
 				return new BinaryFilterExpression(phaseExpr, phaseOp, phaseValue);
 			}
@@ -956,7 +956,7 @@ namespace TeklaMcpServer.Api.Filtering
 				try
 				{
 					LoadFilterExpressions.Phase phaseExpr = new LoadFilterExpressions.Phase();
-					NumericConstantFilterExpression phaseValue = new NumericConstantFilterExpression(double.Parse(value));
+					NumericConstantFilterExpression phaseValue = new NumericConstantFilterExpression(ParseNumber(value));
 					NumericOperatorType phaseOp = GetNumericOperator(operatorStr);
 					return new BinaryFilterExpression(phaseExpr, phaseOp, phaseValue);
 				}
@@ -990,7 +990,7 @@ namespace TeklaMcpServer.Api.Filtering
 				try
 				{
 					WeldFilterExpressions.Phase phaseExpr = new WeldFilterExpressions.Phase();
-					NumericConstantFilterExpression phaseValue = new NumericConstantFilterExpression(double.Parse(value));
+					NumericConstantFilterExpression phaseValue = new NumericConstantFilterExpression(ParseNumber(value));
 					NumericOperatorType phaseOp = GetNumericOperator(operatorStr);
 					return new BinaryFilterExpression(phaseExpr, phaseOp, phaseValue);
 				}
@@ -1020,7 +1020,7 @@ namespace TeklaMcpServer.Api.Filtering
 				try
 				{
 					WeldFilterExpressions.SizeAboveLine sizeAboveExpr = new WeldFilterExpressions.SizeAboveLine();
-					NumericConstantFilterExpression sizeAboveValue = new NumericConstantFilterExpression(double.Parse(value));
+					NumericConstantFilterExpression sizeAboveValue = new NumericConstantFilterExpression(ParseNumber(value));
 					NumericOperatorType sizeAboveOp = GetNumericOperator(operatorStr);
 					return new BinaryFilterExpression(sizeAboveExpr, sizeAboveOp, sizeAboveValue);
 				}
@@ -1034,7 +1034,7 @@ namespace TeklaMcpServer.Api.Filtering
 				try
 				{
 					WeldFilterExpressions.SizeBelowLine sizeBelowExpr = new WeldFilterExpressions.SizeBelowLine();
-					NumericConstantFilterExpression sizeBelowValue = new NumericConstantFilterExpression(double.Parse(value));
+					NumericConstantFilterExpression sizeBelowValue = new NumericConstantFilterExpression(ParseNumber(value));
 					NumericOperatorType sizeBelowOp = GetNumericOperator(operatorStr);
 					return new BinaryFilterExpression(sizeBelowExpr, sizeBelowOp, sizeBelowValue);
 				}
@@ -1048,7 +1048,7 @@ namespace TeklaMcpServer.Api.Filtering
 				try
 				{
 					WeldFilterExpressions.TypeAboveLine typeAboveExpr = new WeldFilterExpressions.TypeAboveLine();
-					NumericConstantFilterExpression typeAboveValue = new NumericConstantFilterExpression(double.Parse(value));
+					NumericConstantFilterExpression typeAboveValue = new NumericConstantFilterExpression(ParseNumber(value));
 					NumericOperatorType typeAboveOp = GetNumericOperator(operatorStr);
 					return new BinaryFilterExpression(typeAboveExpr, typeAboveOp, typeAboveValue);
 				}
@@ -1062,7 +1062,7 @@ namespace TeklaMcpServer.Api.Filtering
 				try
 				{
 					WeldFilterExpressions.TypeBelowLine typeBelowExpr = new WeldFilterExpressions.TypeBelowLine();
-					NumericConstantFilterExpression typeBelowValue = new NumericConstantFilterExpression(double.Parse(value));
+					NumericConstantFilterExpression typeBelowValue = new NumericConstantFilterExpression(ParseNumber(value));
 					NumericOperatorType typeBelowOp = GetNumericOperator(operatorStr);
 					return new BinaryFilterExpression(typeBelowExpr, typeBelowOp, typeBelowValue);
 				}
@@ -1076,7 +1076,7 @@ namespace TeklaMcpServer.Api.Filtering
 				try
 				{
 					WeldFilterExpressions.WeldingSite weldingSiteExpr = new WeldFilterExpressions.WeldingSite();
-					NumericConstantFilterExpression weldingSiteValue = new NumericConstantFilterExpression(double.Parse(value));
+					NumericConstantFilterExpression weldingSiteValue = new NumericConstantFilterExpression(ParseNumber(value));
 					NumericOperatorType weldingSiteOp = GetNumericOperator(operatorStr);
 					return new BinaryFilterExpression(weldingSiteExpr, weldingSiteOp, weldingSiteValue);
 				}
@@ -1186,9 +1186,18 @@ namespace TeklaMcpServer.Api.Filtering
 			}
 		}
 
+		// Filter criteria come from MCP clients, so "30.5" must work on any Windows locale;
+		// the local decimal separator is still accepted as a fallback.
+		private static double ParseNumber(string value)
+		{
+			return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+				? number
+				: double.Parse(value, NumberStyles.Float, CultureInfo.CurrentCulture);
+		}
+
 		private static double GetObjectTypeNumericValue(string value)
 		{
-			if (double.TryParse(value, out var numericValue))
+			if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var numericValue))
 			{
 				return numericValue;
 			}
