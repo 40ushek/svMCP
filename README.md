@@ -278,7 +278,7 @@ src/
 - `get_drawing_dimensions` уже возвращает line-based read model: `dimensionType`, `viewId/viewType`, `orientation`, `direction`, `topDirection`, `referenceLine`, bbox set/segments и `dimensionLine/leadLineMain/leadLineSecond`
 - `get_dimension_contexts` даёт отдельный context path поверх того же drawing/view-level слоя
 - `arrange_dimensions` уже работает, но это не полный layout engine, а conservative deterministic spacing path для параллельных стеков
-- `combine_dimensions` уже работает как controlled combine path и не тождественен обычной группировке; если исходные размеры уже удалены и вернуть их нельзя, ответ содержит `rollbackSucceeded=false` и причину
+- `combine_dimensions` уже работает как controlled combine path и не тождественен обычной группировке; если часть исходных размеров Tekla не удалила, объединённый размер сохраняется, а `deletedDimensionIds` и `reason` показывают, что осталось; `rollbackSucceeded=false` означает, что исходные размеры вернуть не удалось
 - `textBounds` — оценка по полигону текста; `null`, если построить его не удалось
 - `get_dimension_arrangement_debug` и остальные `get_dimension_*_debug` доступны только через bridge, не как MCP tools
 

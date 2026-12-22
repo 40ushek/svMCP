@@ -636,7 +636,7 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
         ], frameType);
     }
 
-    private static bool TryGetUpDirection(StraightDimension segment, out (double X, double Y) direction)
+    internal static bool TryGetUpDirection(StraightDimension segment, out (double X, double Y) direction)
     {
         direction = default;
         try

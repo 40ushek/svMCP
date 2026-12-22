@@ -703,6 +703,7 @@ internal sealed partial class DrawingCommandHandler
     {
         WriteJson(new
         {
+            found = result.Found,
             deleted = result.Deleted,
             dimensionId = result.DimensionId
         });

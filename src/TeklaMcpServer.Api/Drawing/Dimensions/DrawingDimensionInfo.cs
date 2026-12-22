@@ -248,6 +248,7 @@ public sealed class RelatedTextCandidateDebugInfo
 public sealed class DeleteDimensionResult
 {
     public bool HasActiveDrawing { get; set; }
+    public bool Found { get; set; }
     public bool Deleted { get; set; }
     public int DimensionId { get; set; }
 }

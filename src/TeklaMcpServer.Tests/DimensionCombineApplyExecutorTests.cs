@@ -133,4 +133,48 @@ public sealed class DimensionCombineApplyExecutorTests
             DimensionCombineApplyExecutor.TestOverrideMode = DimensionCombineFaultInjectionMode.None;
         }
     }
+
+    [Fact]
+    public void Execute_KeepsTheCombinedDimension_WhenALaterSourceCannotBeDeleted()
+    {
+        var steps = new List<string>();
+
+        var result = DimensionCombineApplyExecutor.Execute(
+            createDimension: () => 9001,
+            deleteSourceDimensions:
+            [
+                () => steps.Add("first"),
+                () => throw new InvalidOperationException("source_delete_failed:2"),
+                () => steps.Add("third")
+            ],
+            commitCombine: () => steps.Add("commit"),
+            rollbackDeleteCreatedDimension: () => steps.Add("rollback-delete"),
+            commitRollback: () => steps.Add("rollback-commit"));
+
+        Assert.True(result.Success);
+        Assert.Equal("source_delete_failed:2", result.Reason);
+        Assert.Equal([1], result.UndeletedSourceIndexes);
+        Assert.Equal(["first", "third", "commit"], steps);
+    }
+
+    [Fact]
+    public void Execute_RollsBackCompletely_WhenTheFirstSourceCannotBeDeleted()
+    {
+        var steps = new List<string>();
+
+        var result = DimensionCombineApplyExecutor.Execute(
+            createDimension: () => 9001,
+            deleteSourceDimensions:
+            [
+                () => throw new InvalidOperationException("source_delete_failed:1"),
+                () => steps.Add("second")
+            ],
+            commitCombine: () => steps.Add("commit"),
+            rollbackDeleteCreatedDimension: () => steps.Add("rollback-delete"),
+            commitRollback: () => steps.Add("rollback-commit"));
+
+        Assert.False(result.Success);
+        Assert.True(result.RollbackSucceeded);
+        Assert.Equal(["rollback-delete", "rollback-commit"], steps);
+    }
 }

@@ -1139,6 +1139,7 @@ public sealed partial class TeklaDrawingDimensionsApi
             };
         }
 
+        var found = false;
         var deleted = false;
         var dimEnum = activeDrawing.GetSheet().GetAllObjects(typeof(DimensionBase));
         while (dimEnum.MoveNext())
@@ -1148,6 +1149,7 @@ public sealed partial class TeklaDrawingDimensionsApi
             if (dimension.GetIdentifier().ID != dimensionId)
                 continue;
 
+            found = true;
             deleted = dimension.Delete();
             if (deleted)
                 activeDrawing.CommitChanges();
@@ -1157,6 +1159,7 @@ public sealed partial class TeklaDrawingDimensionsApi
         return new DeleteDimensionResult
         {
             HasActiveDrawing = true,
+            Found = found,
             Deleted = deleted,
             DimensionId = dimensionId
         };
@@ -1216,7 +1219,8 @@ public sealed partial class TeklaDrawingDimensionsApi
                 previewOnly: false,
                 combined: true,
                 createdDimensionId: applyResult.CreatedDimensionId,
-                deletedDimensionIdsOverride: candidate.DimensionIds,
+                deletedDimensionIdsOverride: candidate.DimensionIds.Where((_, index) => !applyResult.UndeletedSourceIndexes.Contains(index)).ToList(),
+                reasonOverride: string.IsNullOrEmpty(applyResult.Reason) ? null : applyResult.Reason,
                 arrangeHandoffAttempted: handoffResult.Attempted,
                 arrangeHandoffSucceeded: handoffResult.Succeeded,
                 arrangeHandoffReason: handoffResult.Reason,

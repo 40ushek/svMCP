@@ -769,7 +769,7 @@ internal static class DimensionOperations
     private static bool ContainsPoint(
         IReadOnlyList<DrawingPointInfo> points,
         DrawingPointInfo candidate,
-        double tolerance = 0.01)
+        double tolerance = 0.5)
     {
         return points.Any(point =>
             System.Math.Abs(point.X - candidate.X) <= tolerance &&

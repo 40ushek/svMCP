@@ -110,7 +110,8 @@ internal static class DimensionGroupFactory
         IReadOnlyList<DimensionItem> rawItems,
         DimensionGroupingPolicy groupingPolicy)
     {
-        if (rawItems.Count <= 1 || dimension.MeasuredPoints.Count == 0)
+        // Single segments go through CreateChainItem too, so lead lines follow the point order in every item.
+        if (rawItems.Count == 0 || dimension.MeasuredPoints.Count == 0)
             return rawItems.ToList();
 
         var chains = BuildItemChains(rawItems, groupingPolicy);

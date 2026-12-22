@@ -25,7 +25,13 @@ public static partial class ModelTools
         return FormatBridgeResponse(json, root =>
         {
             var deleted = root.TryGetProperty("deleted", out var d) && d.GetBoolean();
-            return deleted ? $"Deleted dimension {dimensionId}." : $"Dimension {dimensionId} not found.";
+            if (deleted)
+                return $"Deleted dimension {dimensionId}.";
+
+            var found = root.TryGetProperty("found", out var f) && f.GetBoolean();
+            return found
+                ? $"Error: Tekla refused to delete dimension {dimensionId}."
+                : $"Dimension {dimensionId} not found.";
         });
     }
 

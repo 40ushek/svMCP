@@ -59,11 +59,13 @@ internal static class DimensionTextValueFormatter
         if (!TryGetFormat(dimSet, out var format))
             return null;
 
+        // (0, 0) when unknown: the plain point distance is used then.
+        TeklaDrawingDimensionsApi.TryGetUpDirection(segment, out var up);
         var distance = GetMeasuredDistance(
             segment.EndPoint.X - segment.StartPoint.X,
             segment.EndPoint.Y - segment.StartPoint.Y,
-            segment.UpDirection?.X ?? 0.0,
-            segment.UpDirection?.Y ?? 0.0);
+            up.X,
+            up.Y);
         if (distance <= 1e-6)
             return null;
 

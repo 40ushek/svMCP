@@ -15,6 +15,8 @@ internal sealed class DimensionCombineApplyResult
     public bool Success { get; set; }
     public int? CreatedDimensionId { get; set; }
     public string Reason { get; set; } = string.Empty;
+    /// <summary>Source dimensions that could not be deleted although the combined one was kept.</summary>
+    public List<int> UndeletedSourceIndexes { get; } = [];
     public bool RollbackAttempted { get; set; }
     public bool RollbackSucceeded { get; set; }
     public string RollbackReason { get; set; } = string.Empty;
@@ -56,8 +58,18 @@ internal static class DimensionCombineApplyExecutor
 
             for (var i = 0; i < deleteSourceDimensions.Count; i++)
             {
-                deleteSourceDimensions[i]();
-                deletedCount++;
+                try
+                {
+                    deleteSourceDimensions[i]();
+                    deletedCount++;
+                }
+                catch (Exception ex) when (deletedCount > 0)
+                {
+                    // Rolling back now would lose the sources that are already gone: keep the combined dimension.
+                    result.UndeletedSourceIndexes.Add(i);
+                    result.Reason = string.IsNullOrEmpty(result.Reason) ? ex.Message : $"{result.Reason}; {ex.Message}";
+                }
+
                 if (i == 0)
                     ThrowIfInjected(DimensionCombineFaultInjectionMode.AfterFirstDeleteBeforeCommit);
             }
