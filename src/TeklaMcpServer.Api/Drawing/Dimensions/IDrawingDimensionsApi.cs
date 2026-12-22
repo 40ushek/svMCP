@@ -3,7 +3,8 @@ namespace TeklaMcpServer.Api.Drawing;
 public interface IDrawingDimensionsApi
 {
     /// <summary>
-    /// Returns all StraightDimensionSet objects from the active drawing (or a specific view).
+    /// Returns the dimension groups of the active drawing (or of one view) after reduction:
+    /// a set that only repeats another one is represented by it and is not listed separately.
     /// Each dimension set contains one or more segments with computed distances (mm).
     /// </summary>
     GetDimensionsResult GetDimensions(int? viewId);

@@ -129,14 +129,7 @@ internal sealed partial class DrawingCommandHandler
     {
         WriteJson(new
         {
-            drawing = new
-            {
-                guid = result.Drawing.Guid,
-                name = result.Drawing.Name,
-                mark = result.Drawing.Mark,
-                type = result.Drawing.Type,
-                status = result.Drawing.Status
-            },
+            drawing = MapContextDrawing(result.Drawing),
             selectedCount = result.SelectedObjects.Count,
             selectedObjects = MapDrawingObjects(result.SelectedObjects)
         });
@@ -146,14 +139,7 @@ internal sealed partial class DrawingCommandHandler
     {
         WriteJson(new
         {
-            drawing = new
-            {
-                guid = result.Drawing.Guid,
-                name = result.Drawing.Name,
-                mark = result.Drawing.Mark,
-                type = result.Drawing.Type,
-                status = result.Drawing.Status
-            },
+            drawing = MapContextDrawing(result.Drawing),
             sheetWidth = result.SheetWidth,
             sheetHeight = result.SheetHeight,
             totalObjectsScanned = result.TotalObjectsScanned,
@@ -184,6 +170,15 @@ internal sealed partial class DrawingCommandHandler
             })
         });
     }
+
+    private static object MapContextDrawing(DrawingContextDrawingInfo drawing) => new
+    {
+        guid = drawing.Guid,
+        name = drawing.Name,
+        mark = drawing.Mark,
+        type = drawing.Type,
+        status = drawing.Status
+    };
 
     private static IEnumerable<object> MapDrawingObjects(
         IEnumerable<DrawingObjectItem> drawingObjects)

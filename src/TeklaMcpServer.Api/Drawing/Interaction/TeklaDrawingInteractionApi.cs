@@ -105,14 +105,7 @@ public sealed class TeklaDrawingInteractionApi : IDrawingInteractionApi
 
         var result = new DrawingContextResult
         {
-            Drawing = new DrawingContextDrawingInfo
-            {
-                Guid = activeDrawing.GetIdentifier().GUID.ToString(),
-                Name = activeDrawing.Name ?? string.Empty,
-                Mark = activeDrawing.Mark ?? string.Empty,
-                Type = activeDrawing.GetType().Name,
-                Status = activeDrawing.UpToDateStatus.ToString()
-            }
+            Drawing = CreateDrawingInfo(activeDrawing)
         };
 
         var selector = drawingHandler.GetDrawingObjectSelector();
@@ -132,6 +125,15 @@ public sealed class TeklaDrawingInteractionApi : IDrawingInteractionApi
 
         return result;
     }
+
+    private static DrawingContextDrawingInfo CreateDrawingInfo(Tekla.Structures.Drawing.Drawing drawing) => new()
+    {
+        Guid = drawing.GetIdentifier().GUID.ToString(),
+        Name = drawing.Name ?? string.Empty,
+        Mark = drawing.Mark ?? string.Empty,
+        Type = drawing.GetType().Name,
+        Status = drawing.UpToDateStatus.ToString()
+    };
 
     public SheetObjectsDebugResult GetSheetObjectsDebug()
     {
@@ -153,14 +155,7 @@ public sealed class TeklaDrawingInteractionApi : IDrawingInteractionApi
 
         var result = new SheetObjectsDebugResult
         {
-            Drawing = new DrawingContextDrawingInfo
-            {
-                Guid = activeDrawing.GetIdentifier().GUID.ToString(),
-                Name = activeDrawing.Name ?? string.Empty,
-                Mark = activeDrawing.Mark ?? string.Empty,
-                Type = activeDrawing.GetType().Name,
-                Status = activeDrawing.UpToDateStatus.ToString()
-            },
+            Drawing = CreateDrawingInfo(activeDrawing),
             SheetWidth = sheetWidth,
             SheetHeight = sheetHeight
         };

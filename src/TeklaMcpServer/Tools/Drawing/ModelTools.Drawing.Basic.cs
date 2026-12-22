@@ -49,12 +49,13 @@ public static partial class ModelTools
 
     [McpServerTool, Description("Open (activate) drawing by GUID in Tekla Drawing Editor")]
     public static string OpenDrawing(
-        [Description("Drawing GUID from list_drawings or find_drawings")] string drawingGuid)
+        [Description("Drawing GUID from list_drawings or find_drawings")] string drawingGuid,
+        [Description("Show the drawing in the editor. Set false to activate it in the background, which is faster when processing many drawings.")] bool showDrawing = true)
     {
         if (string.IsNullOrWhiteSpace(drawingGuid))
             return "Error: 'drawingGuid' is required and cannot be empty.";
 
-        var json = RunBridge("open_drawing", drawingGuid);
+        var json = RunBridge("open_drawing", drawingGuid, showDrawing ? "true" : "false");
         return FormatBridgeResponse(json, root =>
             $"Drawing opened.\n{ToIndentedJson(root)}");
     }
