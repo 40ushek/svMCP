@@ -61,22 +61,6 @@ internal static class DrawingLayoutCandidateBuilder
         return candidate;
     }
 
-    public static DrawingLayoutCandidate FromPlannedLayout(
-        string name,
-        DrawingLayoutWorkspace workspace,
-        IReadOnlyList<View> views,
-        IReadOnlyList<ArrangedView> arranged)
-    {
-        var candidate = DrawingLayoutCandidateFactory.FromPlannedViews(
-            name,
-            workspace.Source.Drawing,
-            workspace.Source.Sheet,
-            workspace.Source.ReservedLayout,
-            ToPlannedViews(workspace, views, arranged));
-        AttachFallbackStackOrderGroups(candidate, views);
-        return candidate;
-    }
-
     public static DrawingLayoutCandidate FromPlannedViews(
         string name,
         DrawingLayoutWorkspace workspace,
@@ -179,13 +163,13 @@ internal static class DrawingLayoutCandidateBuilder
             var related = group
                 .Select(view =>
                 {
-                    var hasSourceKey = TryGetSectionSourceOrderKey(view.Id, sectionRelations, actualSide, out var sourceKey);
+                    var hasSourceKey = sectionRelations.TryGetSourceOrderKey(view.Id, actualSide, out var sourceKey);
                     return new
                     {
                         View = view,
                         HasSourceKey = hasSourceKey,
                         SourceKey = sourceKey,
-                        ActualKey = GetCandidateStackOrderKey(view, actualSide)
+                        ActualKey = DetailRelationSet.GetStackOrderKey(view.LayoutRect!, actualSide)
                     };
                 })
                 .Where(static item => item.HasSourceKey)
@@ -212,47 +196,4 @@ internal static class DrawingLayoutCandidateBuilder
         }
     }
 
-    private static bool TryGetSectionSourceOrderKey(
-        int viewId,
-        DetailRelationSet sectionRelations,
-        SectionPlacementSide actualSide,
-        out double orderKey)
-    {
-        orderKey = 0;
-        if (!sectionRelations.TryGet(viewId, out var relation))
-            return false;
-
-        if (actualSide is SectionPlacementSide.Left or SectionPlacementSide.Right)
-        {
-            if (!relation.AnchorY.HasValue)
-                return false;
-
-            orderKey = -relation.AnchorY.Value;
-            return true;
-        }
-
-        if (actualSide is SectionPlacementSide.Top or SectionPlacementSide.Bottom)
-        {
-            if (!relation.AnchorX.HasValue)
-                return false;
-
-            orderKey = relation.AnchorX.Value;
-            return true;
-        }
-
-        return false;
-    }
-
-    private static double GetCandidateStackOrderKey(
-        DrawingLayoutCandidateView view,
-        SectionPlacementSide actualSide)
-    {
-        var rect = view.LayoutRect!;
-        return actualSide switch
-        {
-            SectionPlacementSide.Left or SectionPlacementSide.Right => -rect.MaxY,
-            SectionPlacementSide.Top or SectionPlacementSide.Bottom => rect.MinX,
-            _ => -rect.MaxY
-        };
-    }
 }

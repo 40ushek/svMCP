@@ -16,11 +16,6 @@ internal sealed class SectionGroupSet
     public List<View> Bottom  { get; } = new();
     public List<View> Unknown { get; } = new();
 
-    private readonly Dictionary<int, SectionPlacementSideResult> _resultById = new();
-
-    public SectionPlacementSideResult? GetResult(int viewId)
-        => _resultById.TryGetValue(viewId, out var r) ? r : null;
-
     public static SectionGroupSet Build(
         IEnumerable<View> sections,
         Tekla.Structures.Drawing.Drawing drawing,
@@ -31,7 +26,6 @@ internal sealed class SectionGroupSet
         foreach (var v in sections)
         {
             var result = resolver.Resolve(drawing, baseView, v);
-            set._resultById[v.GetIdentifier().ID] = result;
             switch (result.PlacementSide)
             {
                 case SectionPlacementSide.Left:   set.Left.Add(v);    break;

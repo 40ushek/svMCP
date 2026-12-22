@@ -644,7 +644,7 @@ public sealed partial class TeklaDrawingViewApi
 
         foreach (var group in candidate.StackOrderGroups)
         {
-            var inversionCount = CountStackOrderInversions(group, out var pairCount);
+            var inversionCount = DrawingLayoutScorer.CountStackOrderInversions(group, out var pairCount);
             PerfTrace.Write(
                 "api-view",
                 "fit_layout_stack_order_score",
@@ -675,32 +675,6 @@ public sealed partial class TeklaDrawingViewApi
                     string.IsNullOrWhiteSpace(candidate.Name) ? "unnamed" : candidate.Name,
                     diagnostic));
         }
-    }
-
-    private static int CountStackOrderInversions(
-        DrawingLayoutCandidateStackOrderGroup group,
-        out int pairCount)
-    {
-        pairCount = 0;
-        var expected = group.ExpectedViewIds
-            .Distinct()
-            .Select((id, index) => new { id, index })
-            .ToDictionary(static item => item.id, static item => item.index);
-        var actual = group.ActualViewIds
-            .Where(expected.ContainsKey)
-            .Distinct()
-            .ToList();
-
-        var inversions = 0;
-        for (var i = 0; i < actual.Count; i++)
-        for (var j = i + 1; j < actual.Count; j++)
-        {
-            pairCount++;
-            if (expected[actual[i]] > expected[actual[j]])
-                inversions++;
-        }
-
-        return inversions;
     }
 
     private static void TraceLayoutCandidateSelection(DrawingLayoutCandidateSelection selection)
@@ -1325,6 +1299,7 @@ public sealed partial class TeklaDrawingViewApi
         else
         {
             List<DrawingFitConflict>? lastOversizeConflicts = null;
+            var allOversize = true;
             EstimateFitFailureDecision? lastDiagnosedDecision = null;
             foreach (var s in candidates)
             {
@@ -1340,6 +1315,12 @@ public sealed partial class TeklaDrawingViewApi
                     allowTeklaMutation);
                 probeMs += probe.ElapsedMilliseconds;
                 var candidateViews = probe.Views;
+                layoutWorkspace.SetSelectedScales(ResolveSelectedScales(
+                    layoutWorkspace,
+                    candidateViews,
+                    s,
+                    uniformAllNonDetail,
+                    preserveCurrentScales: false));
                 var actualFrames = probe.Frames;
                 var ctx = new DrawingArrangeContext(activeDrawing, layoutWorkspace, candidateViews, gap, probe.FrameSizes);
 
@@ -1362,6 +1343,7 @@ public sealed partial class TeklaDrawingViewApi
                     continue;
                 }
 
+                allOversize = false;
                 var fits = _arrangementSelector.EstimateFit(ctx, actualFrames);
                 TraceScaleCandidate(s, candidateViews, actualFrames, fits);
                 if (!fits && PerfTrace.IsActive)
@@ -1419,11 +1401,11 @@ public sealed partial class TeklaDrawingViewApi
                     candidates,
                     selectedScale: null,
                     rejectedScaleDecisions,
-                    decisionLayer: lastOversizeConflicts is { Count: > 0 }
+                    decisionLayer: allOversize && lastOversizeConflicts is { Count: > 0 }
                         ? "scale-selection:all-candidates-oversize"
                         : "scale-selection:all-candidates-rejected");
 
-                if (lastOversizeConflicts is { Count: > 0 })
+                if (allOversize && lastOversizeConflicts is { Count: > 0 })
                     throw new DrawingFitFailedException("One or more views are larger than the usable sheet area for every available standard scale.", lastOversizeConflicts);
 
                 if (PerfTrace.IsActive && lastDiagnosedDecision.HasValue)
@@ -1489,12 +1471,16 @@ public sealed partial class TeklaDrawingViewApi
             .Where(v => layoutWorkspace.GetSemanticKind(v.GetIdentifier().ID) != ViewSemanticKind.Detail)
             .ToList();
 
-        var gridApi = new TeklaDrawingGridApi();
-        var preloadedAxes = arrangedViews
-            .Select(v => (Id: v.GetIdentifier().ID, Result: gridApi.GetGridAxes(v.GetIdentifier().ID)))
-            .Where(x => x.Result.Success)
-            .ToDictionary(x => x.Id, x => (IReadOnlyList<GridAxisInfo>)x.Result.Axes);
-        layoutWorkspace.SetGridAxes(preloadedAxes);
+        // Only the projection alignment of GA drawings uses grid axes, and preview skips that alignment.
+        if (allowTeklaMutation && activeDrawing is GADrawing)
+        {
+            var gridApi = new TeklaDrawingGridApi();
+            var preloadedAxes = arrangedViews
+                .Select(v => (Id: v.GetIdentifier().ID, Result: gridApi.GetGridAxes(v.GetIdentifier().ID)))
+                .Where(x => x.Result.Success)
+                .ToDictionary(x => x.Id, x => (IReadOnlyList<GridAxisInfo>)x.Result.Axes);
+            layoutWorkspace.SetGridAxes(preloadedAxes);
+        }
 
         var arrangeSw = Stopwatch.StartNew();
         var arranged = arrangedViews.Count == 0
@@ -1503,24 +1489,6 @@ public sealed partial class TeklaDrawingViewApi
                 new DrawingArrangeContext(activeDrawing, layoutWorkspace, arrangedViews, gap, applyChanges: allowTeklaMutation));
         arrangeSw.Stop();
         arrangeMs = arrangeSw.ElapsedMilliseconds;
-
-        if (!preserveExistingScales)
-        {
-            foreach (var detailView in currentViews.Where(v => layoutWorkspace.GetSemanticKind(v.GetIdentifier().ID) == ViewSemanticKind.Detail))
-            {
-                if (!layoutWorkspace.OriginalScalesById.TryGetValue(detailView.GetIdentifier().ID, out var detailScale))
-                    continue;
-
-                if (detailScale <= 0 || System.Math.Abs(detailView.Attributes.Scale - detailScale) < 0.01)
-                    continue;
-
-                if (allowTeklaMutation)
-                {
-                    detailView.Attributes.Scale = detailScale;
-                    detailView.Modify();
-                }
-            }
-        }
 
         if (offsetById.Count > 0)
         {
@@ -1552,6 +1520,9 @@ public sealed partial class TeklaDrawingViewApi
                         "view_frame_offset_skip",
                         0,
                         $"view={arranged[i].Id} reason=implausible offset=({corrX:F2},{corrY:F2}) limit={maxPlausibleCorrection:F2}");
+                    // Report where the strategy really put the view: arranged[i] still holds the frame centre.
+                    if (allowTeklaMutation && v.Origin != null)
+                        arranged[i] = arranged[i].WithOrigin(v.Origin.X, v.Origin.Y);
                     continue;
                 }
 
@@ -1564,18 +1535,7 @@ public sealed partial class TeklaDrawingViewApi
                     v.Origin = o;
                     v.Modify();
                 }
-                arranged[i] = new ArrangedView
-                {
-                    Id = arranged[i].Id,
-                    ViewType = arranged[i].ViewType,
-                    OriginX = o.X,
-                    OriginY = o.Y,
-                    PreferredPlacementSide = arranged[i].PreferredPlacementSide,
-                    ActualPlacementSide = arranged[i].ActualPlacementSide,
-                    PlacementFallbackUsed = arranged[i].PlacementFallbackUsed,
-                    LayoutMargin = arranged[i].LayoutMargin,
-                    LayoutGap = arranged[i].LayoutGap
-                };
+                arranged[i] = arranged[i].WithOrigin(o.X, o.Y);
             }
 
             adjustSw.Stop();
@@ -1653,18 +1613,7 @@ public sealed partial class TeklaDrawingViewApi
             : currentViews;
         layoutWorkspace.SetRuntimeViews(postProjectionViews);
         var postProjectionArranged = arranged
-            .Select(static view => new ArrangedView
-            {
-                Id = view.Id,
-                ViewType = view.ViewType,
-                OriginX = view.OriginX,
-                OriginY = view.OriginY,
-                PreferredPlacementSide = view.PreferredPlacementSide,
-                ActualPlacementSide = view.ActualPlacementSide,
-                PlacementFallbackUsed = view.PlacementFallbackUsed,
-                LayoutMargin = view.LayoutMargin,
-                LayoutGap = view.LayoutGap
-            })
+            .Select(static view => view.WithOrigin(view.OriginX, view.OriginY))
             .ToList();
         var postProjectionCandidate = DrawingLayoutCandidateBuilder.FromPlannedViews(
             allowTeklaMutation
@@ -1677,7 +1626,7 @@ public sealed partial class TeklaDrawingViewApi
         var finalArrangedViews = postProjectionViews
             .Where(v => layoutWorkspace.GetSemanticKind(v.GetIdentifier().ID) != ViewSemanticKind.Detail)
             .ToList();
-        arranged = TryCenterViewGroup(activeDrawing, finalArrangedViews, arranged,
+        arranged = TryCenterViewGroup(activeDrawing, layoutWorkspace, finalArrangedViews, arranged,
             selectedLayoutMargin, sheetW - selectedLayoutMargin,
             selectedLayoutMargin, sheetH - selectedLayoutMargin,
             layoutWorkspace.ReservedAreas,
@@ -1688,6 +1637,7 @@ public sealed partial class TeklaDrawingViewApi
         layoutWorkspace.SetRuntimeViews(finalViews);
         arranged = TryRepositionDetailViews(
             activeDrawing,
+            layoutWorkspace,
             finalViews,
             arranged,
             selectedLayoutMargin,
@@ -1829,12 +1779,6 @@ public sealed partial class TeklaDrawingViewApi
                     finalActualRects.Count));
         }
 
-        // Build reserved-areas output using already-read layoutTables (no extra editor open)
-        // and skip the full sheet-object scan; view rects are reported separately.
-        var mergedForOutput = DrawingReservedAreaReader.Read(activeDrawing, effectiveMargin, 0.0,
-            preloadedTables: layoutWorkspace.ReservedTables,
-            includeSheetObjects: false);
-
         var result = new FitViewsResult
         {
             OptimalScale = optimalScale.Value,
@@ -1856,7 +1800,8 @@ public sealed partial class TeklaDrawingViewApi
                 Margin      = effectiveMargin,
                 SheetMargin = layoutWorkspace.SheetMargin,
                 Tables      = layoutWorkspace.ReservedTables,
-                MergedAreas = mergedForOutput
+                MergedAreas = layoutWorkspace.ReservedAreas,
+                TablesWarning = DrawingReservedAreaReader.LastReadError
             }
         };
 
@@ -1925,22 +1870,64 @@ public sealed partial class TeklaDrawingViewApi
             .DefaultIfEmpty(fallbackGap)
             .Max();
 
-    private static List<ReservedRect> GetViewRects(List<View> views)
+    /// <summary>Planned views by id for a preview; null when the views were really moved and Tekla knows their place.</summary>
+    private static IReadOnlyDictionary<int, ArrangedView>? CreatePlannedLookup(
+        IReadOnlyList<ArrangedView> arranged,
+        bool applyChanges)
+        => applyChanges ? null : arranged.ToDictionary(static view => view.Id);
+
+    private static bool TryGetLayoutRect(
+        DrawingLayoutWorkspace workspace,
+        View view,
+        IReadOnlyDictionary<int, ArrangedView>? plannedById,
+        out ReservedRect rect)
     {
-        var rects = new List<ReservedRect>(views.Count);
-        foreach (var v in views)
-        {
-            if (!DrawingViewFrameGeometry.TryGetBoundingRect(v, out var rect))
-                return new List<ReservedRect>();
+        var id = view.GetIdentifier().ID;
+        if (plannedById == null || !plannedById.TryGetValue(id, out var planned))
+            return DrawingViewFrameGeometry.TryGetBoundingRect(view, out rect);
 
-            rects.Add(rect);
-        }
+        var size = workspace.GetSelectedFrameSize(id, view.Width, view.Height);
+        rect = ViewPlacementGeometryService.CreateRectFromOrigin(
+            workspace, view, planned.OriginX, planned.OriginY, size.Width, size.Height);
+        return true;
+    }
 
-        return rects;
+    /// <summary>
+    /// Mark anchors are read from the view as it stands now; in a preview the owner is planned elsewhere,
+    /// possibly at another scale.
+    /// </summary>
+    internal static double ToPlannedCoordinate(
+        double anchor,
+        double currentOrigin,
+        double currentScale,
+        double plannedOrigin,
+        double plannedScale)
+        => plannedOrigin + ((anchor - currentOrigin) * currentScale / plannedScale);
+
+    private static (double? X, double? Y) GetDetailAnchor(
+        DrawingLayoutWorkspace workspace,
+        DetailRelation relation,
+        IReadOnlyDictionary<int, ArrangedView>? plannedById)
+    {
+        var owner = relation.OwnerView;
+        var ownerId = owner.GetIdentifier().ID;
+        if (plannedById == null || owner.Origin == null || !plannedById.TryGetValue(ownerId, out var planned))
+            return (relation.AnchorX, relation.AnchorY);
+
+        var currentScale = owner.Attributes.Scale > 0 ? owner.Attributes.Scale : 1.0;
+        var plannedScale = workspace.GetSelectedScale(ownerId, currentScale);
+        return (
+            relation.AnchorX.HasValue
+                ? ToPlannedCoordinate(relation.AnchorX.Value, owner.Origin.X, currentScale, planned.OriginX, plannedScale)
+                : null,
+            relation.AnchorY.HasValue
+                ? ToPlannedCoordinate(relation.AnchorY.Value, owner.Origin.Y, currentScale, planned.OriginY, plannedScale)
+                : null);
     }
 
     private List<ArrangedView> TryRepositionDetailViews(
         Tekla.Structures.Drawing.Drawing activeDrawing,
+        DrawingLayoutWorkspace workspace,
         List<View> views,
         List<ArrangedView> arranged,
         double usableMinX,
@@ -1962,36 +1949,36 @@ public sealed partial class TeklaDrawingViewApi
             return arranged;
 
         var viewById = views.ToDictionary(v => v.GetIdentifier().ID);
+        var plannedById = CreatePlannedLookup(arranged, applyChanges);
         var blocked = new List<ReservedRect>(reserved);
-        foreach (var view in views.Where(v => topology.SemanticViews.GetKind(v.GetIdentifier().ID) != ViewSemanticKind.Detail))
+        foreach (var view in views)
         {
-            if (DrawingViewFrameGeometry.TryGetBoundingRect(view, out var rect))
+            // Details that will not move are obstacles from the start, whatever their order.
+            var id = view.GetIdentifier().ID;
+            var isMovableDetail = topology.SemanticViews.GetKind(id) == ViewSemanticKind.Detail
+                && relations.TryGet(id, out var ownRelation)
+                && viewById.ContainsKey(ownRelation.OwnerView.GetIdentifier().ID);
+            if (!isMovableDetail && TryGetLayoutRect(workspace, view, plannedById, out var rect))
                 blocked.Add(rect);
         }
 
         var movedAny = false;
-        for (var i = 0; i < detailViews.Count; i++)
+        foreach (var detailView in detailViews)
         {
-            var detailView = detailViews[i];
             var detailId = detailView.GetIdentifier().ID;
-            if (!relations.TryGet(detailId, out var relation))
+            if (!relations.TryGet(detailId, out var relation)
+                || !viewById.ContainsKey(relation.OwnerView.GetIdentifier().ID))
             {
-                if (DrawingViewFrameGeometry.TryGetBoundingRect(detailView, out var currentRect))
-                    blocked.Add(currentRect);
                 continue;
             }
 
             var ownerView = relation.OwnerView;
-            if (!viewById.ContainsKey(ownerView.GetIdentifier().ID))
-            {
-                if (DrawingViewFrameGeometry.TryGetBoundingRect(detailView, out var currentRect))
-                    blocked.Add(currentRect);
+            if (!DrawingViewFrameGeometry.TryGetBoundingRect(detailView, out var detailRect))
                 continue;
-            }
 
-            if (!DrawingViewFrameGeometry.TryGetBoundingRect(ownerView, out var ownerRect)
-                || !DrawingViewFrameGeometry.TryGetBoundingRect(detailView, out var detailRect))
+            if (!TryGetLayoutRect(workspace, ownerView, plannedById, out var ownerRect))
             {
+                blocked.Add(detailRect);
                 continue;
             }
 
@@ -2003,12 +1990,9 @@ public sealed partial class TeklaDrawingViewApi
                 continue;
             }
 
-            var anchorX = CenterX(ownerRect);
-            var anchorY = CenterY(ownerRect);
-            if (relation.AnchorX.HasValue)
-                anchorX = relation.AnchorX.Value;
-            if (relation.AnchorY.HasValue)
-                anchorY = relation.AnchorY.Value;
+            var anchor = GetDetailAnchor(workspace, relation, plannedById);
+            var anchorX = anchor.X ?? CenterX(ownerRect);
+            var anchorY = anchor.Y ?? CenterY(ownerRect);
 
             var decision = BaseProjectedDrawingArrangeStrategy.ProbeDetailPlacement(
                 ownerRect,
@@ -2082,83 +2066,19 @@ public sealed partial class TeklaDrawingViewApi
 
             movedAny = true;
             blocked.Add(candidateRect);
-            for (var ai = 0; ai < arranged.Count; ai++)
+            arranged.Add(new ArrangedView
             {
-                if (arranged[ai].Id != detailId)
-                    continue;
-
-                arranged[ai] = new ArrangedView
-                {
-                    Id = arranged[ai].Id,
-                    ViewType = arranged[ai].ViewType,
-                    OriginX = origin.X,
-                    OriginY = origin.Y,
-                    PreferredPlacementSide = arranged[ai].PreferredPlacementSide,
-                    ActualPlacementSide = arranged[ai].ActualPlacementSide,
-                    PlacementFallbackUsed = arranged[ai].PlacementFallbackUsed,
-                    LayoutMargin = arranged[ai].LayoutMargin,
-                    LayoutGap = arranged[ai].LayoutGap
-                };
-                break;
-            }
+                Id = detailId,
+                ViewType = detailView.ViewType.ToString(),
+                OriginX = origin.X,
+                OriginY = origin.Y
+            });
         }
 
         if (movedAny && applyChanges)
             activeDrawing.CommitChanges();
 
         return arranged;
-    }
-
-    private static bool TryResolveDetailAnchorSheet(View ownerView, DetailMarkInfo detailMark, out double anchorX, out double anchorY)
-    {
-        if (TryResolveDetailAnchorSheet(ownerView, detailMark.LabelPoint, out anchorX, out anchorY))
-            return true;
-        if (TryResolveDetailAnchorSheet(ownerView, detailMark.BoundaryPoint, out anchorX, out anchorY))
-            return true;
-        return TryResolveDetailAnchorSheet(ownerView, detailMark.CenterPoint, out anchorX, out anchorY);
-    }
-
-    private static bool TryResolveDetailAnchorSheet(View ownerView, Tekla.Structures.Drawing.DetailMark detailMark, out double anchorX, out double anchorY)
-    {
-        if (detailMark.LabelPoint != null && TryResolveDetailAnchorSheet(ownerView, new[] { detailMark.LabelPoint.X, detailMark.LabelPoint.Y }, out anchorX, out anchorY))
-            return true;
-        if (detailMark.BoundaryPoint != null && TryResolveDetailAnchorSheet(ownerView, new[] { detailMark.BoundaryPoint.X, detailMark.BoundaryPoint.Y }, out anchorX, out anchorY))
-            return true;
-        if (detailMark.CenterPoint != null && TryResolveDetailAnchorSheet(ownerView, new[] { detailMark.CenterPoint.X, detailMark.CenterPoint.Y }, out anchorX, out anchorY))
-            return true;
-        anchorX = 0;
-        anchorY = 0;
-        return false;
-    }
-
-    private static bool TryResolveDetailAnchorSheet(View ownerView, double[] point, out double anchorX, out double anchorY)
-    {
-        anchorX = 0;
-        anchorY = 0;
-        if (point == null || point.Length < 2)
-            return false;
-
-        return BaseProjectedDrawingArrangeStrategy.TryProjectViewLocalPointToSheet(
-            ownerView,
-            new Point(point[0], point[1], 0),
-            out anchorX,
-            out anchorY);
-    }
-
-    private static Point? TrySectionMarkMidPoint(Tekla.Structures.Drawing.SectionMark sectionMark)
-    {
-        try
-        {
-            var lp = sectionMark.LeftPoint;
-            var rp = sectionMark.RightPoint;
-            if (lp != null && rp != null)
-                return new Point((lp.X + rp.X) * 0.5, (lp.Y + rp.Y) * 0.5, 0);
-            return lp ?? rp;
-        }
-        catch
-        {
-            return null;
-        }
     }
 
     /// <summary>
@@ -2168,6 +2088,7 @@ public sealed partial class TeklaDrawingViewApi
     /// </summary>
     private static List<ArrangedView> TryCenterViewGroup(
         Tekla.Structures.Drawing.Drawing activeDrawing,
+        DrawingLayoutWorkspace workspace,
         List<View> views,
         List<ArrangedView> arranged,
         double usableMinX, double usableMaxX,
@@ -2178,9 +2099,15 @@ public sealed partial class TeklaDrawingViewApi
         if (views.Count == 0)
             return arranged;
 
-        var rects = GetViewRects(views);
-        if (rects.Count != views.Count)
-            return arranged;
+        var plannedById = CreatePlannedLookup(arranged, applyChanges);
+        var rects = new List<ReservedRect>(views.Count);
+        foreach (var view in views)
+        {
+            if (!TryGetLayoutRect(workspace, view, plannedById, out var rect))
+                return arranged;
+
+            rects.Add(rect);
+        }
 
         var dx = 0.0;
         if (ViewGroupCenteringGeometry.TryFindCenteringDelta(rects, usableMinX, usableMaxX, reserved, horizontal: true, out var foundDx))
@@ -2218,18 +2145,7 @@ public sealed partial class TeklaDrawingViewApi
         PerfTrace.Write("api-view", applyChanges ? "center_group" : "center_group_plan", 0,
             $"applied={(applyChanges ? 1 : 0)} dx={dx:F1} dy={dy:F1} usableX={usableMinX:F1}-{usableMaxX:F1} usableY={usableMinY:F1}-{usableMaxY:F1}");
 
-        return arranged.Select(a => new ArrangedView
-        {
-            Id       = a.Id,
-            ViewType = a.ViewType,
-            OriginX  = a.OriginX + dx,
-            OriginY  = a.OriginY + dy,
-            PreferredPlacementSide = a.PreferredPlacementSide,
-            ActualPlacementSide = a.ActualPlacementSide,
-            PlacementFallbackUsed = a.PlacementFallbackUsed,
-            LayoutMargin = a.LayoutMargin,
-            LayoutGap = a.LayoutGap
-        }).ToList();
+        return arranged.Select(a => a.WithOrigin(a.OriginX + dx, a.OriginY + dy)).ToList();
     }
 
     private static double CenterX(ReservedRect rect) => (rect.MinX + rect.MaxX) / 2.0;

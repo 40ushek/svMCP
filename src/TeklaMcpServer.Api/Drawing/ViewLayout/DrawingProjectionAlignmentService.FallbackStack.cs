@@ -61,7 +61,7 @@ internal sealed partial class DrawingProjectionAlignmentService
 
             var stack = group
                 .Where(view => statesById.ContainsKey(view.Id))
-                .OrderBy(view => GetCurrentStackOrderKey(statesById[view.Id], actualSide))
+                .OrderBy(view => DetailRelationSet.GetStackOrderKey(ViewPlacementGeometryService.FromProjectionRect(DrawingProjectionAlignmentMath.GetFrameRect(statesById[view.Id])), actualSide))
                 .ThenBy(view => view.Id)
                 .ToList();
             if (stack.Count < 2)
@@ -328,13 +328,13 @@ internal sealed partial class DrawingProjectionAlignmentService
         return stack
             .Select(view =>
             {
-                var hasSourceKey = TryGetSectionSourceOrderKey(view.Id, sectionRelations, actualSide, out var sourceKey);
+                var hasSourceKey = sectionRelations.TryGetSourceOrderKey(view.Id, actualSide, out var sourceKey);
                 return new
                 {
                     View = view,
                     HasSourceKey = hasSourceKey,
                     SourceKey = sourceKey,
-                    CurrentKey = GetCurrentStackOrderKey(statesById[view.Id], actualSide)
+                    CurrentKey = DetailRelationSet.GetStackOrderKey(ViewPlacementGeometryService.FromProjectionRect(DrawingProjectionAlignmentMath.GetFrameRect(statesById[view.Id])), actualSide)
                 };
             })
             .OrderBy(item => item.HasSourceKey ? 0 : 1)
@@ -342,37 +342,6 @@ internal sealed partial class DrawingProjectionAlignmentService
             .ThenBy(item => item.View.Id)
             .Select(item => item.View)
             .ToList();
-    }
-
-    private static bool TryGetSectionSourceOrderKey(
-        int viewId,
-        DetailRelationSet sectionRelations,
-        SectionPlacementSide actualSide,
-        out double orderKey)
-    {
-        orderKey = 0;
-        if (!sectionRelations.TryGet(viewId, out var relation))
-            return false;
-
-        if (actualSide is SectionPlacementSide.Left or SectionPlacementSide.Right)
-        {
-            if (!relation.AnchorY.HasValue)
-                return false;
-
-            orderKey = -relation.AnchorY.Value;
-            return true;
-        }
-
-        if (actualSide is SectionPlacementSide.Top or SectionPlacementSide.Bottom)
-        {
-            if (!relation.AnchorX.HasValue)
-                return false;
-
-            orderKey = relation.AnchorX.Value;
-            return true;
-        }
-
-        return false;
     }
 
     private static bool TryGetStackOrientation(SectionPlacementSide actualSide, out bool verticalStack)
@@ -393,14 +362,4 @@ internal sealed partial class DrawingProjectionAlignmentService
         }
     }
 
-    private static double GetCurrentStackOrderKey(ProjectionViewState state, SectionPlacementSide actualSide)
-    {
-        var rect = DrawingProjectionAlignmentMath.GetFrameRect(state);
-        return actualSide switch
-        {
-            SectionPlacementSide.Left or SectionPlacementSide.Right => -rect.MaxY,
-            SectionPlacementSide.Top or SectionPlacementSide.Bottom => rect.MinX,
-            _ => -rect.MaxY
-        };
-    }
 }

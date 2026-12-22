@@ -27,10 +27,28 @@ internal sealed class DetailRelationSet
 
     public IEnumerable<DetailRelation> All => _byDetailId.Values;
 
-    public static DetailRelationSet Build(
-        IEnumerable<View> allViews,
-        IEnumerable<View> detailViews)
-        => DetailRelationResolver.Build(allViews, detailViews);
+    /// <summary>
+    /// Order of a section inside a stack on <paramref name="stackSide"/>, taken from the position of its section mark.
+    /// </summary>
+    public bool TryGetSourceOrderKey(int viewId, SectionPlacementSide stackSide, out double orderKey)
+    {
+        orderKey = 0;
+        if (!TryGet(viewId, out var relation))
+            return false;
+
+        var key = stackSide switch
+        {
+            SectionPlacementSide.Left or SectionPlacementSide.Right => -relation.AnchorY,
+            SectionPlacementSide.Top or SectionPlacementSide.Bottom => relation.AnchorX,
+            _ => null
+        };
+        orderKey = key ?? 0;
+        return key.HasValue;
+    }
+
+    /// <summary>Order of a placed view inside a stack: top to bottom, or left to right.</summary>
+    public static double GetStackOrderKey(ReservedRect rect, SectionPlacementSide stackSide)
+        => stackSide is SectionPlacementSide.Top or SectionPlacementSide.Bottom ? rect.MinX : -rect.MaxY;
 }
 
 internal static class DetailRelationResolver
@@ -95,52 +113,7 @@ internal static class DetailRelationResolver
             }
 
             // SectionMark -> detail-like SectionView
-            DrawingObjectEnumerator? sectionMarks = null;
-            try
-            {
-                sectionMarks = ownerView.GetAllObjects(typeof(SectionMark));
-            }
-            catch
-            {
-            }
-
-            while (sectionMarks != null && sectionMarks.MoveNext())
-            {
-                if (sectionMarks.Current is not SectionMark sm) continue;
-                DrawingObjectEnumerator? related = null;
-                try
-                {
-                    related = sm.GetRelatedObjects();
-                }
-                catch
-                {
-                }
-
-                while (related != null && related.MoveNext())
-                {
-                    if (related.Current is not View rv) continue;
-                    var id = rv.GetIdentifier().ID;
-                    if (!detailById.TryGetValue(id, out var detailView))
-                        continue;
-                    if (!seen.Add(id))
-                        continue;
-
-                    var mid = TrySectionMarkMidPoint(sm);
-                    double? ax = null, ay = null;
-                    if (mid != null && TryProjectToSheet(ownerView, mid, out var px, out var py))
-                    {
-                        ax = px; ay = py;
-                    }
-                    dict[id] = new DetailRelation
-                    {
-                        DetailView = detailView,
-                        OwnerView  = ownerView,
-                        AnchorX    = ax,
-                        AnchorY    = ay,
-                    };
-                    break;
-                }
-            }
+            AddSectionMarkRelations(ownerView, detailById, seen, dict);
         }
 
         return new DetailRelationSet(dict);
@@ -161,62 +134,71 @@ internal static class DetailRelationResolver
         var seen = new HashSet<int>();
         foreach (var ownerView in allViews)
         {
-            DrawingObjectEnumerator? sectionMarks = null;
+            AddSectionMarkRelations(ownerView, sectionById, seen, dict);
+        }
+
+        return new DetailRelationSet(dict);
+    }
+
+    private static void AddSectionMarkRelations(
+        View ownerView,
+        IReadOnlyDictionary<int, View> targetsById,
+        HashSet<int> seen,
+        Dictionary<int, DetailRelation> relations)
+    {
+        DrawingObjectEnumerator? sectionMarks = null;
+        try
+        {
+            sectionMarks = ownerView.GetAllObjects(typeof(SectionMark));
+        }
+        catch
+        {
+        }
+
+        while (sectionMarks != null && sectionMarks.MoveNext())
+        {
+            if (sectionMarks.Current is not SectionMark sectionMark)
+                continue;
+
+            DrawingObjectEnumerator? related = null;
             try
             {
-                sectionMarks = ownerView.GetAllObjects(typeof(SectionMark));
+                related = sectionMark.GetRelatedObjects();
             }
             catch
             {
             }
 
-            while (sectionMarks != null && sectionMarks.MoveNext())
+            while (related != null && related.MoveNext())
             {
-                if (sectionMarks.Current is not SectionMark sectionMark)
+                if (related.Current is not View relatedView)
                     continue;
 
-                DrawingObjectEnumerator? related = null;
-                try
+                var id = relatedView.GetIdentifier().ID;
+                if (!targetsById.TryGetValue(id, out var targetView))
+                    continue;
+                if (!seen.Add(id))
+                    continue;
+
+                var mid = TrySectionMarkMidPoint(sectionMark);
+                double? ax = null;
+                double? ay = null;
+                if (mid != null && TryProjectToSheet(ownerView, mid, out var px, out var py))
                 {
-                    related = sectionMark.GetRelatedObjects();
+                    ax = px;
+                    ay = py;
                 }
-                catch
+
+                relations[id] = new DetailRelation
                 {
-                }
-
-                while (related != null && related.MoveNext())
-                {
-                    if (related.Current is not View relatedView)
-                        continue;
-
-                    var id = relatedView.GetIdentifier().ID;
-                    if (!sectionById.TryGetValue(id, out var sectionView))
-                        continue;
-                    if (!seen.Add(id))
-                        continue;
-
-                    var mid = TrySectionMarkMidPoint(sectionMark);
-                    double? ax = null;
-                    double? ay = null;
-                    if (mid != null && TryProjectToSheet(ownerView, mid, out var px, out var py))
-                    {
-                        ax = px;
-                        ay = py;
-                    }
-
-                    dict[id] = new DetailRelation
-                    {
-                        DetailView = sectionView,
-                        OwnerView = ownerView,
-                        AnchorX = ax,
-                        AnchorY = ay
-                    };
-                    break;
-                }
+                    DetailView = targetView,
+                    OwnerView = ownerView,
+                    AnchorX = ax,
+                    AnchorY = ay
+                };
+                break;
             }
         }
-
-        return new DetailRelationSet(dict);
     }
 
     // --- anchor helpers ---

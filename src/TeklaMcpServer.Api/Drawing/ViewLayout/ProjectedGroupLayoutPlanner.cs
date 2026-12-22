@@ -276,6 +276,16 @@ internal static class ProjectedGroupLayoutPlanner
             return false;
         }
 
+        return FindBestScenario(context, items, relaxedPacking, trace, collectPlacements: false) != null;
+    }
+
+    private static ScenarioResult? FindBestScenario(
+        DrawingArrangeContext context,
+        (PlannerItem BaseItem, List<PlannerItem> Projected, List<PlannerItem> InitialFallback) items,
+        DrawingPackingEstimator.RelaxedPackingResult relaxedPacking,
+        bool trace,
+        bool collectPlacements)
+    {
         if (trace)
         {
             PerfTrace.Write(
@@ -308,7 +318,7 @@ internal static class ProjectedGroupLayoutPlanner
             foreach (var baseCandidate in baseCandidates)
             foreach (var scenario in scenarios)
             {
-                var result = RunScenario(candidateContext, items.BaseItem, baseCandidate, scenario.Name, scenario.Items, items.InitialFallback, trace);
+                var result = RunScenario(candidateContext, items.BaseItem, baseCandidate, scenario.Name, scenario.Items, items.InitialFallback, trace, collectPlacements);
                 results.Add(result);
                 if (trace)
                 {
@@ -342,7 +352,7 @@ internal static class ProjectedGroupLayoutPlanner
                     : $"result=reject candidates={results.Count} rejected={results.Count} reason=no-valid-scenario");
         }
 
-        return best != null;
+        return best;
     }
 
     public static List<BaseProjectedDrawingArrangeStrategy.PlannedPlacement>? Plan(
@@ -359,39 +369,7 @@ internal static class ProjectedGroupLayoutPlanner
         if (items.Projected.Count == 0)
             return null;
 
-        var results = new List<ScenarioResult>();
-        foreach (var spacing in CreateSpacingCandidates(context))
-        {
-            var candidateContext = context.With(margin: spacing.Margin, gap: spacing.Gap);
-            var scenarios = CreateScenarios(candidateContext, items.Projected);
-            var baseCandidates = CreateBaseRectCandidates(candidateContext, items.BaseItem.View);
-
-            foreach (var baseCandidate in baseCandidates)
-            foreach (var scenario in scenarios)
-            {
-                var result = RunScenario(
-                    candidateContext,
-                    items.BaseItem,
-                    baseCandidate,
-                    scenario.Name,
-                    scenario.Items,
-                    items.InitialFallback,
-                    trace: false,
-                    collectPlacements: true);
-                results.Add(result);
-            }
-        }
-
-        var best = results
-            .Where(r => r.Fits)
-            .OrderBy(r => r.DeferredCount)
-            .ThenByDescending(r => r.AddedCount)
-            .ThenByDescending(r => r.Margin)
-            .ThenByDescending(r => r.Gap)
-            .ThenBy(r => r.Score)
-            .ThenBy(r => r.Scenario, StringComparer.Ordinal)
-            .FirstOrDefault();
-
+        var best = FindBestScenario(context, items, relaxedPacking, trace: false, collectPlacements: true);
         if (best?.FinalState == null)
             return null;
 
@@ -687,7 +665,8 @@ internal static class ProjectedGroupLayoutPlanner
                 availableWidth,
                 availableHeight,
                 allowRotation: false,
-                context.ReservedAreas.SelectMany(rect => ToBlockedRectangles(context, rect)));
+                DrawingPackingEstimator.CreateBlockedRectangles(
+                    DrawingPackingEstimator.GetUsableArea(context), context.ReservedAreas, context.Gap, itemsCarryGap: false));
 
             if (!packer.TryInsertClosestToPoint(width, height, target.X - minX, (context.SheetHeight - context.Margin) - target.Y, out var placement))
                 continue;
@@ -825,10 +804,11 @@ internal static class ProjectedGroupLayoutPlanner
                 continue;
             }
 
-            var blocked = context.ReservedAreas
+            var obstacles = context.ReservedAreas
                 .Concat(state.Placements.Values.Select(placement => placement.Rect))
-                .Concat(placedFallbacks.Select(placement => placement.Rect))
-                .SelectMany(rect => ToBlockedRectangles(context, rect))
+                .Concat(placedFallbacks.Select(placement => placement.Rect));
+            var blocked = DrawingPackingEstimator
+                .CreateBlockedRectangles(DrawingPackingEstimator.GetUsableArea(context), obstacles, context.Gap)
                 .ToList();
             var packer = new MaxRectsBinPacker(availableWidth + context.Gap, availableHeight + context.Gap, allowRotation: false, blocked);
 
@@ -947,10 +927,11 @@ internal static class ProjectedGroupLayoutPlanner
         if (width <= 0 || height <= 0 || width > band.Width || height > band.Height)
             return false;
 
-        var blocked = context.ReservedAreas
+        var obstacles = context.ReservedAreas
             .Concat(state.Placements.Values.Select(placement => placement.Rect))
-            .Concat(placedFallbacks.Select(placement => placement.Rect))
-            .SelectMany(blockedRect => ToBlockedRectanglesInBand(context, band, blockedRect))
+            .Concat(placedFallbacks.Select(placement => placement.Rect));
+        var blocked = DrawingPackingEstimator
+            .CreateBlockedRectangles(band, obstacles, context.Gap)
             .ToList();
 
         var packer = new MaxRectsBinPacker(band.Width + context.Gap, band.Height + context.Gap, allowRotation: false, blocked);
@@ -1070,43 +1051,6 @@ internal static class ProjectedGroupLayoutPlanner
             bestGap = gap;
             side = candidate;
         }
-    }
-
-    private static IEnumerable<PackedRectangle> ToBlockedRectangles(DrawingArrangeContext context, ReservedRect area)
-    {
-        var minX = Math.Max(context.Margin, area.MinX - context.Gap);
-        var maxX = Math.Min(context.SheetWidth - context.Margin, area.MaxX + context.Gap);
-        var minY = Math.Max(context.Margin, area.MinY - context.Gap);
-        var maxY = Math.Min(context.SheetHeight - context.Margin, area.MaxY + context.Gap);
-
-        if (maxX <= minX || maxY <= minY)
-            yield break;
-
-        yield return new PackedRectangle(
-            minX - context.Margin,
-            (context.SheetHeight - context.Margin) - maxY,
-            maxX - minX,
-            maxY - minY);
-    }
-
-    private static IEnumerable<PackedRectangle> ToBlockedRectanglesInBand(
-        DrawingArrangeContext context,
-        ReservedRect band,
-        ReservedRect area)
-    {
-        var minX = Math.Max(band.MinX, area.MinX - context.Gap);
-        var maxX = Math.Min(band.MaxX, area.MaxX + context.Gap);
-        var minY = Math.Max(band.MinY, area.MinY - context.Gap);
-        var maxY = Math.Min(band.MaxY, area.MaxY + context.Gap);
-
-        if (maxX <= minX || maxY <= minY)
-            yield break;
-
-        yield return new PackedRectangle(
-            minX - band.MinX,
-            band.MaxY - maxY,
-            maxX - minX,
-            maxY - minY);
     }
 
     private static ReservedRect GetBounds(IEnumerable<ReservedRect> rects)

@@ -102,13 +102,14 @@ internal sealed partial class DrawingProjectionAlignmentService
             {
                 var shiftDown = needed - available;
                 var nonTopViews = views.Where(v => v.GetIdentifier().ID != top.GetIdentifier().ID).ToList();
-                var previewStates = allStates.ToDictionary(s => s.ViewId);
+                // The views move together and keep their relative positions, so checking one of them against
+                // neighbours that have not moved yet would only reject valid shifts.
+                var noOtherViews = System.Array.Empty<ProjectionViewState>();
                 var canShift = true;
                 foreach (var v in nonTopViews)
                 {
                     var viewId = v.GetIdentifier().ID;
                     posById.TryGetValue(viewId, out var p);
-                    var others = previewStates.Values.Where(s => s.ViewId != viewId && s.ViewId != top.GetIdentifier().ID).ToList();
                     if (!CanMoveView(
                             null,
                             v,
@@ -122,13 +123,11 @@ internal sealed partial class DrawingProjectionAlignmentService
                             p.X,
                             p.Y,
                             boundsMarginOverride: 0,
-                            otherViewStates: others))
+                            otherViewStates: noOtherViews))
                     {
                         canShift = false;
                         break;
                     }
-
-                    previewStates[viewId] = BuildViewStateFromPos(v, p.X, p.Y - shiftDown, frameOffsetsById);
                 }
 
                 var shifted = true;
@@ -138,8 +137,7 @@ internal sealed partial class DrawingProjectionAlignmentService
                     foreach (var v in nonTopViews)
                     {
                         posById.TryGetValue(v.GetIdentifier().ID, out var p);
-                        var others = allStates.Where(s => s.ViewId != v.GetIdentifier().ID && s.ViewId != top.GetIdentifier().ID).ToList();
-                        if (!TryMoveView(result, v, 0, -shiftDown, frameOffsetsById, sheetWidth, sheetHeight, margin, reservedAreas, arrangedViews, p.X, p.Y, boundsMarginOverride: 0, otherViewStates: others))
+                        if (!TryMoveView(result, v, 0, -shiftDown, frameOffsetsById, sheetWidth, sheetHeight, margin, reservedAreas, arrangedViews, p.X, p.Y, boundsMarginOverride: 0, otherViewStates: noOtherViews))
                         {
                             shifted = false;
                             break;
@@ -147,7 +145,7 @@ internal sealed partial class DrawingProjectionAlignmentService
 
                         moved.Add((v, p.X, p.Y));
                         posById[v.GetIdentifier().ID] = (p.X, p.Y - shiftDown);
-                        // Keep allStates fresh so subsequent iterations check actual positions.
+                        // Keep allStates fresh for the alignment steps below.
                         var vid = v.GetIdentifier().ID;
                         for (var si = 0; si < allStates.Count; si++)
                             if (allStates[si].ViewId == vid)

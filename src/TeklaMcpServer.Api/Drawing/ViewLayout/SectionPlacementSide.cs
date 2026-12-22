@@ -260,7 +260,7 @@ internal sealed class SectionPlacementSideResolver
         return coordinateSystem != null;
     }
 
-    private static bool TryGetViewCoordinateSystem(View view, out CoordinateSystem coordinateSystem, out string reason)
+    internal static bool TryGetViewCoordinateSystem(View view, out CoordinateSystem coordinateSystem, out string reason)
     {
         coordinateSystem = null!;
         reason = string.Empty;

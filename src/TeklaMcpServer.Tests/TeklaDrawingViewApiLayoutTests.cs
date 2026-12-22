@@ -137,4 +137,29 @@ public sealed class TeklaDrawingViewApiLayoutTests
         Assert.True(decision.Success);
         Assert.Equal("cross-band", decision.DegradedReason);
     }
+
+    [Fact]
+    public void ToPlannedCoordinate_FollowsTheOwnerToItsPlannedOriginAndScale()
+    {
+        // A point 40 mm right of the origin at 1:20 is 20 mm away at 1:40.
+        Assert.Equal(320, TeklaDrawingViewApi.ToPlannedCoordinate(140, 100, 20, 300, 40), 6);
+        Assert.Equal(140, TeklaDrawingViewApi.ToPlannedCoordinate(140, 100, 20, 100, 20), 6);
+    }
+
+    [Fact]
+    public void WithOrigin_CopiesEverythingButTheOrigin()
+    {
+        var source = new ArrangedView
+        {
+            Id = 7, ViewType = "SectionView", OriginX = 1, OriginY = 2, PreferredPlacementSide = "Left",
+            ActualPlacementSide = "Right", PlacementFallbackUsed = true, LayoutMargin = 5, LayoutGap = 4
+        };
+
+        var moved = source.WithOrigin(10, 20);
+
+        Assert.Equal((10.0, 20.0), (moved.OriginX, moved.OriginY));
+        Assert.Equal((1.0, 2.0), (source.OriginX, source.OriginY));
+        Assert.Equal((7, "SectionView", "Left", "Right", true), (moved.Id, moved.ViewType, moved.PreferredPlacementSide, moved.ActualPlacementSide, moved.PlacementFallbackUsed));
+        Assert.Equal((5.0, 4.0), (moved.LayoutMargin, moved.LayoutGap));
+    }
 }

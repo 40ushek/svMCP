@@ -52,49 +52,6 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy
         return false;
     }
 
-    private static void PackSecondaryViewsPartial(
-        DrawingArrangeContext context,
-        IReadOnlyList<View> views,
-        IReadOnlyList<ReservedRect> occupied,
-        List<(View View, double X, double Y)> planned)
-    {
-        if (views.Count == 0)
-            return;
-
-        var (freeMinX, freeMaxX, freeMinY, freeMaxY) = ComputeFreeArea(context);
-        var availableW = freeMaxX - freeMinX;
-        var availableH = freeMaxY - freeMinY;
-        if (availableW <= 0 || availableH <= 0)
-            return;
-
-        var blocked = occupied
-            .Select(rect => ToBlockedRectangle(freeMinX, freeMaxY, rect))
-            .ToList();
-
-        var packer = new MaxRectsBinPacker(
-            availableW + context.Gap,
-            availableH + context.Gap,
-            allowRotation: false,
-            blockedRectangles: blocked);
-
-        foreach (var view in views.OrderByDescending(v => DrawingArrangeContextSizing.GetWidth(context, v) * DrawingArrangeContextSizing.GetHeight(context, v)))
-        {
-            var width = DrawingArrangeContextSizing.GetWidth(context, view);
-            var height = DrawingArrangeContextSizing.GetHeight(context, view);
-            if (!packer.TryInsert(width + context.Gap, height + context.Gap, MaxRectsHeuristic.BestAreaFit, out var placement))
-            {
-                PerfTrace.Write("api-view", "front_arrange_secondary_skip", 0,
-                    $"view={view.GetIdentifier().ID} w={width:F1} h={height:F1}");
-                continue;
-            }
-
-            planned.Add((
-                view,
-                freeMinX + placement.X + width / 2.0,
-                freeMaxY - placement.Y - height / 2.0));
-        }
-    }
-
     private static bool TryPlaceRelative(
         DrawingArrangeContext context,
         View view,
@@ -122,22 +79,6 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy
         return false;
     }
 
-    private static bool TryFindTopViewAtSheetTop(
-        DrawingArrangeContext context,
-        View top,
-        double freeMinX,
-        double freeMaxX,
-        double freeMinY,
-        double freeMaxY,
-        IReadOnlyList<ReservedRect> occupied,
-        out ReservedRect placement)
-        => TryFindTopViewAtSheetTop(
-            context,
-            top,
-            CreateSearchArea(freeMinX, freeMaxX, freeMinY, freeMaxY),
-            occupied,
-            out placement);
-
     private static IEnumerable<ReservedRect> EnumerateTopViewAtSheetTopCandidates(
         double freeMinX,
         double freeMaxX,
@@ -164,28 +105,6 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy
             freeMaxY);
     }
 
-    private static bool TryPlaceRelative(
-        DrawingArrangeContext context,
-        View view,
-        ReservedRect anchor,
-        double freeMinX,
-        double freeMaxX,
-        double freeMinY,
-        double freeMaxY,
-        double gap,
-        IReadOnlyList<ReservedRect> occupied,
-        RelativePlacement preferred,
-        out ReservedRect placement)
-        => TryPlaceRelative(
-            context,
-            view,
-            anchor,
-            new ViewPlacementSearchArea(anchor, freeMinX, freeMaxX, freeMinY, freeMaxY),
-            gap,
-            occupied,
-            preferred,
-            out placement);
-
     private static ReservedRect? FindRelativeRect(
         DrawingArrangeContext context,
         View view,
@@ -206,26 +125,6 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy
             ? placement
             : null;
 
-    private static ReservedRect? FindRelativeRect(
-        DrawingArrangeContext context,
-        View view,
-        ReservedRect anchor,
-        double freeMinX,
-        double freeMaxX,
-        double freeMinY,
-        double freeMaxY,
-        double gap,
-        IReadOnlyList<ReservedRect> occupied,
-        RelativePlacement preferred)
-        => FindRelativeRect(
-            context,
-            view,
-            anchor,
-            new ViewPlacementSearchArea(anchor, freeMinX, freeMaxX, freeMinY, freeMaxY),
-            gap,
-            occupied,
-            preferred);
-
     private static IEnumerable<ReservedRect> EnumerateAvailableRelativeCandidates(
         DrawingArrangeContext context,
         View view,
@@ -243,26 +142,6 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy
             yield return candidate;
         }
     }
-
-    private static IEnumerable<ReservedRect> EnumerateAvailableRelativeCandidates(
-        DrawingArrangeContext context,
-        View view,
-        ReservedRect anchor,
-        double freeMinX,
-        double freeMaxX,
-        double freeMinY,
-        double freeMaxY,
-        double gap,
-        IReadOnlyList<ReservedRect> occupied,
-        RelativePlacement preferred)
-        => EnumerateAvailableRelativeCandidates(
-            context,
-            view,
-            anchor,
-            new ViewPlacementSearchArea(anchor, freeMinX, freeMaxX, freeMinY, freeMaxY),
-            gap,
-            occupied,
-            preferred);
 
     private static IEnumerable<ReservedRect> EnumerateRelativeCandidates(
         DrawingArrangeContext context,
@@ -358,22 +237,5 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy
         };
     }
 
-    private static IEnumerable<ReservedRect> EnumerateRelativeCandidates(
-        DrawingArrangeContext context,
-        View view,
-        ReservedRect anchor,
-        double freeMinX,
-        double freeMaxX,
-        double freeMinY,
-        double freeMaxY,
-        double gap,
-        RelativePlacement placement)
-        => EnumerateRelativeCandidates(
-            context,
-            view,
-            anchor,
-            new ViewPlacementSearchArea(anchor, freeMinX, freeMaxX, freeMinY, freeMaxY),
-            gap,
-            placement);
 }
 

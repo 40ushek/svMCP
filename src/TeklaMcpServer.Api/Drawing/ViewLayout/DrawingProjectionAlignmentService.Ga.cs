@@ -240,7 +240,7 @@ internal sealed partial class DrawingProjectionAlignmentService
                     continue;
                 }
 
-                if (TryMoveView(result, target, 0, dy, frameOffsetsById, sheetWidth, sheetHeight, margin, reservedAreas, arrangedViews, targetPos.X, targetPos.Y, boundsMarginOverride: 0))
+                if (TryMoveView(result, target, 0, dy, frameOffsetsById, sheetWidth, sheetHeight, margin, reservedAreas, arrangedViews, targetPos.X, targetPos.Y, boundsMarginOverride: 0, otherViewStates: BuildOtherViewStates(views, targetId, posById, frameOffsetsById)))
                 {
                     posById[targetId] = (targetPos.X, targetPos.Y + dy);
                     var movedState = BuildViewStateFromPos(target, targetPos.X, targetPos.Y + dy, frameOffsetsById);
@@ -291,7 +291,7 @@ internal sealed partial class DrawingProjectionAlignmentService
                     continue;
                 }
 
-                if (TryMoveView(result, target, dx, 0, frameOffsetsById, sheetWidth, sheetHeight, margin, reservedAreas, arrangedViews, targetPos.X, targetPos.Y, boundsMarginOverride: 0))
+                if (TryMoveView(result, target, dx, 0, frameOffsetsById, sheetWidth, sheetHeight, margin, reservedAreas, arrangedViews, targetPos.X, targetPos.Y, boundsMarginOverride: 0, otherViewStates: BuildOtherViewStates(views, targetId, posById, frameOffsetsById)))
                 {
                     posById[targetId] = (targetPos.X + dx, targetPos.Y);
                     var movedState = BuildViewStateFromPos(target, targetPos.X + dx, targetPos.Y, frameOffsetsById);
@@ -300,5 +300,18 @@ internal sealed partial class DrawingProjectionAlignmentService
             }
         }
     }
-}
 
+    private static List<ProjectionViewState> BuildOtherViewStates(
+        IReadOnlyList<DrawingView> views,
+        int excludedViewId,
+        IReadOnlyDictionary<int, (double X, double Y)> posById,
+        IReadOnlyDictionary<int, (double X, double Y)> frameOffsetsById)
+        => views
+            .Where(view => view.GetIdentifier().ID != excludedViewId)
+            .Select(view =>
+            {
+                posById.TryGetValue(view.GetIdentifier().ID, out var position);
+                return BuildViewStateFromPos(view, position.X, position.Y, frameOffsetsById);
+            })
+            .ToList();
+}

@@ -13,7 +13,8 @@ public sealed class GaDrawingMaxRectsArrangeStrategy : IDrawingViewArrangeStrate
     private readonly ShelfPackingDrawingArrangeStrategy _fallback = new();
 
     public bool CanArrange(DrawingArrangeContext context)
-        => context.Drawing is GADrawing;
+        // Shelf packing knows nothing about reserved areas, so take over whenever there are any.
+        => context.Drawing is GADrawing || context.ReservedAreas.Count > 0;
 
     public bool EstimateFit(DrawingArrangeContext context, IReadOnlyList<(double w, double h)> frames)
     {
@@ -132,27 +133,7 @@ public sealed class GaDrawingMaxRectsArrangeStrategy : IDrawingViewArrangeStrate
             availableW + context.Gap,
             availableH + context.Gap,
             allowRotation: false,
-            blockedRectangles: ToBlockedRectangles(context));
-    }
-
-    private static IEnumerable<PackedRectangle> ToBlockedRectangles(DrawingArrangeContext context)
-    {
-        foreach (var area in context.ReservedAreas)
-        {
-            var minX = System.Math.Max(context.Margin, area.MinX - context.Gap);
-            var maxX = System.Math.Min(context.SheetWidth - context.Margin, area.MaxX + context.Gap);
-            var minY = System.Math.Max(context.Margin, area.MinY - context.Gap);
-            var maxY = System.Math.Min(context.SheetHeight - context.Margin, area.MaxY + context.Gap);
-
-            if (maxX <= minX || maxY <= minY)
-                continue;
-
-            yield return new PackedRectangle(
-                minX - context.Margin,
-                (context.SheetHeight - context.Margin) - maxY,
-                maxX - minX,
-                maxY - minY);
-        }
+            blockedRectangles: DrawingPackingEstimator.CreateBlockedRectangles(
+                DrawingPackingEstimator.GetUsableArea(context), context.ReservedAreas, context.Gap));
     }
 }
-

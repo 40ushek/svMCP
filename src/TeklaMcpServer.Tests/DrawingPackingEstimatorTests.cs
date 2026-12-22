@@ -55,4 +55,31 @@ public sealed class DrawingPackingEstimatorTests
         Assert.Equal(1, result.ReservedAreaCount);
         Assert.True(result.Attempts > 0);
     }
+
+    [Theory]
+    [InlineData(300, 0, 420, 100, 286, 80, true)]
+    [InlineData(300, 0, 420, 100, 287, 80, false)]
+    [InlineData(0, 0, 120, 100, 286, 80, true)]
+    [InlineData(0, 0, 120, 100, 287, 80, false)]
+    public void CheckRelaxedMaxRectsFit_KeepsASingleGapOnEverySideOfAnObstacle(
+        double minX, double minY, double maxX, double maxY, double width, double height, bool expected)
+    {
+        // Sheet 420, margin 10: beside a table ending at 300 (or starting at 120) 286 mm are left after a 4 mm gap.
+        var result = DrawingPackingEstimator.CheckRelaxedMaxRectsFit(
+            [(width, height)], 420, 100, margin: 10, gap: 4, [new ReservedRect(minX, minY, maxX, maxY)]);
+
+        Assert.Equal(expected, result.Fits);
+    }
+
+    [Fact]
+    public void CreateBlockedRectangles_KeepsGapAllAroundForItemsWithoutTheirOwn()
+    {
+        var blocked = Assert.Single(DrawingPackingEstimator.CreateBlockedRectangles(
+            new ReservedRect(0, 0, 100, 100), [new ReservedRect(40, 40, 60, 60)], gap: 5, itemsCarryGap: false));
+
+        Assert.Equal(35, blocked.X, 6);
+        Assert.Equal(35, blocked.Y, 6);
+        Assert.Equal(30, blocked.Width, 6);
+        Assert.Equal(30, blocked.Height, 6);
+    }
 }

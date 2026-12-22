@@ -18,7 +18,7 @@ internal static class DrawingReservedAreaReader
 
     // Cache: keyed by drawing identifier ID. ReadLayoutInfo() is expensive (2× editor
     // open/close + N IPC + M gRPC calls). The table layout does not change during a
-    // single fit_views_to_sheet session, so one read per drawing is sufficient.
+    // single command, so one read per command is sufficient (see InvalidateLayoutCache).
     private static int _cachedDrawingId = -1;
     private static (double? SheetMargin, IReadOnlyList<LayoutTableGeometryInfo> Tables) _cachedLayoutInfo;
 
@@ -99,10 +99,15 @@ internal static class DrawingReservedAreaReader
         return MergeOverlaps(reserved);
     }
 
+    /// <summary>Why the last read returned no tables; null when it succeeded.</summary>
+    internal static string? LastReadError { get; private set; }
+
     /// <summary>
-    /// Reads sheet margin and layout table geometries in a single LayoutManager.OpenEditor() call.
-    /// Use this instead of calling TryReadSheetMargin() and ReadLayoutTableGeometries() separately.
+    /// Forgets the tables read so far. The bridge process outlives a single command, and the user can edit
+    /// the layout between commands, so the dispatcher calls this before each one.
     /// </summary>
+    internal static void InvalidateLayoutCache() => _cachedDrawingId = -1;
+
     /// <summary>
     /// Reads sheet margin and layout table geometries.
     ///
@@ -124,8 +129,6 @@ internal static class DrawingReservedAreaReader
     /// packages and must be copied manually from C:\TeklaStructures\{ver}\bin\ to the bridge folder.
     /// Missing DLL symptom: FileNotFoundException on first PresentationConnection constructor call.
     /// </summary>
-    internal static void InvalidateLayoutCache() => _cachedDrawingId = -1;
-
     internal static (double? SheetMargin, IReadOnlyList<LayoutTableGeometryInfo> Tables) ReadLayoutInfo()
     {
         var activeDrawing = new DrawingHandler().GetActiveDrawing();
@@ -135,6 +138,8 @@ internal static class DrawingReservedAreaReader
             PerfTrace.Write("api-view", "reserved_tables_cache_hit", 0, $"drawingId={drawingId}");
             return _cachedLayoutInfo;
         }
+
+        LastReadError = null;
 
         // Phase 1: read margins and table IDs in one editor-open pass.
         // Must be closed BEFORE creating PresentationConnection — PresentationConnection
@@ -162,7 +167,7 @@ internal static class DrawingReservedAreaReader
                 try { tableIds = TableLayout.GetCurrentTables(); }
                 catch (Exception ex)
                 {
-                    PerfTrace.Write("api-view", "reserved_tables_skip", 0, $"reason=get_current_tables_failed error={ex.GetType().Name}");
+                    ReportReadFailure("get_current_tables_failed", ex);
                     return (sheetMargin, Array.Empty<LayoutTableGeometryInfo>());
                 }
             }
@@ -173,7 +178,7 @@ internal static class DrawingReservedAreaReader
         }
         catch (Exception ex)
         {
-            PerfTrace.Write("api-view", "reserved_tables_skip", 0, $"reason=open_editor_failed error={ex.GetType().Name}");
+            ReportReadFailure("open_editor_failed", ex);
             return (null, Array.Empty<LayoutTableGeometryInfo>());
         }
 
@@ -220,7 +225,7 @@ internal static class DrawingReservedAreaReader
         }
         catch (Exception ex)
         {
-            PerfTrace.Write("api-view", "reserved_tables_skip", 0, $"reason=presentation_model_failed error={ex.GetType().Name}");
+            ReportReadFailure("presentation_model_failed", ex);
             return (sheetMargin, Array.Empty<LayoutTableGeometryInfo>());
         }
         finally
@@ -240,12 +245,11 @@ internal static class DrawingReservedAreaReader
         return layoutInfo;
     }
 
-    /// <summary>
-    /// Reads the drawing sheet margins from TableLayout.GetMarginsAndSpaces().
-    /// Returns null if the call fails (caller should use a default).
-    /// Prefer ReadLayoutInfo() when table geometries are also needed, to avoid a second editor open.
-    /// </summary>
-    public static double? TryReadSheetMargin() => ReadLayoutInfo().SheetMargin;
+    private static void ReportReadFailure(string reason, Exception exception)
+    {
+        LastReadError = $"Layout tables were not read ({reason}: {exception.Message}); views may be placed over them.";
+        PerfTrace.Write("api-view", "reserved_tables_skip", 0, $"reason={reason} error={exception.GetType().Name}");
+    }
 
     private static void AddLayoutTableReservedAreas(
         List<ReservedRect> reserved,

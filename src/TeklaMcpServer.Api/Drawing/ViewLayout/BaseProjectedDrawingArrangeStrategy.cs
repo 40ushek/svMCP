@@ -8,7 +8,7 @@ using Tekla.Structures.Model;
 using TeklaMcpServer.Api.Algorithms.Packing;
 using TeklaMcpServer.Api.Diagnostics;
 using TeklaMcpServer.Api.Drawing;
-//publish
+
 namespace TeklaMcpServer.Api.Drawing.ViewLayout;
 
 public sealed partial class BaseProjectedDrawingArrangeStrategy : IDrawingViewArrangeStrategy, IDrawingViewArrangeDiagnosticsStrategy
@@ -170,9 +170,6 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy : IDrawingViewAr
             return true;
         }
 
-        if (TryEstimateProjectedGroupPlannerFit(planningContext, frames))
-            return true;
-
         if (CollectSemanticSectionIds(planningContext).Count > 0)
             return false;
 
@@ -194,104 +191,6 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy : IDrawingViewAr
 
     private static HashSet<int> CollectSemanticSectionIds(DrawingArrangeContext context)
         => CollectUnplannedSemanticSectionIds(context, new HashSet<int>());
-
-    private static bool ValidateResidualFallbackLayout(
-        DrawingArrangeContext context,
-        HashSet<int> fallbackSectionIds)
-    {
-        if (fallbackSectionIds.Count == 0)
-            return true;
-
-        if (!TryEstimateResidualPlacements(context, out var residualRectsById))
-            return false;
-
-        foreach (var entry in residualRectsById)
-        {
-            if (!fallbackSectionIds.Contains(entry.Key))
-                continue;
-
-            var rect = entry.Value;
-            var otherResidualRects = residualRectsById
-                .Where(other => other.Key != entry.Key)
-                .ToDictionary(other => other.Key, other => other.Value);
-            var validation = ViewPlacementValidator.Validate(
-                rect,
-                context.Margin,
-                context.SheetWidth - context.Margin,
-                context.Margin,
-                context.SheetHeight - context.Margin,
-                context.ReservedAreas,
-                otherResidualRects);
-            if (!validation.Fits)
-            {
-                PerfTrace.Write("api-view", "fallback_layout_reject", 0,
-                    $"view={entry.Key} reason={validation.Reason} rect=[{rect.MinX:F2},{rect.MinY:F2},{rect.MaxX:F2},{rect.MaxY:F2}] blockers={FormatValidationBlockers(validation.Blockers)}");
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static bool TryEstimateResidualPlacements(
-        DrawingArrangeContext context,
-        out Dictionary<int, ReservedRect> residualRectsById)
-    {
-        residualRectsById = new Dictionary<int, ReservedRect>();
-
-        var availableW = context.SheetWidth - (2 * context.Margin);
-        var availableH = context.SheetHeight - (2 * context.Margin);
-        if (availableW <= 0 || availableH <= 0)
-            return false;
-
-        var packer = new MaxRectsBinPacker(
-            availableW + context.Gap,
-            availableH + context.Gap,
-            allowRotation: false,
-            blockedRectangles: ToMaxRectsBlockedRectangles(context));
-
-        var orderedViews = context.Views
-            .OrderByDescending(view => view.Width * view.Height)
-            .ToList();
-
-        foreach (var view in orderedViews)
-        {
-            if (!packer.TryInsert(view.Width + context.Gap, view.Height + context.Gap, MaxRectsHeuristic.BestAreaFit, out var placement))
-                return false;
-
-            var frameCenterX = context.Margin + placement.X + (view.Width / 2.0);
-            var frameCenterY = context.SheetHeight - context.Margin - placement.Y - (view.Height / 2.0);
-            var width = DrawingArrangeContextSizing.GetWidth(context, view);
-            var height = DrawingArrangeContextSizing.GetHeight(context, view);
-            residualRectsById[view.GetIdentifier().ID] = ViewPlacementGeometryService.CreateRectFromFrameCenter(
-                frameCenterX,
-                frameCenterY,
-                width,
-                height);
-        }
-
-        return true;
-    }
-
-    private static IEnumerable<PackedRectangle> ToMaxRectsBlockedRectangles(DrawingArrangeContext context)
-    {
-        foreach (var area in context.ReservedAreas)
-        {
-            var minX = System.Math.Max(context.Margin, area.MinX - context.Gap);
-            var maxX = System.Math.Min(context.SheetWidth - context.Margin, area.MaxX + context.Gap);
-            var minY = System.Math.Max(context.Margin, area.MinY - context.Gap);
-            var maxY = System.Math.Min(context.SheetHeight - context.Margin, area.MaxY + context.Gap);
-
-            if (maxX <= minX || maxY <= minY)
-                continue;
-
-            yield return new PackedRectangle(
-                minX - context.Margin,
-                (context.SheetHeight - context.Margin) - maxY,
-                maxX - minX,
-                maxY - minY);
-        }
-    }
 
     public List<ArrangedView> Arrange(DrawingArrangeContext context)
     {
@@ -347,8 +246,8 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy : IDrawingViewAr
                     var unplannedArranged = _maxRectsFallback.Arrange(unplannedCtx);
                     return result.Concat(unplannedArranged).ToList();
                 }
-                // Sections don't fit around anchors — keep anchors only, leave sections in place.
-                PerfTrace.Write("api-view", "front_arrange_plan", 0, "mode=anchor-only sections-unfit");
+                // The remaining non-section views do not fit around the anchors: keep the anchors, leave the rest in place.
+                PerfTrace.Write("api-view", "front_arrange_plan", 0, "mode=anchor-only residual-unfit");
                 return result;
             }
 
@@ -413,7 +312,7 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy : IDrawingViewAr
             if (!_maxRectsFallback.EstimateFit(unplannedCtx, unplannedFrames))
             {
                 foreach (var view in unplannedViews)
-                    AddResidualConflicts(conflicts, view, unplannedCtx, extendedReserved);
+                    AddResidualConflicts(conflicts, view, unplannedCtx, extendedReserved, planningContext.ReservedAreas);
             }
 
             if (conflicts.Count > 0)
@@ -858,7 +757,7 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy : IDrawingViewAr
                 out var failure))
             return;
 
-        DiagnoseSectionStackFailure(conflicts, zone, failure, occupied);
+        DiagnoseSectionStackFailure(conflicts, zone, failure, occupied, NormalizeReservedAreas(context));
     }
 
     private static void DiagnoseHorizontalStackPlacementFailure(
@@ -885,14 +784,15 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy : IDrawingViewAr
                 out var failure))
             return;
 
-        DiagnoseSectionStackFailure(conflicts, zone, failure, occupied);
+        DiagnoseSectionStackFailure(conflicts, zone, failure, occupied, NormalizeReservedAreas(context));
     }
 
     private static void DiagnoseSectionStackFailure(
         List<DrawingFitConflict> conflicts,
         RelativePlacement zone,
         SectionStackFailureInfo? failure,
-        IReadOnlyList<ReservedRect> occupied)
+        IReadOnlyList<ReservedRect> occupied,
+        IReadOnlyList<ReservedRect> reservedAreas)
     {
         if (failure == null)
             return;
@@ -909,7 +809,8 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy : IDrawingViewAr
             zone,
             failure.Value.Rect,
             failure.Value.ConflictReason,
-            occupied);
+            occupied,
+            reservedAreas);
     }
 
     private static bool TryPlanVerticalSectionStack(
@@ -1128,7 +1029,7 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy : IDrawingViewAr
             return new HorizontalSectionProbeResult(ok, rect, string.Empty, string.Empty, string.Empty, string.Empty);
 
         var conflicts = new List<DrawingFitConflict>();
-        DiagnoseSectionStackFailure(conflicts, zone, failure, occupied);
+        DiagnoseSectionStackFailure(conflicts, zone, failure, occupied, reservedAreas: occupied);
         var diagnostic = conflicts.FirstOrDefault()?.Conflicts.FirstOrDefault();
 
         return new HorizontalSectionProbeResult(
@@ -1177,7 +1078,7 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy : IDrawingViewAr
         {
             var failure = new SectionStackFailureInfo(section, new ReservedRect(0, 0, 0, 0), "out-of-bounds-y", "out-of-bounds");
             var conflicts = new List<DrawingFitConflict>();
-            DiagnoseSectionStackFailure(conflicts, zone, failure, occupied);
+            DiagnoseSectionStackFailure(conflicts, zone, failure, occupied, reservedAreas: occupied);
             var diagnostic = conflicts.FirstOrDefault()?.Conflicts.FirstOrDefault();
 
             return new VerticalSectionProbeResult(
@@ -1194,7 +1095,7 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy : IDrawingViewAr
 
         var validationFailure = new SectionStackFailureInfo(section, rect, reason, reason);
         var validationConflicts = new List<DrawingFitConflict>();
-        DiagnoseSectionStackFailure(validationConflicts, zone, validationFailure, occupied);
+        DiagnoseSectionStackFailure(validationConflicts, zone, validationFailure, occupied, reservedAreas: occupied);
         var validationDiagnostic = validationConflicts.FirstOrDefault()?.Conflicts.FirstOrDefault();
 
         return new VerticalSectionProbeResult(
@@ -1384,12 +1285,12 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy : IDrawingViewAr
         var scale = GetCurrentScale(context);
         if (!ShouldPreferRelaxedLayout(scale))
         {
-            if (TryPlanStrictLayout(context, neighbors, leftSections, rightSections, topSections, bottomSections, detailRelations, secondaryViews, out planned))
+            if (TryPlanStrictLayout(context, neighbors, leftSections, rightSections, topSections, bottomSections, detailRelations, out planned))
                 return true;
             PerfTrace.Write("api-view", "front_arrange_try", 0, "mode=strict result=failed");
         }
 
-        if (TryPlanRelaxedLayout(context, neighbors, leftSections, rightSections, topSections, bottomSections, detailRelations, secondaryViews, out planned))
+        if (TryPlanRelaxedLayout(context, neighbors, leftSections, rightSections, topSections, bottomSections, detailRelations, out planned))
             return true;
         PerfTrace.Write("api-view", "front_arrange_try", 0, "mode=relaxed result=failed");
         TraceProjectedGroupPlannerIfFeasible(
@@ -1405,13 +1306,16 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy : IDrawingViewAr
             return true;
         PerfTrace.Write("api-view", "front_arrange_try", 0, "mode=projected-group result=failed");
 
-        var strictRetry = TryPlanStrictLayout(context, neighbors, leftSections, rightSections, topSections, bottomSections, detailRelations, secondaryViews, out planned);
+        var strictRetry = TryPlanStrictLayout(context, neighbors, leftSections, rightSections, topSections, bottomSections, detailRelations, out planned);
         PerfTrace.Write("api-view", "front_arrange_try", 0, $"mode=strict-retry result={(strictRetry ? "ok" : "failed")}");
         return strictRetry;
     }
 
     private static double GetCurrentScale(DrawingArrangeContext context)
-        => context.Views.Select(v => v.Attributes.Scale).FirstOrDefault(s => s > 0);
+        // In preview the views keep their old scale, the planned one is in the workspace.
+        => context.Views
+            .Select(v => context.Workspace?.GetSelectedScale(v.GetIdentifier().ID, v.Attributes.Scale) ?? v.Attributes.Scale)
+            .FirstOrDefault(s => s > 0);
 
     private bool TryPlanProjectedGroupLayout(
         DrawingArrangeContext context,
@@ -1457,67 +1361,6 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy : IDrawingViewAr
 
         planned = result;
         return true;
-    }
-
-    private bool TryEstimateProjectedGroupPlannerFit(
-        DrawingArrangeContext context,
-        IReadOnlyList<(double w, double h)> frames)
-    {
-        var topology = context.Topology;
-        var baseView = topology.BaseView;
-        var neighbors = topology.Neighbors;
-        if (baseView == null || neighbors == null)
-            return false;
-
-        var sections = topology.SemanticViews.Sections;
-        var sectionGroups = SectionGroupSet.Build(
-            sections,
-            context.Drawing,
-            baseView,
-            _sectionPlacementSideResolver);
-        var leftSections = sectionGroups.Left;
-        var rightSections = sectionGroups.Right;
-        var topSections = sectionGroups.Top;
-        var bottomSections = sectionGroups.Bottom;
-        var unknownSections = sectionGroups.Unknown;
-        var deferredSections = leftSections
-            .Concat(rightSections)
-            .Concat(topSections)
-            .Concat(bottomSections)
-            .Concat(unknownSections)
-            .ToList();
-        var secondaryViews = neighbors.ResidualProjected
-            .Concat(topology.SemanticViews.Other)
-            .Concat(deferredSections)
-            .ToList();
-
-        var relaxedPacking = DrawingPackingEstimator.CheckRelaxedMaxRectsFit(
-            frames,
-            context.SheetWidth,
-            context.SheetHeight,
-            context.Margin,
-            context.Gap,
-            context.ReservedAreas);
-
-        PerfTrace.Write(
-            "api-view",
-            "projected_group_planner_gate",
-            0,
-            $"source=estimate-fit strict=failed relaxedPackingFits={(relaxedPacking.Fits ? 1 : 0)} frames={relaxedPacking.FrameCount} reserved={relaxedPacking.ReservedAreaCount} order={relaxedPacking.Order} heuristic={relaxedPacking.Heuristic} attempts={relaxedPacking.Attempts}");
-
-        if (!relaxedPacking.Fits)
-            return false;
-
-        return ProjectedGroupLayoutPlanner.Fits(
-            context,
-            neighbors,
-            leftSections,
-            rightSections,
-            topSections,
-            bottomSections,
-            secondaryViews,
-            relaxedPacking,
-            trace: PerfTrace.IsActive);
     }
 
     private static void TraceProjectedGroupPlannerIfFeasible(
@@ -1573,7 +1416,6 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy : IDrawingViewAr
         IReadOnlyList<View> topSections,
         IReadOnlyList<View> bottomSections,
         IReadOnlyList<DetailRelation> detailRelations,
-        IReadOnlyList<View> secondaryViews,
         out List<PlannedPlacement> planned)
     {
         planned = new List<PlannedPlacement>();
@@ -1605,12 +1447,6 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy : IDrawingViewAr
             "front_arrange_strict_input",
             0,
             $"free=({freeArea.minX:F2},{freeArea.maxX:F2},{freeArea.minY:F2},{freeArea.maxY:F2}) base=({baseWidth:F2},{baseHeight:F2}) top=({topWidth:F2},{topHeight:F2}) leftStackW=({leftSectionStackWidth:F2}) rightStackW=({rightSectionStackWidth:F2}) leftNeighbor=({leftNeighborWidth:F2},{leftNeighborHeight:F2}) rightNeighbor=({rightNeighborWidth:F2},{rightNeighborHeight:F2}) bottom=({bottomWidth:F2},{bottomHeight:F2}) budgets=(top:{(top != null ? topHeight + gap : 0) + topSectionStackHeight:F2},bottom:{(bottom != null ? bottomHeight + gap : 0) + bottomSectionStackHeight:F2},left:{(leftNeighbor != null ? leftNeighborWidth + gap : 0) + leftSectionStackWidth:F2},right:{(rightNeighbor != null ? rightNeighborWidth + gap : 0) + rightSectionStackWidth:F2})");
-
-        var budgets = new ZoneBudgets(
-            topHeight: (top != null ? topHeight + gap : 0) + topSectionStackHeight,
-            bottomHeight: (bottom != null ? bottomHeight + gap : 0) + bottomSectionStackHeight,
-            leftWidth: (leftNeighbor != null ? leftNeighborWidth + gap : 0) + leftSectionStackWidth,
-            rightWidth: (rightNeighbor != null ? rightNeighborWidth + gap : 0) + rightSectionStackWidth);
 
         if (!TrySelectBaseRectWithBudgets(
                 context,
@@ -1682,6 +1518,148 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy : IDrawingViewAr
             return false;
         }
 
+        return TryPlaceSectionsAndDetails(
+            context,
+            mainSkeleton,
+            baseRect,
+            leftSections,
+            rightSections,
+            topSections,
+            bottomSections,
+            detailRelations,
+            searchArea,
+            occupied,
+            planned);
+    }
+
+    private bool TryPlanRelaxedLayout(
+        DrawingArrangeContext context,
+        NeighborSet neighbors,
+        IReadOnlyList<View> leftSections,
+        IReadOnlyList<View> rightSections,
+        IReadOnlyList<View> topSections,
+        IReadOnlyList<View> bottomSections,
+        IReadOnlyList<DetailRelation> detailRelations,
+        out List<PlannedPlacement> planned)
+    {
+        planned = new List<PlannedPlacement>();
+
+        var baseView = neighbors.BaseView;
+        var top = neighbors.TopNeighbor;
+        var bottom = neighbors.BottomNeighbor;
+        var leftNeighbor = neighbors.SideNeighborLeft;
+        var rightNeighbor = neighbors.SideNeighborRight;
+        var blocked = NormalizeReservedAreas(context);
+        var (freeMinX, freeMaxX, freeMinY, freeMaxY) = ComputeFreeArea(context);
+
+        if (!TrySelectBaseRectWithBudgets(
+                context,
+                neighbors,
+                leftSections,
+                rightSections,
+                topSections,
+                bottomSections,
+                blocked,
+                includeRelaxedCandidates: true,
+                requireAllStrictNeighborsFit: false,
+                out var baseRect,
+                out var baseDecision))
+        {
+            TracePlanReject(
+                "relaxed",
+                string.IsNullOrEmpty(baseDecision.RejectReason) ? "base" : baseDecision.RejectReason,
+                context,
+                planned,
+                HasArea(baseDecision.RejectRect) ? baseDecision.RejectRect : null);
+            return false;
+        }
+
+        AddPlannedRect(planned, baseView, baseRect);
+        var occupied = new List<ReservedRect>(blocked) { baseRect };
+
+        var mainSkeleton = new MainSkeletonPlacementState();
+        var deferredMainSkeletonRoles = new List<string>();
+
+        var searchArea = new ViewPlacementSearchArea(baseRect, freeMinX, freeMaxX, freeMinY, freeMaxY);
+
+        foreach (var spec in CreateMainSkeletonNeighborSpecs(top, bottom, leftNeighbor, rightNeighbor))
+        {
+            TryPlaceOptionalRelaxedMainSkeletonNeighbor(
+                context,
+                spec,
+                searchArea,
+                occupied,
+                planned,
+                mainSkeleton);
+        }
+
+        while (!TryValidateMainSkeletonSpacing(
+                   baseRect,
+                   mainSkeleton,
+                   context.SheetWidth,
+                   context.SheetHeight,
+                   context.Margin,
+                   context.Gap,
+                   context.ReservedAreas,
+                   out var mainSkeletonReason,
+                   out var mainSkeletonRole,
+                   out var mainSkeletonRect))
+        {
+            if (!TryDeferMainSkeletonNeighborCore(
+                    mainSkeletonRole,
+                    mainSkeletonReason,
+                    top,
+                    bottom,
+                    leftNeighbor,
+                    rightNeighbor,
+                    mainSkeleton,
+                    occupied,
+                    planned))
+            {
+                TracePlanReject("relaxed", mainSkeletonReason, context, planned, mainSkeletonRect);
+                return false;
+            }
+
+            deferredMainSkeletonRoles.Add(mainSkeletonRole);
+        }
+
+        if (deferredMainSkeletonRoles.Count > 0)
+        {
+            PerfTrace.Write(
+                "api-view",
+                "main_skeleton_relaxed_resolved",
+                0,
+                $"deferrals={deferredMainSkeletonRoles.Count} roles=[{string.Join(",", deferredMainSkeletonRoles)}]");
+        }
+
+        return TryPlaceSectionsAndDetails(
+            context,
+            mainSkeleton,
+            baseRect,
+            leftSections,
+            rightSections,
+            topSections,
+            bottomSections,
+            detailRelations,
+            searchArea,
+            occupied,
+            planned);
+    }
+
+    private static bool TryPlaceSectionsAndDetails(
+        DrawingArrangeContext context,
+        MainSkeletonPlacementState mainSkeleton,
+        ReservedRect baseRect,
+        IReadOnlyList<View> leftSections,
+        IReadOnlyList<View> rightSections,
+        IReadOnlyList<View> topSections,
+        IReadOnlyList<View> bottomSections,
+        IReadOnlyList<DetailRelation> detailRelations,
+        ViewPlacementSearchArea searchArea,
+        List<ReservedRect> occupied,
+        List<PlannedPlacement> planned)
+    {
+        var gap = context.Gap;
         var leftAnchor = mainSkeleton.GetAnchorOrBase("left", baseRect);
         var rightAnchor = mainSkeleton.GetAnchorOrBase("right", baseRect);
         var leftSectionPartition = PartitionStandardSections(context, baseRect, leftSections, SectionPlacementSide.Left);
@@ -1841,268 +1819,6 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy : IDrawingViewAr
         return true;
     }
 
-    private bool TryPlanRelaxedLayout(
-        DrawingArrangeContext context,
-        NeighborSet neighbors,
-        IReadOnlyList<View> leftSections,
-        IReadOnlyList<View> rightSections,
-        IReadOnlyList<View> topSections,
-        IReadOnlyList<View> bottomSections,
-        IReadOnlyList<DetailRelation> detailRelations,
-        IReadOnlyList<View> secondaryViews,
-        out List<PlannedPlacement> planned)
-    {
-        planned = new List<PlannedPlacement>();
-
-        var baseView = neighbors.BaseView;
-        var top = neighbors.TopNeighbor;
-        var bottom = neighbors.BottomNeighbor;
-        var leftNeighbor = neighbors.SideNeighborLeft;
-        var rightNeighbor = neighbors.SideNeighborRight;
-        var blocked = NormalizeReservedAreas(context);
-        var (freeMinX, freeMaxX, freeMinY, freeMaxY) = ComputeFreeArea(context);
-
-        if (!TrySelectBaseRectWithBudgets(
-                context,
-                neighbors,
-                leftSections,
-                rightSections,
-                topSections,
-                bottomSections,
-                blocked,
-                includeRelaxedCandidates: true,
-                requireAllStrictNeighborsFit: false,
-                out var baseRect,
-                out var baseDecision))
-        {
-            TracePlanReject(
-                "relaxed",
-                string.IsNullOrEmpty(baseDecision.RejectReason) ? "base" : baseDecision.RejectReason,
-                context,
-                planned,
-                HasArea(baseDecision.RejectRect) ? baseDecision.RejectRect : null);
-            return false;
-        }
-
-        AddPlannedRect(planned, baseView, baseRect);
-        var occupied = new List<ReservedRect>(blocked) { baseRect };
-
-        var deferred = new List<View>(secondaryViews);
-        var mainSkeleton = new MainSkeletonPlacementState();
-        var deferredMainSkeletonRoles = new List<string>();
-
-        var searchArea = new ViewPlacementSearchArea(baseRect, freeMinX, freeMaxX, freeMinY, freeMaxY);
-
-        foreach (var spec in CreateMainSkeletonNeighborSpecs(top, bottom, leftNeighbor, rightNeighbor))
-        {
-            TryPlaceOptionalRelaxedMainSkeletonNeighbor(
-                context,
-                spec,
-                searchArea,
-                occupied,
-                planned,
-                deferred,
-                mainSkeleton);
-        }
-
-        while (!TryValidateMainSkeletonSpacing(
-                   baseRect,
-                   mainSkeleton,
-                   context.SheetWidth,
-                   context.SheetHeight,
-                   context.Margin,
-                   context.Gap,
-                   context.ReservedAreas,
-                   out var mainSkeletonReason,
-                   out var mainSkeletonRole,
-                   out var mainSkeletonRect))
-        {
-            if (!TryDeferMainSkeletonNeighborCore(
-                    mainSkeletonRole,
-                    mainSkeletonReason,
-                    top,
-                    bottom,
-                    leftNeighbor,
-                    rightNeighbor,
-                    mainSkeleton,
-                    occupied,
-                    planned))
-            {
-                TracePlanReject("relaxed", mainSkeletonReason, context, planned, mainSkeletonRect);
-                return false;
-            }
-
-            deferredMainSkeletonRoles.Add(mainSkeletonRole);
-        }
-
-        if (deferredMainSkeletonRoles.Count > 0)
-        {
-            PerfTrace.Write(
-                "api-view",
-                "main_skeleton_relaxed_resolved",
-                0,
-                $"deferrals={deferredMainSkeletonRoles.Count} roles=[{string.Join(",", deferredMainSkeletonRoles)}]");
-        }
-
-        var leftPlacedAnchor = mainSkeleton.GetAnchorOrBase("left", baseRect);
-        var rightPlacedAnchor = mainSkeleton.GetAnchorOrBase("right", baseRect);
-        var leftSectionPartition = PartitionStandardSections(context, baseRect, leftSections, SectionPlacementSide.Left);
-        var rightSectionPartition = PartitionStandardSections(context, baseRect, rightSections, SectionPlacementSide.Right);
-        var topSectionPartition = PartitionStandardSections(context, baseRect, topSections, SectionPlacementSide.Top);
-        var bottomSectionPartition = PartitionStandardSections(context, baseRect, bottomSections, SectionPlacementSide.Bottom);
-        if (!TryPlaceVerticalSectionStackWithFallback(
-            context,
-            leftSectionPartition.Normal,
-            baseRect,
-            leftPlacedAnchor,
-            rightPlacedAnchor,
-            RelativePlacement.Left,
-            searchArea,
-            context.Gap,
-            occupied,
-            planned)
-            && !TryPlaceDegradedStandardSections(
-                context,
-                leftSectionPartition.Normal,
-                baseRect,
-                leftPlacedAnchor,
-                rightPlacedAnchor,
-                RelativePlacement.Left,
-                searchArea,
-                context.Gap,
-                occupied,
-                planned))
-            return false;
-        if (!TryPlaceOversizedStandardSections(
-                context,
-                leftSectionPartition.Oversized,
-                baseRect,
-                leftPlacedAnchor,
-                rightPlacedAnchor,
-                RelativePlacement.Left,
-                searchArea,
-                context.Gap,
-                occupied,
-                planned))
-            return false;
-        if (!TryPlaceVerticalSectionStackWithFallback(
-            context,
-            rightSectionPartition.Normal,
-            baseRect,
-            rightPlacedAnchor,
-            leftPlacedAnchor,
-            RelativePlacement.Right,
-            searchArea,
-            context.Gap,
-            occupied,
-            planned)
-            && !TryPlaceDegradedStandardSections(
-                context,
-                rightSectionPartition.Normal,
-                baseRect,
-                rightPlacedAnchor,
-                leftPlacedAnchor,
-                RelativePlacement.Right,
-                searchArea,
-                context.Gap,
-                occupied,
-                planned))
-            return false;
-        if (!TryPlaceOversizedStandardSections(
-                context,
-                rightSectionPartition.Oversized,
-                baseRect,
-                rightPlacedAnchor,
-                leftPlacedAnchor,
-                RelativePlacement.Right,
-                searchArea,
-                context.Gap,
-                occupied,
-                planned))
-            return false;
-
-        if (!TryPlaceHorizontalSectionStackWithFallback(
-            context,
-            topSectionPartition.Normal,
-            baseRect,
-            mainSkeleton.GetAnchorOrBase("top", baseRect),
-            mainSkeleton.GetAnchorOrBase("bottom", baseRect),
-            RelativePlacement.Top,
-            searchArea,
-            context.Gap,
-            occupied,
-            planned)
-            && !TryPlaceDegradedStandardSections(
-                context,
-                topSectionPartition.Normal,
-                baseRect,
-                mainSkeleton.GetAnchorOrBase("top", baseRect),
-                mainSkeleton.GetAnchorOrBase("bottom", baseRect),
-                RelativePlacement.Top,
-                searchArea,
-                context.Gap,
-                occupied,
-                planned))
-            return false;
-        if (!TryPlaceOversizedStandardSections(
-                context,
-                topSectionPartition.Oversized,
-                baseRect,
-                mainSkeleton.GetAnchorOrBase("top", baseRect),
-                mainSkeleton.GetAnchorOrBase("bottom", baseRect),
-                RelativePlacement.Top,
-                searchArea,
-                context.Gap,
-                occupied,
-                planned))
-            return false;
-        if (!TryPlaceHorizontalSectionStackWithFallback(
-            context,
-            bottomSectionPartition.Normal,
-            baseRect,
-            mainSkeleton.GetAnchorOrBase("bottom", baseRect),
-            mainSkeleton.GetAnchorOrBase("top", baseRect),
-            RelativePlacement.Bottom,
-            searchArea,
-            context.Gap,
-            occupied,
-            planned)
-            && !TryPlaceDegradedStandardSections(
-                context,
-                bottomSectionPartition.Normal,
-                baseRect,
-                mainSkeleton.GetAnchorOrBase("bottom", baseRect),
-                mainSkeleton.GetAnchorOrBase("top", baseRect),
-                RelativePlacement.Bottom,
-                searchArea,
-                context.Gap,
-                occupied,
-                planned))
-            return false;
-        if (!TryPlaceOversizedStandardSections(
-                context,
-                bottomSectionPartition.Oversized,
-                baseRect,
-                mainSkeleton.GetAnchorOrBase("bottom", baseRect),
-                mainSkeleton.GetAnchorOrBase("top", baseRect),
-                RelativePlacement.Bottom,
-                searchArea,
-                context.Gap,
-                occupied,
-                planned))
-            return false;
-
-        TryPlaceDetailViews(
-            context,
-            detailRelations,
-            searchArea,
-            context.Gap,
-            occupied,
-            planned);
-
-        return true;
-    }
-
     private static double ComputeVerticalStackHeight(
         DrawingArrangeContext context,
         IReadOnlyList<View> views,
@@ -2187,34 +1903,6 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy : IDrawingViewAr
         return true;
     }
 
-    private static bool TryPlaceVerticalSectionStack(
-        DrawingArrangeContext context,
-        IReadOnlyList<View> sectionViews,
-        ReservedRect frontRect,
-        ReservedRect anchorRect,
-        RelativePlacement zone,
-        double freeMinX,
-        double freeMaxX,
-        double freeMinY,
-        double freeMaxY,
-        double gap,
-        List<ReservedRect> occupied,
-        List<PlannedPlacement> planned,
-        SectionPlacementSide preferredPlacementSide,
-        SectionPlacementSide actualPlacementSide)
-        => TryPlaceVerticalSectionStack(
-            context,
-            sectionViews,
-            frontRect,
-            anchorRect,
-            zone,
-            new ViewPlacementSearchArea(frontRect, freeMinX, freeMaxX, freeMinY, freeMaxY),
-            gap,
-            occupied,
-            planned,
-            preferredPlacementSide,
-            actualPlacementSide);
-
     private static bool TryPlaceHorizontalSectionStack(
         DrawingArrangeContext context,
         IReadOnlyList<View> horizontalSections,
@@ -2251,34 +1939,6 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy : IDrawingViewAr
 
         return true;
     }
-
-    private static bool TryPlaceHorizontalSectionStack(
-        DrawingArrangeContext context,
-        IReadOnlyList<View> horizontalSections,
-        ReservedRect frontRect,
-        ReservedRect anchorRect,
-        RelativePlacement zone,
-        double freeMinX,
-        double freeMaxX,
-        double freeMinY,
-        double freeMaxY,
-        double gap,
-        List<ReservedRect> occupied,
-        List<PlannedPlacement> planned,
-        SectionPlacementSide preferredPlacementSide,
-        SectionPlacementSide actualPlacementSide)
-        => TryPlaceHorizontalSectionStack(
-            context,
-            horizontalSections,
-            frontRect,
-            anchorRect,
-            zone,
-            new ViewPlacementSearchArea(frontRect, freeMinX, freeMaxX, freeMinY, freeMaxY),
-            gap,
-            occupied,
-            planned,
-            preferredPlacementSide,
-            actualPlacementSide);
 
     private static List<View> OrderSectionViewsForStack(
         DrawingArrangeContext context,
@@ -2331,11 +1991,12 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy : IDrawingViewAr
         RelativePlacement zone,
         ReservedRect rect,
         string reason,
-        IReadOnlyList<ReservedRect> occupied)
+        IReadOnlyList<ReservedRect> occupied,
+        IReadOnlyList<ReservedRect> reservedAreas)
     {
         if (reason == "occupied-intersection")
         {
-            AddIntersectionConflicts(conflicts, section, zone.ToString(), rect, occupied);
+            AddIntersectionConflicts(conflicts, section, zone.ToString(), rect, occupied, reservedAreas);
             return;
         }
 
@@ -2757,15 +2418,6 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy : IDrawingViewAr
 
     private static bool IsWithinArea(ReservedRect rect, double minX, double maxX, double minY, double maxY)
         => ViewPlacementValidator.IsWithinArea(rect, minX, maxX, minY, maxY);
-
-    private static string FormatValidationBlockers(IReadOnlyList<ViewPlacementBlocker> blockers)
-        => blockers.Count == 0
-            ? "none"
-            : string.Join(
-                ";",
-                blockers.Select(blocker => blocker.Kind == ViewPlacementBlockerKind.View && blocker.ViewId.HasValue
-                    ? $"{blocker.Kind}:{blocker.ViewId.Value}:[{blocker.Rect.MinX:F2},{blocker.Rect.MinY:F2},{blocker.Rect.MaxX:F2},{blocker.Rect.MaxY:F2}]"
-                    : $"{blocker.Kind}:[{blocker.Rect.MinX:F2},{blocker.Rect.MinY:F2},{blocker.Rect.MaxX:F2},{blocker.Rect.MaxY:F2}]"));
 
     private static List<ReservedRect> NormalizeReservedAreas(DrawingArrangeContext context)
     {

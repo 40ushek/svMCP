@@ -72,7 +72,7 @@ public sealed class ShelfPackingDrawingArrangeStrategy : IDrawingViewArrangeStra
         double curY = sheetH - margin;
         double rowH = 0;
 
-        foreach (var view in context.Views.OrderByDescending(v => v.Height))
+        foreach (var view in context.Views.OrderByDescending(v => DrawingArrangeContextSizing.GetHeight(context, v)))
         {
             var width = DrawingArrangeContextSizing.GetWidth(context, view);
             var height = DrawingArrangeContextSizing.GetHeight(context, view);

@@ -31,7 +31,7 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy
         {
             if (IntersectsAny(candidate, occupied))
             {
-                AddIntersectionConflicts(conflicts, view, preferred.ToString(), candidate, occupied);
+                AddIntersectionConflicts(conflicts, view, preferred.ToString(), candidate, occupied, NormalizeReservedAreas(context));
                 return;
             }
         }
@@ -39,51 +39,34 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy
         AddConflict(conflicts, view, preferred.ToString(), "outside_zone_bounds");
     }
 
-    private static void DiagnoseRelativePlacementFailure(
-        List<DrawingFitConflict> conflicts,
-        DrawingArrangeContext context,
-        View view,
-        ReservedRect anchor,
-        double freeMinX,
-        double freeMaxX,
-        double freeMinY,
-        double freeMaxY,
-        double gap,
-        IReadOnlyList<ReservedRect> occupied,
-        RelativePlacement preferred)
-        => DiagnoseRelativePlacementFailure(
-            conflicts,
-            context,
-            view,
-            anchor,
-            new ViewPlacementSearchArea(anchor, freeMinX, freeMaxX, freeMinY, freeMaxY),
-            gap,
-            occupied,
-            preferred);
-
     private static void AddIntersectionConflicts(
         List<DrawingFitConflict> conflicts,
         View view,
         string attemptedZone,
         ReservedRect rect,
-        IReadOnlyList<ReservedRect> occupied)
+        IReadOnlyList<ReservedRect> occupied,
+        IReadOnlyList<ReservedRect> reservedAreas)
     {
-        var added = false;
         foreach (var other in occupied.Where(other => Intersects(rect, other)))
         {
-            AddConflict(conflicts, view, attemptedZone, "intersects_reserved_area", target: $"{other.MinX:F1},{other.MinY:F1},{other.MaxX:F1},{other.MaxY:F1}");
-            added = true;
+            // Occupied holds both reserved areas and the views placed so far.
+            var isReserved = reservedAreas.Any(area =>
+                area.MinX == other.MinX && area.MinY == other.MinY && area.MaxX == other.MaxX && area.MaxY == other.MaxY);
+            AddConflict(
+                conflicts,
+                view,
+                attemptedZone,
+                isReserved ? "intersects_reserved_area" : "intersects_view",
+                target: System.FormattableString.Invariant($"{other.MinX:F1},{other.MinY:F1},{other.MaxX:F1},{other.MaxY:F1}"));
         }
-
-        if (!added)
-            AddConflict(conflicts, view, attemptedZone, "intersects_view");
     }
 
     private static void AddResidualConflicts(
         List<DrawingFitConflict> conflicts,
         View view,
         DrawingArrangeContext context,
-        IReadOnlyList<ReservedRect> occupied)
+        IReadOnlyList<ReservedRect> occupied,
+        IReadOnlyList<ReservedRect> reservedAreas)
     {
         if (!TryGetViewBoundingRect(view, out var rect))
         {
@@ -101,7 +84,7 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy
         if (!IsWithinArea(rect, usableMinX, usableMaxX, usableMinY, usableMaxY))
             AddConflict(conflicts, view, "Residual", "outside_sheet_bounds");
 
-        AddIntersectionConflicts(conflicts, view, "Residual", rect, occupied);
+        AddIntersectionConflicts(conflicts, view, "Residual", rect, occupied, reservedAreas);
 
         var residualConflict = conflicts.FirstOrDefault(item =>
             item.ViewId == (view.GetIdentifier()?.ID ?? 0) &&

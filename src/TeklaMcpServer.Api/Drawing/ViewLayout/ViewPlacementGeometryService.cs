@@ -30,19 +30,6 @@ internal static class ViewPlacementGeometryService
         return CreateCenteredRect(originX + offsetX, originY + offsetY, width, height);
     }
 
-    public static ReservedRect CreateRectFromOrigin(
-        View view,
-        double originX,
-        double originY,
-        double width,
-        double height)
-    {
-        if (DrawingViewFrameGeometry.TryGetBoundingRectAtOrigin(view, originX, originY, width, height, out var rect))
-            return rect;
-
-        return CreateCenteredRect(originX, originY, width, height);
-    }
-
     public static ReservedRect CreateRectFromFrameCenter(
         double frameCenterX,
         double frameCenterY,
@@ -52,13 +39,8 @@ internal static class ViewPlacementGeometryService
 
     public static (double X, double Y) GetFrameOffsetSheet(DrawingArrangeContext context, View view)
     {
-        var id = view.GetIdentifier().ID;
-        if (context.Workspace?.FrameOffsetsById.TryGetValue(id, out var storedOffset) == true)
-        {
-            var fallbackScale = view.Attributes.Scale > 0 ? view.Attributes.Scale : 1.0;
-            var scale = context.Workspace.GetSelectedScale(id, fallbackScale);
-            return (storedOffset.X / scale, storedOffset.Y / scale);
-        }
+        if (context.Workspace != null)
+            return GetFrameOffsetSheet(context.Workspace, view);
 
         return DrawingViewFrameGeometry.TryGetCenterOffsetFromOrigin(view, out var offsetX, out var offsetY)
             ? (offsetX, offsetY)

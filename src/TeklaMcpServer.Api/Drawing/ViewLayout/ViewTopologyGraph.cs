@@ -42,18 +42,6 @@ internal sealed class ViewTopologyGraph
             ? Neighbors.ResidualProjected
             : (IReadOnlyList<View>)System.Array.Empty<View>();
 
-    public bool TryGetNeighborRole(View view, out NeighborRole role)
-    {
-        if (Neighbors != null)
-        {
-            role = Neighbors.GetRole(view);
-            return role != NeighborRole.Unknown;
-        }
-
-        role = NeighborRole.Unknown;
-        return false;
-    }
-
     public ProjectionMethod GetProjectionMethod(View view)
     {
         var viewId = view.GetIdentifier().ID;

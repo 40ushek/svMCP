@@ -609,18 +609,6 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy
         return false;
     }
 
-    private static void RejectOptionalPlannedMainSkeletonNeighbor(
-        string mode,
-        string role,
-        DrawingArrangeContext context,
-        List<PlannedPlacement> planned,
-        View view,
-        System.Action<View>? onRejected = null)
-    {
-        TracePlanReject(mode, role, context, planned, null);
-        onRejected?.Invoke(view);
-    }
-
     private static bool TryPlaceOptionalPlannedMainSkeletonNeighborCore(
         DrawingArrangeContext context,
         string mode,
@@ -628,14 +616,13 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy
         MainSkeletonPlacementState placements,
         List<ReservedRect> occupied,
         List<PlannedPlacement> planned,
-        System.Func<View, ReservedRect?> findRect,
-        System.Action<View>? onRejected = null)
+        System.Func<View, ReservedRect?> findRect)
         => TryHandleOptionalMainSkeletonNeighborCore(
             spec,
             placements,
             findRect,
             (role, view, rect) => CommitPlannedMainSkeletonPlacement(placements, role, planned, occupied, view, rect),
-            (role, view) => RejectOptionalPlannedMainSkeletonNeighbor(mode, role, context, planned, view, onRejected));
+            (role, _) => TracePlanReject(mode, role, context, planned, null));
 
     private static bool TryPlaceOptionalStrictMainSkeletonNeighbor(
         DrawingArrangeContext context,
@@ -660,7 +647,6 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy
         ViewPlacementSearchArea searchArea,
         List<ReservedRect> occupied,
         List<PlannedPlacement> planned,
-        List<View> deferred,
         MainSkeletonPlacementState placements)
         => TryPlaceOptionalPlannedMainSkeletonNeighborCore(
             context,
@@ -669,8 +655,7 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy
             placements,
             occupied,
             planned,
-            view => FindRelaxedMainSkeletonNeighborRect(context, spec, view, searchArea, occupied),
-            deferred.Add);
+            view => FindRelaxedMainSkeletonNeighborRect(context, spec, view, searchArea, occupied));
 
     private static ReservedRect? FindRelaxedMainSkeletonNeighborRect(
         DrawingArrangeContext context,

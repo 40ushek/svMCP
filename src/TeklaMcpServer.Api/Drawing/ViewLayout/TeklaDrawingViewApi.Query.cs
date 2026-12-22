@@ -37,6 +37,7 @@ public sealed partial class TeklaDrawingViewApi
 
         return new DrawingReservedAreasResult
         {
+            TablesWarning = DrawingReservedAreaReader.LastReadError,
             SheetWidth  = drawing.Layout.SheetSize.Width,
             SheetHeight = drawing.Layout.SheetSize.Height,
             Margin      = effectiveMargin,

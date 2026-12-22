@@ -88,7 +88,10 @@ internal static class DrawingPackingEstimator
                         availableHeight,
                         gap,
                         heuristic,
-                        ToBlockedRectangles(reservedAreas, sheetWidth, sheetHeight, margin, gap)))
+                        CreateBlockedRectangles(
+                            new ReservedRect(margin, margin, sheetWidth - margin, sheetHeight - margin),
+                            reservedAreas,
+                            gap)))
                 {
                     continue;
                 }
@@ -101,22 +104,6 @@ internal static class DrawingPackingEstimator
         }
 
         return result;
-    }
-
-    public static bool FitsMaxRects(IReadOnlyList<(double w, double h)> frames, double availableWidth, double availableHeight, double gap, MaxRectsHeuristic heuristic)
-    {
-        if (availableWidth <= 0 || availableHeight <= 0)
-            return false;
-
-        // Inflate items by gap and expand bin by the same gap so outer edges do not lose usable area.
-        var packer = new MaxRectsBinPacker(availableWidth + gap, availableHeight + gap, allowRotation: false);
-        foreach (var (w, h) in frames.OrderByDescending(f => f.w * f.h))
-        {
-            if (!packer.TryInsert(w + gap, h + gap, heuristic, out _))
-                return false;
-        }
-
-        return true;
     }
 
     private static bool FitsMaxRectsOrdered(
@@ -152,29 +139,33 @@ internal static class DrawingPackingEstimator
             (Name: "input-order", Frames: frames.ToList())
         };
 
-    private static IEnumerable<PackedRectangle> ToBlockedRectangles(
-        IReadOnlyList<ReservedRect> reservedAreas,
-        double sheetWidth,
-        double sheetHeight,
-        double margin,
-        double gap)
+    /// <summary>
+    /// Converts obstacles (sheet coordinates) to packer rectangles (origin at the top left of <paramref name="bin"/>, Y down).
+    /// Items packed with a trailing gap already keep it from obstacles on their right and below;
+    /// pass <paramref name="itemsCarryGap"/> = false for items inserted at their own size.
+    /// </summary>
+    internal static IEnumerable<PackedRectangle> CreateBlockedRectangles(
+        ReservedRect bin,
+        IEnumerable<ReservedRect> obstacles,
+        double gap,
+        bool itemsCarryGap = true)
     {
-        foreach (var area in reservedAreas)
+        var coveredGap = itemsCarryGap ? 0.0 : gap;
+        foreach (var area in obstacles)
         {
-            var minX = System.Math.Max(margin, area.MinX - gap);
-            var maxX = System.Math.Min(sheetWidth - margin, area.MaxX + gap);
-            var minY = System.Math.Max(margin, area.MinY - gap);
-            var maxY = System.Math.Min(sheetHeight - margin, area.MaxY + gap);
+            var minX = System.Math.Max(bin.MinX, area.MinX - coveredGap);
+            var maxX = System.Math.Min(bin.MaxX, area.MaxX + gap);
+            var minY = System.Math.Max(bin.MinY, area.MinY - gap);
+            var maxY = System.Math.Min(bin.MaxY, area.MaxY + coveredGap);
 
             if (maxX <= minX || maxY <= minY)
                 continue;
 
-            yield return new PackedRectangle(
-                minX - margin,
-                (sheetHeight - margin) - maxY,
-                maxX - minX,
-                maxY - minY);
+            yield return new PackedRectangle(minX - bin.MinX, bin.MaxY - maxY, maxX - minX, maxY - minY);
         }
     }
+
+    internal static ReservedRect GetUsableArea(DrawingArrangeContext context)
+        => new(context.Margin, context.Margin, context.SheetWidth - context.Margin, context.SheetHeight - context.Margin);
 }
 

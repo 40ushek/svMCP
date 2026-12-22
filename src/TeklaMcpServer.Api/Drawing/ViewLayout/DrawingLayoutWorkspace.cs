@@ -67,8 +67,6 @@ internal sealed class DrawingLayoutWorkspace
 
     public IReadOnlyList<ReservedRect> ReservedAreas => Source.ReservedLayout.Areas;
 
-    public List<string> Diagnostics { get; } = new();
-
     public DrawingLayoutViewItem? TryGetView(int viewId)
         => ViewsById.TryGetValue(viewId, out var view) ? view : null;
 
@@ -222,16 +220,6 @@ internal sealed class DrawingLayoutViewItem
     public string LayoutRectSource { get; }
 
     public bool HasLayoutRect => LayoutRect != null;
-
-    public NeighborRole NeighborRole { get; set; } = NeighborRole.Unknown;
-
-    public SectionPlacementSide SectionPlacementSide { get; set; } = SectionPlacementSide.Unknown;
-
-    public bool IsBaseView { get; set; }
-
-    public int? ParentViewId { get; set; }
-
-    public List<string> Warnings { get; } = new();
 
     public static DrawingLayoutViewItem From(DrawingViewInfo view)
     {

@@ -136,6 +136,14 @@ public sealed class ArrangedView
     public bool   PlacementFallbackUsed  { get; set; }
     internal double LayoutMargin { get; set; }
     internal double LayoutGap { get; set; }
+
+    internal ArrangedView WithOrigin(double originX, double originY)
+    {
+        var copy = (ArrangedView)MemberwiseClone();
+        copy.OriginX = originX;
+        copy.OriginY = originY;
+        return copy;
+    }
 }
 
 public sealed class DrawingReservedAreasResult
@@ -146,5 +154,7 @@ public sealed class DrawingReservedAreasResult
     public double? SheetMargin  { get; set; }
     public IReadOnlyList<LayoutTableGeometryInfo> Tables      { get; set; } = System.Array.Empty<LayoutTableGeometryInfo>();
     public IReadOnlyList<ReservedRect>            MergedAreas { get; set; } = System.Array.Empty<ReservedRect>();
+    /// <summary>Set when the layout tables could not be read, so an empty table list does not mean "no tables".</summary>
+    public string? TablesWarning { get; set; }
 }
 

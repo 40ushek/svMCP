@@ -190,6 +190,32 @@ internal sealed class DrawingLayoutScorer
         return result;
     }
 
+    internal static int CountStackOrderInversions(
+        DrawingLayoutCandidateStackOrderGroup group,
+        out int pairCount)
+    {
+        pairCount = 0;
+        var expected = group.ExpectedViewIds
+            .Distinct()
+            .Select((id, index) => new { id, index })
+            .ToDictionary(static item => item.id, static item => item.index);
+        var actual = group.ActualViewIds
+            .Where(expected.ContainsKey)
+            .Distinct()
+            .ToList();
+
+        var inversions = 0;
+        for (var i = 0; i < actual.Count; i++)
+        for (var j = i + 1; j < actual.Count; j++)
+        {
+            pairCount++;
+            if (expected[actual[i]] > expected[actual[j]])
+                inversions++;
+        }
+
+        return inversions;
+    }
+
     private static double ComputeStackOrderPenalty(
         IReadOnlyList<DrawingLayoutCandidateStackOrderGroup> groups,
         List<string> diagnostics)
@@ -199,26 +225,9 @@ internal sealed class DrawingLayoutScorer
 
         foreach (var group in groups)
         {
-            var expected = group.ExpectedViewIds
-                .Distinct()
-                .Select((id, index) => new { id, index })
-                .ToDictionary(static item => item.id, static item => item.index);
-            var actual = group.ActualViewIds
-                .Where(expected.ContainsKey)
-                .Distinct()
-                .ToList();
-            if (actual.Count < 2)
+            var inversions = CountStackOrderInversions(group, out var pairs);
+            if (pairs == 0)
                 continue;
-
-            var inversions = 0;
-            var pairs = 0;
-            for (var i = 0; i < actual.Count; i++)
-            for (var j = i + 1; j < actual.Count; j++)
-            {
-                pairs++;
-                if (expected[actual[i]] > expected[actual[j]])
-                    inversions++;
-            }
 
             totalInversions += inversions;
             totalPairs += pairs;

@@ -59,32 +59,10 @@ internal static class ProjectionAlignmentMoveHelper
         DrawingView view,
         IReadOnlyDictionary<int, (double X, double Y)> frameOffsetsById)
     {
-        var scale = view.Attributes.Scale > 0 ? view.Attributes.Scale : 1.0;
-        var frameOffsetSheetX = 0.0;
-        var frameOffsetSheetY = 0.0;
-        if (frameOffsetsById.TryGetValue(view.GetIdentifier().ID, out var frameOffset))
-        {
-            frameOffsetSheetX = frameOffset.X / scale;
-            frameOffsetSheetY = frameOffset.Y / scale;
-        }
-
-        var originX = view.Origin?.X ?? 0;
-        var originY = view.Origin?.Y ?? 0;
-        if (DrawingViewFrameGeometry.TryGetCenter(view, out var centerX, out var centerY))
-        {
-            originX = centerX - frameOffsetSheetX;
-            originY = centerY - frameOffsetSheetY;
-        }
-
-        return new ProjectionViewState(
-            view.GetIdentifier().ID,
-            originX,
-            originY,
-            scale,
-            view.Width,
-            view.Height,
-            frameOffsetSheetX,
-            frameOffsetSheetY);
+        var state = BuildViewStateFromPos(view, view.Origin?.X ?? 0, view.Origin?.Y ?? 0, frameOffsetsById);
+        return DrawingViewFrameGeometry.TryGetCenter(view, out var centerX, out var centerY)
+            ? BuildViewStateFromPos(view, centerX - state.FrameOffsetSheetX, centerY - state.FrameOffsetSheetY, frameOffsetsById)
+            : state;
     }
 
     public static bool CanMoveView(
@@ -180,18 +158,7 @@ internal static class ProjectionAlignmentMoveHelper
             if (arrangedViews[i].Id != viewId)
                 continue;
 
-            arrangedViews[i] = new ArrangedView
-            {
-                Id = arrangedViews[i].Id,
-                ViewType = arrangedViews[i].ViewType,
-                OriginX = originX,
-                OriginY = originY,
-                PreferredPlacementSide = arrangedViews[i].PreferredPlacementSide,
-                ActualPlacementSide = arrangedViews[i].ActualPlacementSide,
-                PlacementFallbackUsed = arrangedViews[i].PlacementFallbackUsed,
-                LayoutMargin = arrangedViews[i].LayoutMargin,
-                LayoutGap = arrangedViews[i].LayoutGap
-            };
+            arrangedViews[i] = arrangedViews[i].WithOrigin(originX, originY);
             return;
         }
     }

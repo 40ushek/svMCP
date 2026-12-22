@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using Tekla.Structures.Drawing;
 using TeklaMcpServer.Api.Algorithms.Packing;
 using TeklaMcpServer.Api.Drawing;
-//publish
+
 namespace TeklaMcpServer.Api.Drawing.ViewLayout;
 
 public sealed partial class BaseProjectedDrawingArrangeStrategy
@@ -481,74 +481,6 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy
             searchArea.FreeMaxX,
             searchArea.FreeMaxY);
     }
-
-    private static IEnumerable<(double minX, double maxX, double minY, double maxY)> EnumerateBaseViewWindows(
-        double freeMinX,
-        double freeMaxX,
-        double freeMinY,
-        double freeMaxY,
-        ZoneBudgets budgets,
-        bool includeRelaxedCandidates)
-    {
-        foreach (var window in EnumerateBaseViewWindows(
-                     CreateSearchArea(freeMinX, freeMaxX, freeMinY, freeMaxY),
-                     budgets,
-                     includeRelaxedCandidates))
-        {
-            yield return (window.MinX, window.MaxX, window.MinY, window.MaxY);
-        }
-    }
-
-    private static bool TryPlaceBaseViewWithBudgets(
-        IReadOnlyList<ReservedRect> blocked,
-        ViewPlacementSearchArea searchArea,
-        double baseWidth,
-        double baseHeight,
-        ZoneBudgets budgets,
-        double gap,
-        bool includeRelaxedCandidates,
-        out ReservedRect baseRect)
-    {
-        foreach (var window in EnumerateBaseViewWindows(searchArea, budgets, includeRelaxedCandidates))
-        {
-            if (window.MaxX - window.MinX < baseWidth || window.MaxY - window.MinY < baseHeight)
-                continue;
-
-            if (TryFindBaseViewRectInWindow(
-                    blocked,
-                    window,
-                    baseWidth,
-                    baseHeight,
-                    gap,
-                    out baseRect))
-                return true;
-        }
-
-        baseRect = new ReservedRect(0, 0, 0, 0);
-        return false;
-    }
-
-    private static bool TryPlaceBaseViewWithBudgets(
-        IReadOnlyList<ReservedRect> blocked,
-        double freeMinX,
-        double freeMaxX,
-        double freeMinY,
-        double freeMaxY,
-        double baseWidth,
-        double baseHeight,
-        ZoneBudgets budgets,
-        double gap,
-        bool includeRelaxedCandidates,
-        out ReservedRect baseRect)
-        => TryPlaceBaseViewWithBudgets(
-            blocked,
-            CreateSearchArea(freeMinX, freeMaxX, freeMinY, freeMaxY),
-            baseWidth,
-            baseHeight,
-            budgets,
-            gap,
-            includeRelaxedCandidates,
-            out baseRect);
 
     private static bool TryFindBaseViewRectInWindow(
         IReadOnlyList<ReservedRect> blocked,

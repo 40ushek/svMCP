@@ -105,54 +105,6 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy
         }
     }
 
-    private static void TryPlaceDetailViews(
-        DrawingArrangeContext context,
-        IReadOnlyList<DetailRelation> detailRelations,
-        double freeMinX,
-        double freeMaxX,
-        double freeMinY,
-        double freeMaxY,
-        double gap,
-        List<ReservedRect> occupied,
-        List<PlannedPlacement> planned)
-        => TryPlaceDetailViews(
-            context,
-            detailRelations,
-            CreateSearchArea(freeMinX, freeMaxX, freeMinY, freeMaxY),
-            gap,
-            occupied,
-            planned);
-
-    private static bool TryFindDetailRect(
-        ReservedRect ownerRect,
-        double detailWidth,
-        double detailHeight,
-        double offset,
-        ViewPlacementSearchArea searchArea,
-        IReadOnlyList<ReservedRect> occupied,
-        double? anchorX,
-        double? anchorY,
-        out ReservedRect bestRect)
-    {
-        if (!TrySelectDetailPlacementDecision(
-                ownerRect,
-                detailWidth,
-                detailHeight,
-                offset,
-                searchArea,
-                occupied,
-                anchorX,
-                anchorY,
-                out var decision))
-        {
-            bestRect = default!;
-            return false;
-        }
-
-        bestRect = decision.Rect;
-        return true;
-    }
-
     private static bool TrySelectDetailPlacementDecision(
         ReservedRect ownerRect,
         double detailWidth,
@@ -297,28 +249,5 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy
         return decision;
     }
 
-    internal static bool TryFindDetailRect(
-        ReservedRect ownerRect,
-        double detailWidth,
-        double detailHeight,
-        double offset,
-        double freeMinX,
-        double freeMaxX,
-        double freeMinY,
-        double freeMaxY,
-        IReadOnlyList<ReservedRect> occupied,
-        double? anchorX,
-        double? anchorY,
-        out ReservedRect bestRect)
-        => TryFindDetailRect(
-            ownerRect,
-            detailWidth,
-            detailHeight,
-            offset,
-            CreateSearchArea(freeMinX, freeMaxX, freeMinY, freeMaxY),
-            occupied,
-            anchorX,
-            anchorY,
-            out bestRect);
 }
 

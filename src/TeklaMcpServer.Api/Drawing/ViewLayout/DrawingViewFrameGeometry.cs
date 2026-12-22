@@ -116,34 +116,6 @@ internal static class DrawingViewFrameGeometry
         return false;
     }
 
-    public static bool TryGetBoundingRectAtOrigin(
-        View view,
-        double originX,
-        double originY,
-        double width,
-        double height,
-        out ReservedRect rect)
-    {
-        if (TryGetCenterOffsetFromOrigin(view, out var offsetX, out var offsetY))
-        {
-            var centerX = originX + offsetX;
-            var centerY = originY + offsetY;
-            rect = new ReservedRect(
-                centerX - width * 0.5,
-                centerY - height * 0.5,
-                centerX + width * 0.5,
-                centerY + height * 0.5);
-            return true;
-        }
-
-        rect = new ReservedRect(
-            originX - width * 0.5,
-            originY - height * 0.5,
-            originX + width * 0.5,
-            originY + height * 0.5);
-        return true;
-    }
-
     public static bool TryGetCenter(View view, out double centerX, out double centerY)
         => TryGetCenter(view, null, out centerX, out centerY);
 

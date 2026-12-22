@@ -153,22 +153,6 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy
         return true;
     }
 
-    private static bool TryValidateSectionCandidateRect(
-        ReservedRect rect,
-        double freeMinX,
-        double freeMaxX,
-        double freeMinY,
-        double freeMaxY,
-        IReadOnlyList<ReservedRect> occupied,
-        IEnumerable<ReservedRect> proposed,
-        out string reason)
-        => TryValidateSectionCandidateRect(
-            rect,
-            CreateSearchArea(freeMinX, freeMaxX, freeMinY, freeMaxY),
-            occupied,
-            proposed,
-            out reason);
-
     private static void TraceSectionStackAttempt(string axis, RelativePlacement preferredZone, IReadOnlyList<View> sectionViews)
     {
         PerfTrace.Write(
@@ -352,30 +336,6 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy
         return false;
     }
 
-    private static bool TryGetHorizontalSectionPlacementInputs(
-        ReservedRect frontRect,
-        ReservedRect anchorRect,
-        RelativePlacement zone,
-        double width,
-        double height,
-        double gap,
-        double freeMinX,
-        double freeMaxX,
-        out double preferredMinX,
-        out double minY,
-        out double maxY)
-        => TryGetHorizontalSectionPlacementInputs(
-            frontRect,
-            anchorRect,
-            zone,
-            width,
-            height,
-            gap,
-            CreateSearchArea(freeMinX, freeMaxX, 0, 0),
-            out preferredMinX,
-            out minY,
-            out maxY);
-
     private static bool TryCreateVerticalSectionRect(
         ReservedRect frontRect,
         ReservedRect anchorRect,
@@ -413,24 +373,5 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy
         return false;
     }
 
-    private static bool TryCreateVerticalSectionRect(
-        ReservedRect frontRect,
-        ReservedRect anchorRect,
-        RelativePlacement zone,
-        double width,
-        double height,
-        double gap,
-        double freeMinY,
-        double freeMaxY,
-        out ReservedRect rect)
-        => TryCreateVerticalSectionRect(
-            frontRect,
-            anchorRect,
-            zone,
-            width,
-            height,
-            gap,
-            CreateSearchArea(0, 0, freeMinY, freeMaxY),
-            out rect);
 }
 

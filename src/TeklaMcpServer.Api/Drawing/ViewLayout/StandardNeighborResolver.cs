@@ -10,7 +10,6 @@ namespace TeklaMcpServer.Api.Drawing.ViewLayout;
 
 internal static class StandardNeighborResolver
 {
-    private const double AxisAlignmentThreshold = 0.92;
     private const double PositionDominanceRatio = 1.15;
 
     public static NeighborSet Build(
@@ -83,8 +82,8 @@ internal static class StandardNeighborResolver
         if (byViewType != NeighborRole.Unknown)
             return byViewType;
 
-        if (TryGetViewCoordinateSystem(baseView, out var reference)
-            && TryGetViewCoordinateSystem(candidate, out var view))
+        if (SectionPlacementSideResolver.TryGetViewCoordinateSystem(baseView, out var reference, out _)
+            && SectionPlacementSideResolver.TryGetViewCoordinateSystem(candidate, out var view, out _))
         {
             var byCoordinateSystems = ResolveFromCoordinateSystems(reference, view);
             if (byCoordinateSystems != NeighborRole.Unknown)
@@ -95,34 +94,14 @@ internal static class StandardNeighborResolver
     }
 
     internal static NeighborRole ResolveFromCoordinateSystems(CoordinateSystem reference, CoordinateSystem view)
-    {
-        var viewZ = Normalize(TryCross(view.AxisX, view.AxisY));
-        if (viewZ == null)
-            return NeighborRole.Unknown;
-
-        var referenceX = Normalize(reference.AxisX);
-        var referenceY = Normalize(reference.AxisY);
-        if (referenceX == null || referenceY == null)
-            return NeighborRole.Unknown;
-
-        var alignedWithReferenceX = Vector.Dot(viewZ, referenceX);
-        if (Math.Abs(alignedWithReferenceX) >= AxisAlignmentThreshold)
-            return alignedWithReferenceX >= 0 ? NeighborRole.SideLeft : NeighborRole.SideRight;
-
-        var alignedWithReferenceY = Vector.Dot(viewZ, referenceY);
-        if (Math.Abs(alignedWithReferenceY) >= AxisAlignmentThreshold)
-            return alignedWithReferenceY >= 0 ? NeighborRole.Top : NeighborRole.Bottom;
-
-        var referenceZ = Normalize(TryCross(reference.AxisX, reference.AxisY));
-        if (referenceZ == null)
-            return NeighborRole.Unknown;
-
-        var alignedWithReferenceZ = Vector.Dot(viewZ, referenceZ);
-        if (Math.Abs(alignedWithReferenceZ) >= AxisAlignmentThreshold)
-            return alignedWithReferenceZ >= 0 ? NeighborRole.Top : NeighborRole.Bottom;
-
-        return NeighborRole.Unknown;
-    }
+        => SectionPlacementSideResolver.ResolveFromCoordinateSystems(reference, view) switch
+        {
+            SectionPlacementSide.Left => NeighborRole.SideLeft,
+            SectionPlacementSide.Right => NeighborRole.SideRight,
+            SectionPlacementSide.Top => NeighborRole.Top,
+            SectionPlacementSide.Bottom => NeighborRole.Bottom,
+            _ => NeighborRole.Unknown
+        };
 
     private static NeighborRole ResolveFromViewType(View.ViewTypes viewType)
         => viewType switch
@@ -222,55 +201,4 @@ internal static class StandardNeighborResolver
         };
     }
 
-    private static bool TryGetViewCoordinateSystem(View view, out CoordinateSystem coordinateSystem)
-    {
-        coordinateSystem = null!;
-
-        try
-        {
-            if (view.DisplayCoordinateSystem != null)
-            {
-                coordinateSystem = view.DisplayCoordinateSystem;
-                return true;
-            }
-        }
-        catch
-        {
-        }
-
-        try
-        {
-            if (view.ViewCoordinateSystem != null)
-            {
-                coordinateSystem = view.ViewCoordinateSystem;
-                return true;
-            }
-        }
-        catch
-        {
-        }
-
-        return false;
-    }
-
-    private static Vector? TryCross(Vector? axisX, Vector? axisY)
-    {
-        if (axisX == null || axisY == null)
-            return null;
-
-        return axisX.Cross(axisY);
-    }
-
-    private static Vector? Normalize(Vector? vector)
-    {
-        if (vector == null)
-            return null;
-
-        var lengthSquared = (vector.X * vector.X) + (vector.Y * vector.Y) + (vector.Z * vector.Z);
-        if (lengthSquared <= 1e-12)
-            return null;
-
-        return vector.GetNormal();
-    }
 }
-
