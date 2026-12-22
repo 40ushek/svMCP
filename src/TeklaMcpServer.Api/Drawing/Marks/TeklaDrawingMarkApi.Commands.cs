@@ -72,7 +72,8 @@ public sealed partial class TeklaDrawingMarkApi
             contentAttrs.Add("ASSEMBLY_POS");
 
         var unsupported = contentAttrs.Where(static attr => CreatePropertyElement(attr) == null).ToList();
-        if (unsupported.Count > 0)
+        contentAttrs.RemoveAll(unsupported.Contains);
+        if (unsupported.Count > 0 && contentAttrs.Count == 0)
             throw new ArgumentException($"Unsupported content attributes: {string.Join(", ", unsupported)}");
 
         var contentExplicit = contentAttrs.Count > 0;
@@ -154,6 +155,7 @@ public sealed partial class TeklaDrawingMarkApi
 
             return new CreateMarksResult
             {
+                UnsupportedAttributes = unsupported,
                 CreatedCount = createdIds.Count,
                 SkippedCount = skipped,
                 CreatedMarkIds = createdIds,

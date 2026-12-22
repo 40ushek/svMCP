@@ -141,7 +141,8 @@ internal static class DrawingPackingEstimator
 
     /// <summary>
     /// Converts obstacles (sheet coordinates) to packer rectangles (origin at the top left of <paramref name="bin"/>, Y down).
-    /// Items packed with a trailing gap already keep it from obstacles on their right and below;
+    /// Items packed with a trailing gap already keep it from obstacles on their right and below, and the packer's
+    /// bin is larger by that gap, so obstacles just outside <paramref name="bin"/> on those sides still count;
     /// pass <paramref name="itemsCarryGap"/> = false for items inserted at their own size.
     /// </summary>
     internal static IEnumerable<PackedRectangle> CreateBlockedRectangles(
@@ -151,11 +152,12 @@ internal static class DrawingPackingEstimator
         bool itemsCarryGap = true)
     {
         var coveredGap = itemsCarryGap ? 0.0 : gap;
+        var trailingGap = gap - coveredGap;
         foreach (var area in obstacles)
         {
             var minX = System.Math.Max(bin.MinX, area.MinX - coveredGap);
-            var maxX = System.Math.Min(bin.MaxX, area.MaxX + gap);
-            var minY = System.Math.Max(bin.MinY, area.MinY - gap);
+            var maxX = System.Math.Min(bin.MaxX + trailingGap, area.MaxX + gap);
+            var minY = System.Math.Max(bin.MinY - trailingGap, area.MinY - gap);
             var maxY = System.Math.Min(bin.MaxY, area.MaxY + coveredGap);
 
             if (maxX <= minX || maxY <= minY)

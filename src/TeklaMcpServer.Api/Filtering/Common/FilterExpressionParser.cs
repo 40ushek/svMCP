@@ -35,6 +35,11 @@ namespace TeklaMcpServer.Api.Filtering
 			while (Current().Type == TokenType.LogicalOperator)
 			{
 				string opValue = Consume(TokenType.LogicalOperator).Value;
+				// An operator after the last rule links to nothing, with or without parentheses.
+				if (Current().Type == TokenType.CloseParen || Current().Type == TokenType.EOF)
+				{
+					break;
+				}
 				BinaryFilterOperatorType op = ((!(opValue == "OR")) ? BinaryFilterOperatorType.BOOLEAN_AND : BinaryFilterOperatorType.BOOLEAN_OR);
 				operators.Add(op);
 				nodes.Add(ParseTerm());

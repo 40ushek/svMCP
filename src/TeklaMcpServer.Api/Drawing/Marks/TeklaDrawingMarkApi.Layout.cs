@@ -137,7 +137,8 @@ public sealed partial class TeklaDrawingMarkApi
                         SourceDistanceWeight = 1.25,
                         SourceOutsideOwnPartPenalty = 150.0,
                         ForeignPartOverlapPenalty = 250.0,
-                        MaxDistanceFromAnchor = 600.0,
+                        // The gap and candidate offsets grow with the view scale, so the limit has to as well.
+                        MaxDistanceFromAnchor = Math.Max(600.0, 40.0 * marksViewContext.ViewScale),
                         CandidateDistanceMultipliers = new[] { 1.0, 2.0, 4.0, 8.0, 16.0 },
                         LeaderLengthWeight = 15.0,
                         LeaderCrossingPenalty = 500.0,

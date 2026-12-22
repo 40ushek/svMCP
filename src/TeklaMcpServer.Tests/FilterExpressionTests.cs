@@ -76,4 +76,13 @@ public sealed class FilterExpressionTests
     [InlineData("Part|NAME|IS_EQUAL|A;")]
     public void ValidCriteria_BuildSingleRule(string criteria)
         => Assert.Single(FilterHelper.BuildFilterExpressionsWithParentheses(criteria).Cast<object>());
+
+    [Fact]
+    public void ParenthesisedCriteria_IgnoreAnOperatorAfterTheLastRule()
+    {
+        var filter = FilterHelper.BuildFilterExpressionsWithParentheses($"({A}|OR;{B}|OR;)|AND;({C})");
+
+        Assert.Equal(2, filter.Count);
+        Assert.Equal(BinaryFilterOperatorType.BOOLEAN_AND, OperatorOf(filter[0]));
+    }
 }

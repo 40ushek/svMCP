@@ -996,11 +996,13 @@ internal static class ProjectedGroupLayoutPlanner
         PlannerItem item,
         ReservedRect rect)
     {
+        // The packer places items at exactly the gap; rounding must not turn that into an overlap.
+        var requiredGap = Math.Max(0.0, context.Gap - 0.001);
         var others = state.Placements
             .Where(placement => placement.Key != item.Id)
-            .ToDictionary(placement => placement.Key, placement => Inflate(placement.Value.Rect, context.Gap));
+            .ToDictionary(placement => placement.Key, placement => Inflate(placement.Value.Rect, requiredGap));
         foreach (var placed in placedFallbacks)
-            others[placed.Item.Id] = Inflate(placed.Rect, context.Gap);
+            others[placed.Item.Id] = Inflate(placed.Rect, requiredGap);
 
         return ViewPlacementValidator.Validate(
             rect,

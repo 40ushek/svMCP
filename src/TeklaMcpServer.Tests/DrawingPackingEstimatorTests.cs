@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using TeklaMcpServer.Api.Drawing;
 using TeklaMcpServer.Api.Drawing.ViewLayout;
 using Xunit;
@@ -81,5 +82,20 @@ public sealed class DrawingPackingEstimatorTests
         Assert.Equal(35, blocked.Y, 6);
         Assert.Equal(30, blocked.Width, 6);
         Assert.Equal(30, blocked.Height, 6);
+    }
+
+    [Fact]
+    public void CreateBlockedRectangles_CountsObstaclesInsideTheTrailingGapOfTheBin()
+    {
+        // 2 mm to the right of the bin and 2 mm below it, with a 5 mm gap.
+        ReservedRect[] obstacles = [new(102, 40, 120, 60), new(40, -20, 60, -2)];
+
+        var blocked = DrawingPackingEstimator
+            .CreateBlockedRectangles(new ReservedRect(0, 0, 100, 100), obstacles, gap: 5)
+            .ToList();
+
+        Assert.Equal(2, blocked.Count);
+        Assert.Equal((102.0, 3.0), (blocked[0].X, blocked[0].Width));
+        Assert.Equal((102.0, 3.0), (blocked[1].Y, blocked[1].Height));
     }
 }

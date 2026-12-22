@@ -1384,17 +1384,8 @@ public sealed partial class TeklaDrawingViewApi
 
             if (!optimalScale.HasValue)
             {
-                foreach (var v in DrawingViewLookup.Enumerate(activeDrawing))
-                {
-                    if (allowTeklaMutation && layoutWorkspace.OriginalScalesById.TryGetValue(v.GetIdentifier().ID, out var orig))
-                    {
-                        v.Attributes.Scale = orig;
-                        v.Modify();
-                    }
-                }
-
                 if (allowTeklaMutation)
-                    activeDrawing.CommitChanges();
+                    RestoreOriginalScales(activeDrawing, layoutWorkspace);
                 TraceScaleDecision(
                     scalePolicy,
                     applyMode,
@@ -1483,10 +1474,20 @@ public sealed partial class TeklaDrawingViewApi
         }
 
         var arrangeSw = Stopwatch.StartNew();
-        var arranged = arrangedViews.Count == 0
-            ? new List<ArrangedView>()
-            : _arrangementSelector.Arrange(
-                new DrawingArrangeContext(activeDrawing, layoutWorkspace, arrangedViews, gap, applyChanges: allowTeklaMutation));
+        List<ArrangedView> arranged;
+        try
+        {
+            arranged = arrangedViews.Count == 0
+                ? new List<ArrangedView>()
+                : _arrangementSelector.Arrange(
+                    new DrawingArrangeContext(activeDrawing, layoutWorkspace, arrangedViews, gap, applyChanges: allowTeklaMutation));
+        }
+        catch when (allowTeklaMutation)
+        {
+            // The selected scale is already committed; do not leave it behind without a layout.
+            RestoreOriginalScales(activeDrawing, layoutWorkspace);
+            throw;
+        }
         arrangeSw.Stop();
         arrangeMs = arrangeSw.ElapsedMilliseconds;
 
@@ -1520,8 +1521,11 @@ public sealed partial class TeklaDrawingViewApi
                         "view_frame_offset_skip",
                         0,
                         $"view={arranged[i].Id} reason=implausible offset=({corrX:F2},{corrY:F2}) limit={maxPlausibleCorrection:F2}");
-                    // Report where the strategy really put the view: arranged[i] still holds the frame centre.
-                    if (allowTeklaMutation && v.Origin != null)
+                    // arranged[i] still holds the frame centre: report where the strategy put the view,
+                    // or in a preview where it would put it.
+                    if (!allowTeklaMutation)
+                        arranged[i] = arranged[i].WithOrigin(arranged[i].OriginX - corrX, arranged[i].OriginY - corrY);
+                    else if (v.Origin != null)
                         arranged[i] = arranged[i].WithOrigin(v.Origin.X, v.Origin.Y);
                     continue;
                 }
@@ -1869,6 +1873,20 @@ public sealed partial class TeklaDrawingViewApi
             .Where(static gap => gap > 0)
             .DefaultIfEmpty(fallbackGap)
             .Max();
+
+    private static void RestoreOriginalScales(Tekla.Structures.Drawing.Drawing drawing, DrawingLayoutWorkspace workspace)
+    {
+        foreach (var view in DrawingViewLookup.Enumerate(drawing))
+        {
+            if (!workspace.OriginalScalesById.TryGetValue(view.GetIdentifier().ID, out var scale))
+                continue;
+
+            view.Attributes.Scale = scale;
+            view.Modify();
+        }
+
+        drawing.CommitChanges();
+    }
 
     /// <summary>Planned views by id for a preview; null when the views were really moved and Tekla knows their place.</summary>
     private static IReadOnlyDictionary<int, ArrangedView>? CreatePlannedLookup(

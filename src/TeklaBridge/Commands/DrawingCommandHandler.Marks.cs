@@ -360,6 +360,7 @@ internal sealed partial class DrawingCommandHandler
             skippedCount = result.SkippedCount,
             createdMarkIds = result.CreatedMarkIds,
             modifyFailedMarkIds = result.ModifyFailedMarkIds,
+            unsupportedAttributes = result.UnsupportedAttributes,
             attributesLoaded = result.AttributesLoaded
         });
     }

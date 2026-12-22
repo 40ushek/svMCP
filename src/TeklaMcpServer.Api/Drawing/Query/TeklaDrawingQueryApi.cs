@@ -234,6 +234,8 @@ public sealed class TeklaDrawingQueryApi : IDrawingQueryApi
 
     public DrawingOperationResult UpdateDrawing(Guid drawingGuid)
     {
+        // Drawings may have been changed or deleted in Tekla since the cache was built.
+        InvalidateDrawingCache();
         var drawingHandler = new DrawingHandler();
         var drawing = FindDrawingByGuid(drawingHandler, drawingGuid);
         if (drawing == null)
@@ -258,6 +260,8 @@ public sealed class TeklaDrawingQueryApi : IDrawingQueryApi
 
     public DrawingOperationResult DeleteDrawing(Guid drawingGuid)
     {
+        // Drawings may have been changed or deleted in Tekla since the cache was built.
+        InvalidateDrawingCache();
         var drawingHandler = new DrawingHandler();
         var drawing = FindDrawingByGuid(drawingHandler, drawingGuid);
         if (drawing == null)
