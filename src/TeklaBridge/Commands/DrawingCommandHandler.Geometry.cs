@@ -265,7 +265,7 @@ internal sealed partial class DrawingCommandHandler
             });
         }
 
-        var overlayResult = debugOverlayApi.DrawOverlay(JsonSerializer.Serialize(request));
+        var overlayResult = debugOverlayApi.DrawOverlay(request);
         WriteJson(new
         {
             group = overlayResult.Group,
@@ -280,10 +280,10 @@ internal sealed partial class DrawingCommandHandler
         return true;
     }
 
-    private bool HandleDrawSelectedMarkTextBoxes(TeklaDrawingDebugOverlayApi debugOverlayApi)
+    private bool TryGetSingleSelectedMark(out Mark mark, out ViewBase view)
     {
-        if (!EnsureActiveDrawing())
-            return true;
+        mark = null!;
+        view = null!;
 
         var drawingHandler = new DrawingHandler();
         var selectedMarks = new List<Mark>();
@@ -297,16 +297,27 @@ internal sealed partial class DrawingCommandHandler
         if (selectedMarks.Count != 1)
         {
             WriteError($"Expected exactly 1 selected mark, got {selectedMarks.Count}");
-            return true;
+            return false;
         }
 
-        var mark = selectedMarks[0];
-        var view = mark.GetView();
+        mark = selectedMarks[0];
+        view = mark.GetView();
         if (view == null)
         {
             WriteError($"Selected mark {mark.GetIdentifier().ID} has no owner view");
-            return true;
+            return false;
         }
+
+        return true;
+    }
+
+    private bool HandleDrawSelectedMarkTextBoxes(TeklaDrawingDebugOverlayApi debugOverlayApi)
+    {
+        if (!EnsureActiveDrawing())
+            return true;
+
+        if (!TryGetSingleSelectedMark(out var mark, out var view))
+            return true;
 
         var textBoxes = CollectMarkTextBoxes(mark);
         var request = new DrawingDebugOverlayRequest
@@ -330,7 +341,7 @@ internal sealed partial class DrawingCommandHandler
             });
         }
 
-        var overlayResult = debugOverlayApi.DrawOverlay(JsonSerializer.Serialize(request));
+        var overlayResult = debugOverlayApi.DrawOverlay(request);
         WriteJson(new
         {
             markId = mark.GetIdentifier().ID,
@@ -367,28 +378,8 @@ internal sealed partial class DrawingCommandHandler
         if (!EnsureActiveDrawing())
             return true;
 
-        var drawingHandler = new DrawingHandler();
-        var selectedMarks = new List<Mark>();
-        var selected = drawingHandler.GetDrawingObjectSelector().GetSelected();
-        while (selected.MoveNext())
-        {
-            if (selected.Current is Mark selectedMark)
-                selectedMarks.Add(selectedMark);
-        }
-
-        if (selectedMarks.Count != 1)
-        {
-            WriteError($"Expected exactly 1 selected mark, got {selectedMarks.Count}");
+        if (!TryGetSingleSelectedMark(out var mark, out var view))
             return true;
-        }
-
-        var mark = selectedMarks[0];
-        var view = mark.GetView();
-        if (view == null)
-        {
-            WriteError($"Selected mark {mark.GetIdentifier().ID} has no owner view");
-            return true;
-        }
 
         var resolved = MarkGeometryHelper.Build(mark, _model, view.GetIdentifier().ID);
         var corners = resolved.Corners
@@ -412,7 +403,7 @@ internal sealed partial class DrawingCommandHandler
             }
         };
 
-        var overlayResult = debugOverlayApi.DrawOverlay(JsonSerializer.Serialize(request));
+        var overlayResult = debugOverlayApi.DrawOverlay(request);
         WriteJson(new
         {
             markId = mark.GetIdentifier().ID,
@@ -441,35 +432,8 @@ internal sealed partial class DrawingCommandHandler
         if (!EnsureActiveDrawing())
             return true;
 
-        var drawingHandler = new DrawingHandler();
-        var activeDrawing = drawingHandler.GetActiveDrawing();
-        if (activeDrawing == null)
-        {
-            WriteError("No drawing is currently open");
+        if (!TryGetSingleSelectedMark(out var mark, out var view))
             return true;
-        }
-
-        var selectedMarks = new List<Mark>();
-        var selected = drawingHandler.GetDrawingObjectSelector().GetSelected();
-        while (selected.MoveNext())
-        {
-            if (selected.Current is Mark selectedMark)
-                selectedMarks.Add(selectedMark);
-        }
-
-        if (selectedMarks.Count != 1)
-        {
-            WriteError($"Expected exactly 1 selected mark, got {selectedMarks.Count}");
-            return true;
-        }
-
-        var mark = selectedMarks[0];
-        var view = mark.GetView();
-        if (view == null)
-        {
-            WriteError($"Selected mark {mark.GetIdentifier().ID} has no owner view");
-            return true;
-        }
 
         int? modelId = null;
         var related = mark.GetRelatedObjects();
@@ -571,7 +535,7 @@ internal sealed partial class DrawingCommandHandler
             }
         };
 
-        var overlayResult = debugOverlayApi.DrawOverlay(JsonSerializer.Serialize(request));
+        var overlayResult = debugOverlayApi.DrawOverlay(request);
         WriteJson(new
         {
             markId = mark.GetIdentifier().ID,

@@ -131,7 +131,7 @@ namespace TeklaMcpServer.Api.Filtering
 			BinaryFilterOperatorType? logicalOp = null;
 			if (components.Length > 4)
 			{
-				string opStr = components[4].ToUpper();
+				string opStr = components[4].ToUpperInvariant();
 				logicalOp = ((!(opStr == "OR")) ? BinaryFilterOperatorType.BOOLEAN_AND : BinaryFilterOperatorType.BOOLEAN_OR);
 			}
 			return (node: node, logicalOp: logicalOp);

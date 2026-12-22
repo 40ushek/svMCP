@@ -83,7 +83,7 @@ internal static class DimensionTextBoxContextLoader
         }
     }
 
-    private static List<AABB> ReadVisibleAreaRestrictionBoxes(View view)
+    public static List<AABB> ReadVisibleAreaRestrictionBoxes(View view)
     {
         var result = new List<AABB>();
         var boxes = view.GetVisibleAreaRestrictionBoxes();

@@ -79,8 +79,8 @@ public static partial class ModelTools
     }
 
     [McpServerTool, Description(
-        "Draw a developer debug geometry overlay for all currently selected drawing marks using resolved mark geometry. " +
-        "Requires one or more selected Marks. For each mark draws a green polygon, a yellow center cross, and for axis-based marks also a cyan axis line.")]
+        "Draw a developer debug geometry overlay for the currently selected drawing mark using resolved mark geometry. " +
+        "Requires exactly one selected Mark. Draws a green mark polygon, a yellow center cross, and a cyan axis line of the related part.")]
     public static string DrawSelectedMarkPartAxisGeometry()
     {
         return RunBridge("draw_selected_mark_part_axis_geometry");

@@ -62,6 +62,9 @@ internal static class MarkBoxDrawer
 
         var view = part.GetView() as View;
         var viewCs = view?.ViewCoordinateSystem;
+        if (viewCs == null)
+            return _dirX;
+
         var viewNormal = viewCs.AxisX.Cross(viewCs.AxisY);
         var viewPlane = new GeometricPlane(viewCs);
 

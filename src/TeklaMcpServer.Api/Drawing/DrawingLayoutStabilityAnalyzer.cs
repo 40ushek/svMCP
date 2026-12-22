@@ -132,7 +132,7 @@ internal sealed class DrawingLayoutStabilityAnalyzer
             if (distance >= effectiveOptions.MovementTolerance)
             {
                 report.MovedCount++;
-                report.Diagnostics.Add($"layout-stability:moved:view={viewId}:distance={distance:0.###}");
+                report.Diagnostics.Add(FormattableString.Invariant($"layout-stability:moved:view={viewId}:distance={distance:0.###}"));
             }
 
             if (Math.Abs(second.Scale - first.Scale) >= effectiveOptions.ScaleTolerance)
@@ -145,11 +145,11 @@ internal sealed class DrawingLayoutStabilityAnalyzer
         report.MaxOriginDelta = distances.Count == 0 ? 0.0 : distances.Max();
         report.AverageOriginDelta = distances.Count == 0 ? 0.0 : distances.Average();
         if (Math.Abs(report.ScoreDelta) > effectiveOptions.ScoreTolerance)
-            report.Diagnostics.Add($"layout-stability:score-delta={report.ScoreDelta:0.###}");
+            report.Diagnostics.Add(FormattableString.Invariant($"layout-stability:score-delta={report.ScoreDelta:0.###}"));
         if (report.ViewOverlapAreaDelta > effectiveOptions.OverlapAreaTolerance)
-            report.Diagnostics.Add($"layout-stability:view-overlap-increased:area={report.ViewOverlapAreaDelta:0.###}");
+            report.Diagnostics.Add(FormattableString.Invariant($"layout-stability:view-overlap-increased:area={report.ViewOverlapAreaDelta:0.###}"));
         if (report.ReservedOverlapAreaDelta > effectiveOptions.OverlapAreaTolerance)
-            report.Diagnostics.Add($"layout-stability:reserved-overlap-increased:area={report.ReservedOverlapAreaDelta:0.###}");
+            report.Diagnostics.Add(FormattableString.Invariant($"layout-stability:reserved-overlap-increased:area={report.ReservedOverlapAreaDelta:0.###}"));
 
         report.IsStable =
             report.SameDrawing &&
@@ -165,7 +165,12 @@ internal sealed class DrawingLayoutStabilityAnalyzer
     }
 
     private static string ResolveDrawingGuid(DrawingContext first, DrawingContext second)
-        => second.Drawing?.Guid?.Trim() ?? first.Drawing?.Guid?.Trim() ?? string.Empty;
+    {
+        var secondGuid = second.Drawing?.Guid?.Trim();
+        return string.IsNullOrWhiteSpace(secondGuid)
+            ? first.Drawing?.Guid?.Trim() ?? string.Empty
+            : secondGuid!;
+    }
 
     private static bool HaveSameDrawingGuid(DrawingContext first, DrawingContext second)
     {

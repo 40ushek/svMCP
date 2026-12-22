@@ -20,17 +20,16 @@ public sealed class TeklaDrawingDebugOverlayApi : IDrawingDebugOverlayApi
     };
 
     public DrawingDebugOverlayResult DrawOverlay(string requestJson)
+        => DrawOverlay(JsonSerializer.Deserialize<DrawingDebugOverlayRequest>(requestJson ?? string.Empty, JsonOptions)
+            ?? throw new InvalidOperationException("Invalid debug overlay request JSON."));
+
+    public DrawingDebugOverlayResult DrawOverlay(DrawingDebugOverlayRequest request)
     {
         var activeDrawing = new DrawingHandler().GetActiveDrawing();
         if (activeDrawing == null)
             throw new DrawingNotOpenException();
 
-        var request = JsonSerializer.Deserialize<DrawingDebugOverlayRequest>(requestJson ?? string.Empty, JsonOptions)
-            ?? throw new InvalidOperationException("Invalid debug overlay request JSON.");
-
-        if (request.Shapes.Count == 0)
-            return new DrawingDebugOverlayResult { Group = request.Group };
-
+        request.Group = NormalizeGroup(request.Group);
         var result = new DrawingDebugOverlayResult { Group = request.Group };
         if (request.ClearGroupFirst)
         {
@@ -62,7 +61,7 @@ public sealed class TeklaDrawingDebugOverlayApi : IDrawingDebugOverlayApi
             throw new DrawingNotOpenException();
 
         var clearedCount = 0;
-        string normalizedGroup = string.IsNullOrWhiteSpace(group) ? string.Empty : group!.Trim();
+        var normalizedGroup = NormalizeGroup(group);
         var objects = activeDrawing.GetSheet().GetAllObjects();
         while (objects.MoveNext())
         {
@@ -199,6 +198,8 @@ public sealed class TeklaDrawingDebugOverlayApi : IDrawingDebugOverlayApi
 
         return list;
     }
+
+    private static string NormalizeGroup(string? group) => (group ?? string.Empty).Trim();
 
     private static void TagOverlayObject(Tekla.Structures.Drawing.DrawingObject drawingObject, string group, string kind)
     {

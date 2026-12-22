@@ -72,7 +72,7 @@ public sealed class DrawingLayoutRegressionCaseEvaluatorTests
         string note,
         DrawingContext after)
     {
-        var before = CreateContext(after.Drawing.Guid, originX: 0);
+        var before = CreateContext(after.Drawing.Guid!, originX: 0);
         return new DrawingCaseSnapshotWriter().Save(
             rootDirectory,
             note,

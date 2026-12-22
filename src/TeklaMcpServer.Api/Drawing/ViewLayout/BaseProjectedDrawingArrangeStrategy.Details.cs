@@ -145,7 +145,7 @@ public sealed partial class BaseProjectedDrawingArrangeStrategy
                 anchorY,
                 out var decision))
         {
-            bestRect = default;
+            bestRect = default!;
             return false;
         }
 

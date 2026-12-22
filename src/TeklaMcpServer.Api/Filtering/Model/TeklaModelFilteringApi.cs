@@ -2,7 +2,6 @@ using System;
 using System.Collections;
 using Tekla.Structures.Model;
 using TsModel = Tekla.Structures.Model.Model;
-using TsConnection = Tekla.Structures.Model.Connection;
 
 namespace TeklaMcpServer.Api.Filtering;
 
@@ -20,8 +19,7 @@ public sealed class TeklaModelFilteringApi : IModelFilteringApi
         var criteria = (filter.ObjectType ?? string.Empty).Trim();
         var result = new FilteredModelObjectsResult
         {
-            ObjectType = criteria,
-            SelectionApplied = filter.SelectMatches
+            ObjectType = criteria
         };
 
         if (string.IsNullOrWhiteSpace(criteria))
@@ -70,7 +68,7 @@ public sealed class TeklaModelFilteringApi : IModelFilteringApi
         result.Count = result.ObjectIds.Count;
 
         if (filter.SelectMatches && result.Count > 0)
-            new Tekla.Structures.Model.UI.ModelObjectSelector().Select(matches);
+            result.SelectionApplied = new Tekla.Structures.Model.UI.ModelObjectSelector().Select(matches);
 
         return result;
     }

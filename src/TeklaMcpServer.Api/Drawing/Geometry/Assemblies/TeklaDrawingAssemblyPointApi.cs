@@ -68,7 +68,7 @@ public sealed class TeklaDrawingAssemblyPointApi : IDrawingAssemblyPointApi
         var maxY = bboxMax[1];
         var centerX = (minX + maxX) / 2.0;
         var centerY = (minY + maxY) / 2.0;
-        var centerZ = GetMidpointCoordinate(bboxMin, bboxMax, 2);
+        var centerZ = DrawingPointMath.GetMidpointCoordinate(bboxMin, bboxMax, 2);
 
         AddPoint(points, DrawingAssemblyPointKind.Center, DrawingAssemblyPointSourceKind.Assembly, assemblyId, [centerX, centerY, centerZ]);
         AddPoint(points, DrawingAssemblyPointKind.Left, DrawingAssemblyPointSourceKind.Assembly, assemblyId, [minX, centerY, centerZ]);
@@ -87,7 +87,7 @@ public sealed class TeklaDrawingAssemblyPointApi : IDrawingAssemblyPointApi
         AddPoint(points, DrawingAssemblyPointKind.MainPartBboxMin, DrawingAssemblyPointSourceKind.MainPart, mainPart.ModelId, mainPart.Solid.BboxMin);
         AddPoint(points, DrawingAssemblyPointKind.MainPartBboxMax, DrawingAssemblyPointSourceKind.MainPart, mainPart.ModelId, mainPart.Solid.BboxMax);
 
-        var center = TryCreateCenterPoint(mainPart.Solid.BboxMin, mainPart.Solid.BboxMax);
+        var center = DrawingPointMath.CreateCenterPoint(mainPart.Solid.BboxMin, mainPart.Solid.BboxMax);
         AddPoint(points, DrawingAssemblyPointKind.MainPartCenter, DrawingAssemblyPointSourceKind.MainPart, mainPart.ModelId, center);
     }
 
@@ -95,7 +95,7 @@ public sealed class TeklaDrawingAssemblyPointApi : IDrawingAssemblyPointApi
     {
         foreach (var part in geometry.PartMembers)
         {
-            var center = TryCreateCenterPoint(part.Solid.BboxMin, part.Solid.BboxMax);
+            var center = DrawingPointMath.CreateCenterPoint(part.Solid.BboxMin, part.Solid.BboxMax);
             AddPoint(points, DrawingAssemblyPointKind.MemberPartCenter, part.IsMainPart ? DrawingAssemblyPointSourceKind.MainPart : DrawingAssemblyPointSourceKind.Part, part.ModelId, center);
         }
     }
@@ -149,26 +149,6 @@ public sealed class TeklaDrawingAssemblyPointApi : IDrawingAssemblyPointApi
         var farthestPair = FarthestPointPair.Find(hull);
         AddPoint(points, DrawingAssemblyPointKind.ExtremeStart, DrawingAssemblyPointSourceKind.Assembly, assemblyId, [farthestPair.First.X, farthestPair.First.Y, farthestPair.First.Z]);
         AddPoint(points, DrawingAssemblyPointKind.ExtremeEnd, DrawingAssemblyPointSourceKind.Assembly, assemblyId, [farthestPair.Second.X, farthestPair.Second.Y, farthestPair.Second.Z]);
-    }
-
-    private static double[] TryCreateCenterPoint(double[] bboxMin, double[] bboxMax)
-    {
-        if (bboxMin.Length < 2 || bboxMax.Length < 2)
-            return [];
-
-        return
-        [
-            GetMidpointCoordinate(bboxMin, bboxMax, 0),
-            GetMidpointCoordinate(bboxMin, bboxMax, 1),
-            GetMidpointCoordinate(bboxMin, bboxMax, 2)
-        ];
-    }
-
-    private static double GetMidpointCoordinate(double[] first, double[] second, int index)
-    {
-        var firstValue = first.Length > index ? first[index] : 0.0;
-        var secondValue = second.Length > index ? second[index] : firstValue;
-        return (firstValue + secondValue) / 2.0;
     }
 
     private static void AddPoint(

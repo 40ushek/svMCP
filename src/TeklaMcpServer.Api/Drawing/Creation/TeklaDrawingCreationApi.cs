@@ -78,7 +78,7 @@ public sealed class TeklaDrawingCreationApi : IDrawingCreationApi
         var drawingHandler = new DrawingHandler();
         var activeDrawing = drawingHandler.GetActiveDrawing();
         if (activeDrawing != null)
-            drawingHandler.CloseActiveDrawing();
+            drawingHandler.CloseActiveDrawing(true);
     }
 
     private static DrawingCreationResult FinalizeCreation(
@@ -103,6 +103,13 @@ public sealed class TeklaDrawingCreationApi : IDrawingCreationApi
             DrawingProperties = string.IsNullOrWhiteSpace(drawingProperties) ? "standard" : drawingProperties
         };
     }
+
+    internal static string EscapeCSharpString(string value)
+        => value
+            .Replace("\\", "\\\\")
+            .Replace("\"", "\\\"")
+            .Replace("\r", "\\r")
+            .Replace("\n", "\\n");
 
     private static bool CreateGaDrawingViaMacro(string viewName, string gaAttribute, bool openGaDrawing, out string error)
     {
@@ -130,9 +137,9 @@ public sealed class TeklaDrawingCreationApi : IDrawingCreationApi
 
         var macroName = $"_tmp_ga_{Guid.NewGuid():N}.cs";
         var macroPath = Path.Combine(modelingDir, macroName);
-        var safeViewName = viewName.Replace("\\", "\\\\").Replace("\"", "\\\"");
+        var safeViewName = EscapeCSharpString(viewName);
         var attrLine = string.IsNullOrWhiteSpace(gaAttribute) ? string.Empty
-            : $"            akit.ValueChange(\"Create GA-drawing\", \"dia_attr_name\", \"{gaAttribute}\");{Environment.NewLine}";
+            : $"            akit.ValueChange(\"Create GA-drawing\", \"dia_attr_name\", \"{EscapeCSharpString(gaAttribute)}\");{Environment.NewLine}";
         var openFlag = openGaDrawing ? "1" : "0";
 
         var macroSource =

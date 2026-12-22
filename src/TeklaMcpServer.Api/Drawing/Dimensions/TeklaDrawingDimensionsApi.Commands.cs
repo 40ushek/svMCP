@@ -454,7 +454,7 @@ public sealed partial class TeklaDrawingDimensionsApi
                 };
             }
 
-            var overlayResult = overlayApi.DrawOverlay(JsonSerializer.Serialize(request));
+            var overlayResult = overlayApi.DrawOverlay(request);
             return new DrawDimensionTextBoxesResult
             {
                 Group = overlayResult.Group,
@@ -671,7 +671,7 @@ public sealed partial class TeklaDrawingDimensionsApi
                 };
             }
 
-            var overlayResult = overlayApi.DrawOverlay(JsonSerializer.Serialize(request));
+            var overlayResult = overlayApi.DrawOverlay(request);
             return new DrawAngleDimensionDebugGeometryResult
             {
                 Group = overlayResult.Group,

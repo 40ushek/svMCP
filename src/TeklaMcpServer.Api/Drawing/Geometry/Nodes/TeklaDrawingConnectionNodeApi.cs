@@ -172,30 +172,10 @@ public sealed class TeklaDrawingConnectionNodeApi : IDrawingConnectionNodeApi
             Name = part.Name,
             Profile = part.Profile,
             Material = part.Material,
-            Center = CreateCenterPoint(part.Solid.BboxMin, part.Solid.BboxMax),
+            Center = DrawingPointMath.CreateCenterPoint(part.Solid.BboxMin, part.Solid.BboxMax),
             BboxMin = CloneOrEmpty(part.Solid.BboxMin),
             BboxMax = CloneOrEmpty(part.Solid.BboxMax)
         };
-    }
-
-    private static double[] CreateCenterPoint(double[] bboxMin, double[] bboxMax)
-    {
-        if (bboxMin.Length < 2 || bboxMax.Length < 2)
-            return [];
-
-        return
-        [
-            GetMidpointCoordinate(bboxMin, bboxMax, 0),
-            GetMidpointCoordinate(bboxMin, bboxMax, 1),
-            GetMidpointCoordinate(bboxMin, bboxMax, 2)
-        ];
-    }
-
-    private static double GetMidpointCoordinate(double[] first, double[] second, int index)
-    {
-        var firstValue = first.Length > index ? first[index] : 0.0;
-        var secondValue = second.Length > index ? second[index] : firstValue;
-        return (firstValue + secondValue) / 2.0;
     }
 
     private static DrawingLineInfo? CopyLine(DrawingLineInfo? line)

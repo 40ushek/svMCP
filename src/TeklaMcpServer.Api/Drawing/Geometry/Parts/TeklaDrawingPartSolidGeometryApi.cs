@@ -24,23 +24,13 @@ public sealed class TeklaDrawingPartSolidGeometryApi : IDrawingPartSolidGeometry
         if (activeDrawing == null)
             return Fail(viewId, modelId, "No drawing is currently open.");
 
-        View? view = null;
-        var viewEnumerator = activeDrawing.GetSheet().GetViews();
-        while (viewEnumerator.MoveNext())
-        {
-            if (viewEnumerator.Current is View candidate && candidate.GetIdentifier().ID == viewId)
-            {
-                view = candidate;
-                break;
-            }
-        }
-
+        var view = DrawingViewLookup.Find(activeDrawing, viewId);
         if (view == null)
             return Fail(viewId, modelId, $"View {viewId} not found in active drawing.");
 
         var workPlaneHandler = _model.GetWorkPlaneHandler();
         var originalPlane = workPlaneHandler.GetCurrentTransformationPlane();
-        workPlaneHandler.SetCurrentTransformationPlane(new TransformationPlane(view.DisplayCoordinateSystem));
+        workPlaneHandler.SetCurrentTransformationPlane(new TransformationPlane(view.ViewCoordinateSystem));
 
         try
         {
@@ -131,7 +121,7 @@ public sealed class TeklaDrawingPartSolidGeometryApi : IDrawingPartSolidGeometry
     {
         for (var i = 0; i < vertices.Count; i++)
         {
-            if (SamePoint(vertices[i].Point, point))
+            if (TeklaDrawingPartGeometryApi.SamePoint(vertices[i].Point, point))
                 return vertices[i].Index;
         }
 
@@ -142,17 +132,6 @@ public sealed class TeklaDrawingPartSolidGeometryApi : IDrawingPartSolidGeometry
             Point = [point.X, point.Y, point.Z]
         });
         return index;
-    }
-
-    private static bool SamePoint(double[] point, Point candidate)
-    {
-        const double epsilon = 0.0001;
-        if (point.Length < 3)
-            return false;
-
-        return System.Math.Abs(point[0] - candidate.X) <= epsilon
-            && System.Math.Abs(point[1] - candidate.Y) <= epsilon
-            && System.Math.Abs(point[2] - candidate.Z) <= epsilon;
     }
 
     private static PartSolidGeometryInViewResult Fail(int viewId, int modelId, string error) =>

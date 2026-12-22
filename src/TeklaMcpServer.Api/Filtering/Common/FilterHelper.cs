@@ -42,23 +42,28 @@ namespace TeklaMcpServer.Api.Filtering
 			string[] array = ruleStrings;
 			foreach (string ruleString in array)
 			{
+				if (string.IsNullOrWhiteSpace(ruleString))
+				{
+					continue;
+				}
 				string[] components = (from s in ruleString.Split('|')
 					select s.Trim()).ToArray();
-				if (components.Length >= 4)
+				if (components.Length < 4)
 				{
-					JsonObject expressionObject = new JsonObject
-					{
-						["category"] = components[0],
-						["property"] = components[1],
-						["operator"] = components[2],
-						["value"] = components[3]
-					};
-					if (components.Length > 4)
-					{
-						expressionObject["logicalOperator"] = components[4];
-					}
-					expressionsArray.Add(expressionObject);
+					throw new FilterExpressionException("Invalid expression format: " + ruleString);
 				}
+				JsonObject expressionObject = new JsonObject
+				{
+					["category"] = components[0],
+					["property"] = components[1],
+					["operator"] = components[2],
+					["value"] = components[3]
+				};
+				if (components.Length > 4)
+				{
+					expressionObject["logicalOperator"] = components[4];
+				}
+				expressionsArray.Add(expressionObject);
 			}
 			return expressionsArray;
 		}
@@ -131,11 +136,13 @@ namespace TeklaMcpServer.Api.Filtering
 				string property = expression["property"].ToString()!;
 				string operatorStr = expression["operator"].ToString()!;
 				string value = expression["value"].ToString()!;
+				// Tekla applies an item's operator between that item and the NEXT one.
 				BinaryFilterOperatorType logicalOp = BinaryFilterOperatorType.BOOLEAN_AND;
-				if (i > 0 && expression.ContainsKey("logicalOperator"))
+				if (i < expressionList.Count - 1
+					&& expression.TryGetValue("logicalOperator", out var logicalOpValue)
+					&& string.Equals(logicalOpValue?.ToString(), "OR", StringComparison.OrdinalIgnoreCase))
 				{
-					string logicalOpStr = expression["logicalOperator"].ToString()!;
-					logicalOp = ((!(logicalOpStr == "OR")) ? BinaryFilterOperatorType.BOOLEAN_AND : BinaryFilterOperatorType.BOOLEAN_OR);
+					logicalOp = BinaryFilterOperatorType.BOOLEAN_OR;
 				}
 				BinaryFilterExpression filterExpression = CreateFilterExpression(category, property, operatorStr, value);
 				if (filterExpression == null)
@@ -154,17 +161,14 @@ namespace TeklaMcpServer.Api.Filtering
 			{
 				if (category == "Template")
 				{
-					if (double.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out var parsedValue))
+					if (!IsStringOnlyOperator(operatorStr) && double.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out var parsedValue))
 					{
 						TemplateFilterExpressions.CustomNumber typeExpr = new TemplateFilterExpressions.CustomNumber(property);
 						NumericConstantFilterExpression numValue = new NumericConstantFilterExpression(parsedValue);
 						NumericOperatorType numOp = GetNumericOperator(operatorStr);
 						return new BinaryFilterExpression(typeExpr, numOp, numValue);
 					}
-					TemplateFilterExpressions.CustomString templateExpr = new TemplateFilterExpressions.CustomString(property);
-					StringConstantFilterExpression stringValue = new StringConstantFilterExpression(value);
-					StringOperatorType stringOp = GetStringOperator(operatorStr);
-					return new BinaryFilterExpression(templateExpr, stringOp, stringValue);
+					return CreateStringExpression(new TemplateFilterExpressions.CustomString(property), operatorStr, value);
 				}
 				switch (category)
 				{
@@ -216,370 +220,126 @@ namespace TeklaMcpServer.Api.Filtering
 
 		private static BinaryFilterExpression CreateObjectFilterExpression(string property, string operatorStr, string value)
 		{
-			switch (property.ToLower())
+			switch (property.ToLowerInvariant())
 			{
 			case "object type":
 			case "type":
-			{
-				ObjectFilterExpressions.Type typeExpr = new ObjectFilterExpressions.Type();
-				NumericConstantFilterExpression numValue = new NumericConstantFilterExpression(GetObjectTypeNumericValue(value));
-				NumericOperatorType numOp = GetNumericOperator(operatorStr);
-				return new BinaryFilterExpression(typeExpr, numOp, numValue);
-			}
+				return CreateObjectTypeExpression(new ObjectFilterExpressions.Type(), operatorStr, value);
 			case "guid":
-			{
-				ObjectFilterExpressions.Guid guidExpr = new ObjectFilterExpressions.Guid();
-				StringConstantFilterExpression guidValue = new StringConstantFilterExpression(value);
-				StringOperatorType guidOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(guidExpr, guidOp, guidValue);
-			}
+				return CreateStringExpression(new ObjectFilterExpressions.Guid(), operatorStr, value);
 			case "idnumber":
 			case "id number":
-				try
-				{
-					ObjectFilterExpressions.IdNumber idNumberExpr = new ObjectFilterExpressions.IdNumber();
-					NumericConstantFilterExpression idNumberValue = new NumericConstantFilterExpression(ParseNumber(value));
-					NumericOperatorType idNumberOp = GetNumericOperator(operatorStr);
-					return new BinaryFilterExpression(idNumberExpr, idNumberOp, idNumberValue);
-				}
-				catch (FormatException innerException3)
-				{
-					string idNumberErrorMessage = "Invalid numeric value '" + value + "' for Object.IdNumber property";
-					throw new FilterExpressionException(idNumberErrorMessage, innerException3, "Object", property, operatorStr, value);
-				}
+				return CreateNumericExpression(new ObjectFilterExpressions.IdNumber(), "Object", property, operatorStr, value);
 			case "iscomponent":
 			case "is component":
-				try
-				{
-					ObjectFilterExpressions.IsComponent isComponentExpr = new ObjectFilterExpressions.IsComponent();
-					NumericConstantFilterExpression isComponentValue = new NumericConstantFilterExpression(ParseNumber(value));
-					NumericOperatorType isComponentOp = GetNumericOperator(operatorStr);
-					return new BinaryFilterExpression(isComponentExpr, isComponentOp, isComponentValue);
-				}
-				catch (FormatException innerException2)
-				{
-					string isComponentErrorMessage = "Invalid numeric value '" + value + "' for Object.IsComponent property";
-					throw new FilterExpressionException(isComponentErrorMessage, innerException2, "Object", property, operatorStr, value);
-				}
+				return CreateNumericExpression(new ObjectFilterExpressions.IsComponent(), "Object", property, operatorStr, value);
 			case "phase":
-				try
-				{
-					ObjectFilterExpressions.Phase phaseExpr = new ObjectFilterExpressions.Phase();
-					NumericConstantFilterExpression phaseValue = new NumericConstantFilterExpression(ParseNumber(value));
-					NumericOperatorType phaseOp = GetNumericOperator(operatorStr);
-					return new BinaryFilterExpression(phaseExpr, phaseOp, phaseValue);
-				}
-				catch (FormatException innerException)
-				{
-					string phaseErrorMessage = "Invalid numeric value '" + value + "' for Object.Phase property";
-					throw new FilterExpressionException(phaseErrorMessage, innerException, "Object", property, operatorStr, value);
-				}
+				return CreateNumericExpression(new ObjectFilterExpressions.Phase(), "Object", property, operatorStr, value);
 			default:
-			{
-				ObjectFilterExpressions.CustomString customExpr = new ObjectFilterExpressions.CustomString(property);
-				StringConstantFilterExpression customValue = new StringConstantFilterExpression(value);
-				StringOperatorType customOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(customExpr, customOp, customValue);
-			}
+				return CreateStringExpression(new ObjectFilterExpressions.CustomString(property), operatorStr, value);
 			}
 		}
 
 		private static BinaryFilterExpression CreatePartFilterExpression(string property, string operatorStr, string value)
 		{
-			switch (property.ToLower())
+			switch (property.ToLowerInvariant())
 			{
 			case "name":
-			{
-				PartFilterExpressions.Name nameExpr = new PartFilterExpressions.Name();
-				StringConstantFilterExpression nameValue = new StringConstantFilterExpression(value);
-				StringOperatorType nameOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(nameExpr, nameOp, nameValue);
-			}
+				return CreateStringExpression(new PartFilterExpressions.Name(), operatorStr, value);
 			case "class":
-				try
-				{
-					PartFilterExpressions.Class classExpr = new PartFilterExpressions.Class();
-					NumericConstantFilterExpression classValue = new NumericConstantFilterExpression(ParseNumber(value));
-					NumericOperatorType classOp = GetNumericOperator(operatorStr);
-					return new BinaryFilterExpression(classExpr, classOp, classValue);
-				}
-				catch (FormatException innerException5)
-				{
-					string classErrorMessage = "Invalid numeric value '" + value + "' for Part.Class property";
-					throw new FilterExpressionException(classErrorMessage, innerException5, "Part", property, operatorStr, value);
-				}
+				return CreateNumericExpression(new PartFilterExpressions.Class(), "Part", property, operatorStr, value);
 			case "profile":
-			{
-				PartFilterExpressions.Profile profileExpr = new PartFilterExpressions.Profile();
-				StringConstantFilterExpression profileValue = new StringConstantFilterExpression(value);
-				StringOperatorType profileOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(profileExpr, profileOp, profileValue);
-			}
+				return CreateStringExpression(new PartFilterExpressions.Profile(), operatorStr, value);
 			case "material":
-			{
-				PartFilterExpressions.Material materialExpr = new PartFilterExpressions.Material();
-				StringConstantFilterExpression materialValue = new StringConstantFilterExpression(value);
-				StringOperatorType materialOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(materialExpr, materialOp, materialValue);
-			}
+				return CreateStringExpression(new PartFilterExpressions.Material(), operatorStr, value);
 			case "finish":
-			{
-				PartFilterExpressions.Finish finishExpr = new PartFilterExpressions.Finish();
-				StringConstantFilterExpression finishValue = new StringConstantFilterExpression(value);
-				StringOperatorType finishOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(finishExpr, finishOp, finishValue);
-			}
+				return CreateStringExpression(new PartFilterExpressions.Finish(), operatorStr, value);
 			case "lot":
-				try
-				{
-					PartFilterExpressions.Lot lotExpr = new PartFilterExpressions.Lot();
-					NumericConstantFilterExpression lotValue = new NumericConstantFilterExpression(ParseNumber(value));
-					NumericOperatorType lotOp = GetNumericOperator(operatorStr);
-					return new BinaryFilterExpression(lotExpr, lotOp, lotValue);
-				}
-				catch (FormatException innerException4)
-				{
-					string lotErrorMessage = "Invalid numeric value '" + value + "' for Part.Lot property";
-					throw new FilterExpressionException(lotErrorMessage, innerException4, "Part", property, operatorStr, value);
-				}
+				return CreateNumericExpression(new PartFilterExpressions.Lot(), "Part", property, operatorStr, value);
 			case "numberingseries":
 			case "numbering series":
-			{
-				PartFilterExpressions.NumberingSeries numberingSeriesExpr = new PartFilterExpressions.NumberingSeries();
-				StringConstantFilterExpression numberingSeriesValue = new StringConstantFilterExpression(value);
-				StringOperatorType numberingSeriesOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(numberingSeriesExpr, numberingSeriesOp, numberingSeriesValue);
-			}
+				return CreateStringExpression(new PartFilterExpressions.NumberingSeries(), operatorStr, value);
 			case "phase":
-				try
-				{
-					PartFilterExpressions.Phase phaseExpr = new PartFilterExpressions.Phase();
-					NumericConstantFilterExpression phaseValue = new NumericConstantFilterExpression(ParseNumber(value));
-					NumericOperatorType phaseOp = GetNumericOperator(operatorStr);
-					return new BinaryFilterExpression(phaseExpr, phaseOp, phaseValue);
-				}
-				catch (FormatException innerException3)
-				{
-					string phaseErrorMessage = "Invalid numeric value '" + value + "' for Part.Phase property";
-					throw new FilterExpressionException(phaseErrorMessage, innerException3, "Part", property, operatorStr, value);
-				}
+				return CreateNumericExpression(new PartFilterExpressions.Phase(), "Part", property, operatorStr, value);
 			case "positionnumber":
 			case "position number":
-			{
-				PartFilterExpressions.PositionNumber positionNumberExpr = new PartFilterExpressions.PositionNumber();
-				StringConstantFilterExpression positionNumberValue = new StringConstantFilterExpression(value);
-				StringOperatorType positionNumberOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(positionNumberExpr, positionNumberOp, positionNumberValue);
-			}
+				return CreateStringExpression(new PartFilterExpressions.PositionNumber(), operatorStr, value);
 			case "prefix":
-			{
-				PartFilterExpressions.Prefix prefixExpr = new PartFilterExpressions.Prefix();
-				StringConstantFilterExpression prefixValue = new StringConstantFilterExpression(value);
-				StringOperatorType prefixOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(prefixExpr, prefixOp, prefixValue);
-			}
+				return CreateStringExpression(new PartFilterExpressions.Prefix(), operatorStr, value);
 			case "primarypart":
 			case "primary part":
-			{
-				PartFilterExpressions.PrimaryPart primaryPartExpr = new PartFilterExpressions.PrimaryPart();
-				StringConstantFilterExpression primaryPartValue = new StringConstantFilterExpression(value);
-				StringOperatorType primaryPartOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(primaryPartExpr, primaryPartOp, primaryPartValue);
-			}
+				return CreateStringExpression(new PartFilterExpressions.PrimaryPart(), operatorStr, value);
 			case "startnumber":
 			case "start number":
-				try
-				{
-					PartFilterExpressions.StartNumber startNumberExpr = new PartFilterExpressions.StartNumber();
-					NumericConstantFilterExpression startNumberValue = new NumericConstantFilterExpression(ParseNumber(value));
-					NumericOperatorType startNumberOp = GetNumericOperator(operatorStr);
-					return new BinaryFilterExpression(startNumberExpr, startNumberOp, startNumberValue);
-				}
-				catch (FormatException innerException2)
-				{
-					string startNumberErrorMessage = "Invalid numeric value '" + value + "' for Part.StartNumber property";
-					throw new FilterExpressionException(startNumberErrorMessage, innerException2, "Part", property, operatorStr, value);
-				}
+				return CreateNumericExpression(new PartFilterExpressions.StartNumber(), "Part", property, operatorStr, value);
 			case "pourphase":
 			case "pour phase":
-				try
-				{
-					PartFilterExpressions.PourPhase pourPhaseExpr = new PartFilterExpressions.PourPhase();
-					NumericConstantFilterExpression pourPhaseValue = new NumericConstantFilterExpression(ParseNumber(value));
-					NumericOperatorType pourPhaseOp = GetNumericOperator(operatorStr);
-					return new BinaryFilterExpression(pourPhaseExpr, pourPhaseOp, pourPhaseValue);
-				}
-				catch (FormatException innerException)
-				{
-					string pourPhaseErrorMessage = "Invalid numeric value '" + value + "' for Part.PourPhase property";
-					throw new FilterExpressionException(pourPhaseErrorMessage, innerException, "Part", property, operatorStr, value);
-				}
+				return CreateNumericExpression(new PartFilterExpressions.PourPhase(), "Part", property, operatorStr, value);
 			default:
-			{
-				PartFilterExpressions.CustomString customExpr = new PartFilterExpressions.CustomString(property);
-				StringConstantFilterExpression customValue = new StringConstantFilterExpression(value);
-				StringOperatorType customOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(customExpr, customOp, customValue);
-			}
+				return CreateStringExpression(new PartFilterExpressions.CustomString(property), operatorStr, value);
 			}
 		}
 
 		private static BinaryFilterExpression CreateAssemblyFilterExpression(string property, string operatorStr, string value)
 		{
-			switch (property.ToLower())
+			switch (property.ToLowerInvariant())
 			{
 			case "name":
-			{
-				AssemblyFilterExpressions.Name nameExpr = new AssemblyFilterExpressions.Name();
-				StringConstantFilterExpression nameValue = new StringConstantFilterExpression(value);
-				StringOperatorType nameOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(nameExpr, nameOp, nameValue);
-			}
+				return CreateStringExpression(new AssemblyFilterExpressions.Name(), operatorStr, value);
 			case "type":
-			{
-				AssemblyFilterExpressions.Type typeExpr = new AssemblyFilterExpressions.Type();
-				StringConstantFilterExpression typeValue = new StringConstantFilterExpression(value);
-				StringOperatorType typeOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(typeExpr, typeOp, typeValue);
-			}
+				return CreateStringExpression(new AssemblyFilterExpressions.Type(), operatorStr, value);
 			case "mainpartname":
 			case "main part name":
-			{
-				TemplateFilterExpressions.CustomString mainPartNameExpr = new TemplateFilterExpressions.CustomString("MAINPART.NAME");
-				StringConstantFilterExpression mainPartNameValue = new StringConstantFilterExpression(value);
-				StringOperatorType mainPartNameOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(mainPartNameExpr, mainPartNameOp, mainPartNameValue);
-			}
+				return CreateStringExpression(new TemplateFilterExpressions.CustomString("MAINPART.NAME"), operatorStr, value);
 			case "idnumber":
 			case "id number":
-			{
-				AssemblyFilterExpressions.IdNumber idNumberExpr = new AssemblyFilterExpressions.IdNumber();
-				StringConstantFilterExpression idNumberValue = new StringConstantFilterExpression(value);
-				StringOperatorType idNumberOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(idNumberExpr, idNumberOp, idNumberValue);
-			}
+				return CreateStringExpression(new AssemblyFilterExpressions.IdNumber(), operatorStr, value);
 			case "guid":
-			{
-				AssemblyFilterExpressions.Guid guidExpr = new AssemblyFilterExpressions.Guid();
-				StringConstantFilterExpression guidValue = new StringConstantFilterExpression(value);
-				StringOperatorType guidOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(guidExpr, guidOp, guidValue);
-			}
+				return CreateStringExpression(new AssemblyFilterExpressions.Guid(), operatorStr, value);
 			case "level":
-			{
-				AssemblyFilterExpressions.Level levelExpr = new AssemblyFilterExpressions.Level();
-				StringConstantFilterExpression levelValue = new StringConstantFilterExpression(value);
-				StringOperatorType levelOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(levelExpr, levelOp, levelValue);
-			}
+				return CreateStringExpression(new AssemblyFilterExpressions.Level(), operatorStr, value);
 			case "phase":
-			{
-				AssemblyFilterExpressions.Phase phaseExpr = new AssemblyFilterExpressions.Phase();
-				StringConstantFilterExpression phaseValue = new StringConstantFilterExpression(value);
-				StringOperatorType phaseOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(phaseExpr, phaseOp, phaseValue);
-			}
+				return CreateStringExpression(new AssemblyFilterExpressions.Phase(), operatorStr, value);
 			case "positionnumber":
 			case "position number":
-			{
-				AssemblyFilterExpressions.PositionNumber positionNumberExpr = new AssemblyFilterExpressions.PositionNumber();
-				StringConstantFilterExpression positionNumberValue = new StringConstantFilterExpression(value);
-				StringOperatorType positionNumberOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(positionNumberExpr, positionNumberOp, positionNumberValue);
-			}
+				return CreateStringExpression(new AssemblyFilterExpressions.PositionNumber(), operatorStr, value);
 			case "prefix":
-			{
-				AssemblyFilterExpressions.Prefix prefixExpr = new AssemblyFilterExpressions.Prefix();
-				StringConstantFilterExpression prefixValue = new StringConstantFilterExpression(value);
-				StringOperatorType prefixOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(prefixExpr, prefixOp, prefixValue);
-			}
+				return CreateStringExpression(new AssemblyFilterExpressions.Prefix(), operatorStr, value);
 			case "series":
-			{
-				AssemblyFilterExpressions.Series seriesExpr = new AssemblyFilterExpressions.Series();
-				StringConstantFilterExpression seriesValue = new StringConstantFilterExpression(value);
-				StringOperatorType seriesOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(seriesExpr, seriesOp, seriesValue);
-			}
+				return CreateStringExpression(new AssemblyFilterExpressions.Series(), operatorStr, value);
 			case "startnumber":
 			case "start number":
-			{
-				AssemblyFilterExpressions.StartNumber startNumberExpr = new AssemblyFilterExpressions.StartNumber();
-				StringConstantFilterExpression startNumberValue = new StringConstantFilterExpression(value);
-				StringOperatorType startNumberOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(startNumberExpr, startNumberOp, startNumberValue);
-			}
+				return CreateStringExpression(new AssemblyFilterExpressions.StartNumber(), operatorStr, value);
 			default:
-			{
-				AssemblyFilterExpressions.CustomString customExpr = new AssemblyFilterExpressions.CustomString(property);
-				StringConstantFilterExpression customValue = new StringConstantFilterExpression(value);
-				StringOperatorType customOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(customExpr, customOp, customValue);
-			}
+				return CreateStringExpression(new AssemblyFilterExpressions.CustomString(property), operatorStr, value);
 			}
 		}
 
 		private static BinaryFilterExpression CreateComponentFilterExpression(string property, string operatorStr, string value)
 		{
-			switch (property.ToLower())
+			switch (property.ToLowerInvariant())
 			{
 			case "name":
-			{
-				ComponentFilterExpressions.Name nameExpr = new ComponentFilterExpressions.Name();
-				StringConstantFilterExpression nameValue = new StringConstantFilterExpression(value);
-				StringOperatorType nameOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(nameExpr, nameOp, nameValue);
-			}
+				return CreateStringExpression(new ComponentFilterExpressions.Name(), operatorStr, value);
 			case "connectioncode":
 			case "connection code":
-			{
-				ComponentFilterExpressions.ConnectionCode connectionCodeExpr = new ComponentFilterExpressions.ConnectionCode();
-				StringConstantFilterExpression connectionCodeValue = new StringConstantFilterExpression(value);
-				StringOperatorType connectionCodeOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(connectionCodeExpr, connectionCodeOp, connectionCodeValue);
-			}
+				return CreateStringExpression(new ComponentFilterExpressions.ConnectionCode(), operatorStr, value);
 			case "phase":
-				try
-				{
-					ComponentFilterExpressions.Phase phaseExpr = new ComponentFilterExpressions.Phase();
-					NumericConstantFilterExpression phaseValue = new NumericConstantFilterExpression(ParseNumber(value));
-					NumericOperatorType phaseOp = GetNumericOperator(operatorStr);
-					return new BinaryFilterExpression(phaseExpr, phaseOp, phaseValue);
-				}
-				catch (FormatException innerException)
-				{
-					string phaseErrorMessage = "Invalid numeric value '" + value + "' for Component.Phase property";
-					throw new FilterExpressionException(phaseErrorMessage, innerException, "Component", property, operatorStr, value);
-				}
+				return CreateNumericExpression(new ComponentFilterExpressions.Phase(), "Component", property, operatorStr, value);
 			case "runningnumber":
 			case "running number":
-			{
-				ComponentFilterExpressions.RunningNumber runningNumberExpr = new ComponentFilterExpressions.RunningNumber();
-				StringConstantFilterExpression runningNumberValue = new StringConstantFilterExpression(value);
-				StringOperatorType runningNumberOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(runningNumberExpr, runningNumberOp, runningNumberValue);
-			}
+				return CreateStringExpression(new ComponentFilterExpressions.RunningNumber(), operatorStr, value);
 			case "isconceptual":
 			case "is conceptual":
-			{
-				TemplateFilterExpressions.CustomString conceptualExpr = new TemplateFilterExpressions.CustomString("IS_CONCEPTUAL");
-				StringConstantFilterExpression conceptualValue = new StringConstantFilterExpression(value);
-				StringOperatorType conceptualOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(conceptualExpr, conceptualOp, conceptualValue);
-			}
+				return CreateStringExpression(new TemplateFilterExpressions.CustomString("IS_CONCEPTUAL"), operatorStr, value);
 			default:
-			{
-				ComponentFilterExpressions.CustomString customExpr = new ComponentFilterExpressions.CustomString(property);
-				StringConstantFilterExpression customValue = new StringConstantFilterExpression(value);
-				StringOperatorType customOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(customExpr, customOp, customValue);
-			}
+				return CreateStringExpression(new ComponentFilterExpressions.CustomString(property), operatorStr, value);
 			}
 		}
 
 		private static BinaryFilterExpression CreateBoltFilterExpression(string property, string operatorStr, string value)
 		{
-			switch (property.ToLower())
+			switch (property.ToLowerInvariant())
 			{
 			case "name":
 			{
@@ -588,44 +348,19 @@ namespace TeklaMcpServer.Api.Filtering
 			}
 			case "hole1type":
 			case "hole 1 type":
-			{
-				TemplateFilterExpressions.CustomString hole1Expr = new TemplateFilterExpressions.CustomString("HOLE_1_TYPE");
-				StringConstantFilterExpression hole1Value = new StringConstantFilterExpression(value);
-				StringOperatorType hole1Op = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(hole1Expr, hole1Op, hole1Value);
-			}
+				return CreateStringExpression(new TemplateFilterExpressions.CustomString("HOLE_1_TYPE"), operatorStr, value);
 			case "hole2type":
 			case "hole 2 type":
-			{
-				TemplateFilterExpressions.CustomString hole2Expr = new TemplateFilterExpressions.CustomString("HOLE_2_TYPE");
-				StringConstantFilterExpression hole2Value = new StringConstantFilterExpression(value);
-				StringOperatorType hole2Op = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(hole2Expr, hole2Op, hole2Value);
-			}
+				return CreateStringExpression(new TemplateFilterExpressions.CustomString("HOLE_2_TYPE"), operatorStr, value);
 			case "hole3type":
 			case "hole 3 type":
-			{
-				TemplateFilterExpressions.CustomString hole3Expr = new TemplateFilterExpressions.CustomString("HOLE_3_TYPE");
-				StringConstantFilterExpression hole3Value = new StringConstantFilterExpression(value);
-				StringOperatorType hole3Op = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(hole3Expr, hole3Op, hole3Value);
-			}
+				return CreateStringExpression(new TemplateFilterExpressions.CustomString("HOLE_3_TYPE"), operatorStr, value);
 			case "hole4type":
 			case "hole 4 type":
-			{
-				TemplateFilterExpressions.CustomString hole4Expr = new TemplateFilterExpressions.CustomString("HOLE_4_TYPE");
-				StringConstantFilterExpression hole4Value = new StringConstantFilterExpression(value);
-				StringOperatorType hole4Op = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(hole4Expr, hole4Op, hole4Value);
-			}
+				return CreateStringExpression(new TemplateFilterExpressions.CustomString("HOLE_4_TYPE"), operatorStr, value);
 			case "hole5type":
 			case "hole 5 type":
-			{
-				TemplateFilterExpressions.CustomString hole5Expr = new TemplateFilterExpressions.CustomString("HOLE_5_TYPE");
-				StringConstantFilterExpression hole5Value = new StringConstantFilterExpression(value);
-				StringOperatorType hole5Op = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(hole5Expr, hole5Op, hole5Value);
-			}
+				return CreateStringExpression(new TemplateFilterExpressions.CustomString("HOLE_5_TYPE"), operatorStr, value);
 			default:
 			{
 				string boltErrorMessage = "Unsupported property '" + property + "' for Bolt category. Supported properties are: 'Hole1Type', 'Hole2Type', 'Hole3Type', 'Hole4Type', 'Hole5Type'";
@@ -636,513 +371,223 @@ namespace TeklaMcpServer.Api.Filtering
 
 		private static BinaryFilterExpression CreateReinforcingBarFilterExpression(string property, string operatorStr, string value)
 		{
-			switch (property.ToLower())
+			switch (property.ToLowerInvariant())
 			{
 			case "name":
-			{
-				ReinforcingBarFilterExpressions.Name nameExpr = new ReinforcingBarFilterExpressions.Name();
-				StringConstantFilterExpression nameValue = new StringConstantFilterExpression(value);
-				StringOperatorType nameOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(nameExpr, nameOp, nameValue);
-			}
+				return CreateStringExpression(new ReinforcingBarFilterExpressions.Name(), operatorStr, value);
 			case "class":
-				try
-				{
-					ReinforcingBarFilterExpressions.Class classExpr = new ReinforcingBarFilterExpressions.Class();
-					NumericConstantFilterExpression classValue = new NumericConstantFilterExpression(ParseNumber(value));
-					NumericOperatorType classOp = GetNumericOperator(operatorStr);
-					return new BinaryFilterExpression(classExpr, classOp, classValue);
-				}
-				catch (FormatException innerException5)
-				{
-					string rebarClassErrorMessage = "Invalid numeric value '" + value + "' for ReinforcingBar.Class property";
-					throw new FilterExpressionException(rebarClassErrorMessage, innerException5, "ReinforcingBar", property, operatorStr, value);
-				}
+				return CreateNumericExpression(new ReinforcingBarFilterExpressions.Class(), "ReinforcingBar", property, operatorStr, value);
 			case "diameter":
-				try
-				{
-					ReinforcingBarFilterExpressions.Diameter diameterExpr = new ReinforcingBarFilterExpressions.Diameter();
-					NumericConstantFilterExpression diameterValue = new NumericConstantFilterExpression(ParseNumber(value));
-					NumericOperatorType diameterOp = GetNumericOperator(operatorStr);
-					return new BinaryFilterExpression(diameterExpr, diameterOp, diameterValue);
-				}
-				catch (FormatException innerException4)
-				{
-					string diameterErrorMessage = "Invalid numeric value '" + value + "' for ReinforcingBar.Diameter property";
-					throw new FilterExpressionException(diameterErrorMessage, innerException4, "ReinforcingBar", property, operatorStr, value);
-				}
+				return CreateNumericExpression(new ReinforcingBarFilterExpressions.Diameter(), "ReinforcingBar", property, operatorStr, value);
 			case "jointype":
 			case "join type":
-			{
-				ReinforcingBarFilterExpressions.JoinType joinTypeExpr = new ReinforcingBarFilterExpressions.JoinType();
-				StringConstantFilterExpression joinTypeValue = new StringConstantFilterExpression(value);
-				StringOperatorType joinTypeOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(joinTypeExpr, joinTypeOp, joinTypeValue);
-			}
+				return CreateStringExpression(new ReinforcingBarFilterExpressions.JoinType(), operatorStr, value);
 			case "length":
-				try
-				{
-					ReinforcingBarFilterExpressions.Length lengthExpr = new ReinforcingBarFilterExpressions.Length();
-					NumericConstantFilterExpression lengthValue = new NumericConstantFilterExpression(ParseNumber(value));
-					NumericOperatorType lengthOp = GetNumericOperator(operatorStr);
-					return new BinaryFilterExpression(lengthExpr, lengthOp, lengthValue);
-				}
-				catch (FormatException innerException3)
-				{
-					string lengthErrorMessage = "Invalid numeric value '" + value + "' for ReinforcingBar.Length property";
-					throw new FilterExpressionException(lengthErrorMessage, innerException3, "ReinforcingBar", property, operatorStr, value);
-				}
+				return CreateNumericExpression(new ReinforcingBarFilterExpressions.Length(), "ReinforcingBar", property, operatorStr, value);
 			case "material":
-			{
-				ReinforcingBarFilterExpressions.Material materialExpr = new ReinforcingBarFilterExpressions.Material();
-				StringConstantFilterExpression materialValue = new StringConstantFilterExpression(value);
-				StringOperatorType materialOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(materialExpr, materialOp, materialValue);
-			}
+				return CreateStringExpression(new ReinforcingBarFilterExpressions.Material(), operatorStr, value);
 			case "numberingseries":
 			case "numbering series":
-			{
-				ReinforcingBarFilterExpressions.NumberingSeries numberingSeriesExpr = new ReinforcingBarFilterExpressions.NumberingSeries();
-				StringConstantFilterExpression numberingSeriesValue = new StringConstantFilterExpression(value);
-				StringOperatorType numberingSeriesOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(numberingSeriesExpr, numberingSeriesOp, numberingSeriesValue);
-			}
+				return CreateStringExpression(new ReinforcingBarFilterExpressions.NumberingSeries(), operatorStr, value);
 			case "phase":
-				try
-				{
-					ReinforcingBarFilterExpressions.Phase phaseExpr = new ReinforcingBarFilterExpressions.Phase();
-					NumericConstantFilterExpression phaseValue = new NumericConstantFilterExpression(ParseNumber(value));
-					NumericOperatorType phaseOp = GetNumericOperator(operatorStr);
-					return new BinaryFilterExpression(phaseExpr, phaseOp, phaseValue);
-				}
-				catch (FormatException innerException2)
-				{
-					string phaseErrorMessage = "Invalid numeric value '" + value + "' for ReinforcingBar.Phase property";
-					throw new FilterExpressionException(phaseErrorMessage, innerException2, "ReinforcingBar", property, operatorStr, value);
-				}
+				return CreateNumericExpression(new ReinforcingBarFilterExpressions.Phase(), "ReinforcingBar", property, operatorStr, value);
 			case "position":
-			{
-				ReinforcingBarFilterExpressions.Position positionExpr = new ReinforcingBarFilterExpressions.Position();
-				StringConstantFilterExpression positionValue = new StringConstantFilterExpression(value);
-				StringOperatorType positionOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(positionExpr, positionOp, positionValue);
-			}
+				return CreateStringExpression(new ReinforcingBarFilterExpressions.Position(), operatorStr, value);
 			case "positionnumber":
 			case "position number":
-			{
-				ReinforcingBarFilterExpressions.PositionNumber positionNumberExpr = new ReinforcingBarFilterExpressions.PositionNumber();
-				StringConstantFilterExpression positionNumberValue = new StringConstantFilterExpression(value);
-				StringOperatorType positionNumberOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(positionNumberExpr, positionNumberOp, positionNumberValue);
-			}
+				return CreateStringExpression(new ReinforcingBarFilterExpressions.PositionNumber(), operatorStr, value);
 			case "prefix":
-			{
-				ReinforcingBarFilterExpressions.Prefix prefixExpr = new ReinforcingBarFilterExpressions.Prefix();
-				StringConstantFilterExpression prefixValue = new StringConstantFilterExpression(value);
-				StringOperatorType prefixOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(prefixExpr, prefixOp, prefixValue);
-			}
+				return CreateStringExpression(new ReinforcingBarFilterExpressions.Prefix(), operatorStr, value);
 			case "shape":
-			{
-				ReinforcingBarFilterExpressions.Shape shapeExpr = new ReinforcingBarFilterExpressions.Shape();
-				StringConstantFilterExpression shapeValue = new StringConstantFilterExpression(value);
-				StringOperatorType shapeOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(shapeExpr, shapeOp, shapeValue);
-			}
+				return CreateStringExpression(new ReinforcingBarFilterExpressions.Shape(), operatorStr, value);
 			case "size":
-			{
-				ReinforcingBarFilterExpressions.Size sizeExpr = new ReinforcingBarFilterExpressions.Size();
-				StringConstantFilterExpression sizeValue = new StringConstantFilterExpression(value);
-				StringOperatorType sizeOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(sizeExpr, sizeOp, sizeValue);
-			}
+				return CreateStringExpression(new ReinforcingBarFilterExpressions.Size(), operatorStr, value);
 			case "startnumber":
 			case "start number":
-				try
-				{
-					ReinforcingBarFilterExpressions.StartNumber startNumberExpr = new ReinforcingBarFilterExpressions.StartNumber();
-					NumericConstantFilterExpression startNumberValue = new NumericConstantFilterExpression(ParseNumber(value));
-					NumericOperatorType startNumberOp = GetNumericOperator(operatorStr);
-					return new BinaryFilterExpression(startNumberExpr, startNumberOp, startNumberValue);
-				}
-				catch (FormatException innerException)
-				{
-					string startNumberErrorMessage = "Invalid numeric value '" + value + "' for ReinforcingBar.StartNumber property";
-					throw new FilterExpressionException(startNumberErrorMessage, innerException, "ReinforcingBar", property, operatorStr, value);
-				}
+				return CreateNumericExpression(new ReinforcingBarFilterExpressions.StartNumber(), "ReinforcingBar", property, operatorStr, value);
 			default:
-			{
-				ReinforcingBarFilterExpressions.CustomString customExpr = new ReinforcingBarFilterExpressions.CustomString(property);
-				StringConstantFilterExpression customValue = new StringConstantFilterExpression(value);
-				StringOperatorType customOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(customExpr, customOp, customValue);
-			}
+				return CreateStringExpression(new ReinforcingBarFilterExpressions.CustomString(property), operatorStr, value);
 			}
 		}
 
 		private static BinaryFilterExpression CreateSurfaceFilterExpression(string property, string operatorStr, string value)
 		{
-			string text = property.ToLower();
-			string text2 = text;
-			if (!(text2 == "name"))
+			switch (property.ToLowerInvariant())
 			{
-				if (text2 == "type")
-				{
-					SurfaceFilterExpressions.Type typeExpr = new SurfaceFilterExpressions.Type();
-					StringConstantFilterExpression typeValue = new StringConstantFilterExpression(value);
-					StringOperatorType typeOp = GetStringOperator(operatorStr);
-					return new BinaryFilterExpression(typeExpr, typeOp, typeValue);
-				}
-				SurfaceFilterExpressions.CustomString customExpr = new SurfaceFilterExpressions.CustomString(property);
-				StringConstantFilterExpression customValue = new StringConstantFilterExpression(value);
-				StringOperatorType customOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(customExpr, customOp, customValue);
+			case "name":
+				return CreateStringExpression(new SurfaceFilterExpressions.Name(), operatorStr, value);
+			case "type":
+				return CreateStringExpression(new SurfaceFilterExpressions.Type(), operatorStr, value);
+			default:
+				return CreateStringExpression(new SurfaceFilterExpressions.CustomString(property), operatorStr, value);
 			}
-			SurfaceFilterExpressions.Name nameExpr = new SurfaceFilterExpressions.Name();
-			StringConstantFilterExpression nameValue = new StringConstantFilterExpression(value);
-			StringOperatorType nameOp = GetStringOperator(operatorStr);
-			return new BinaryFilterExpression(nameExpr, nameOp, nameValue);
 		}
 
 		private static BinaryFilterExpression CreateReferenceObjectFilterExpression(string property, string operatorStr, string value)
 		{
-			ReferenceObjectFilterExpressions.CustomString customExpr = new ReferenceObjectFilterExpressions.CustomString(property);
-			StringConstantFilterExpression customValue = new StringConstantFilterExpression(value);
-			StringOperatorType customOp = GetStringOperator(operatorStr);
-			return new BinaryFilterExpression(customExpr, customOp, customValue);
+			return CreateStringExpression(new ReferenceObjectFilterExpressions.CustomString(property), operatorStr, value);
 		}
 
 		private static BinaryFilterExpression CreatePourObjectFilterExpression(string property, string operatorStr, string value)
 		{
-			switch (property.ToLower())
+			switch (property.ToLowerInvariant())
 			{
 			case "pournumber":
 			case "pour number":
-			{
-				PourObjectFilterExpressions.PourNumber pourNumberExpr = new PourObjectFilterExpressions.PourNumber();
-				StringConstantFilterExpression pourNumberValue = new StringConstantFilterExpression(value);
-				StringOperatorType pourNumberOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(pourNumberExpr, pourNumberOp, pourNumberValue);
-			}
+				return CreateStringExpression(new PourObjectFilterExpressions.PourNumber(), operatorStr, value);
 			case "pourtype":
 			case "pour type":
-			{
-				PourObjectFilterExpressions.PourType pourTypeExpr = new PourObjectFilterExpressions.PourType();
-				StringConstantFilterExpression pourTypeValue = new StringConstantFilterExpression(value);
-				StringOperatorType pourTypeOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(pourTypeExpr, pourTypeOp, pourTypeValue);
-			}
+				return CreateStringExpression(new PourObjectFilterExpressions.PourType(), operatorStr, value);
 			case "concretemixture":
 			case "concrete mixture":
-			{
-				PourObjectFilterExpressions.ConcreteMixture concreteMixtureExpr = new PourObjectFilterExpressions.ConcreteMixture();
-				StringConstantFilterExpression concreteMixtureValue = new StringConstantFilterExpression(value);
-				StringOperatorType concreteMixtureOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(concreteMixtureExpr, concreteMixtureOp, concreteMixtureValue);
-			}
+				return CreateStringExpression(new PourObjectFilterExpressions.ConcreteMixture(), operatorStr, value);
 			case "material":
-			{
-				PourObjectFilterExpressions.Material materialExpr = new PourObjectFilterExpressions.Material();
-				StringConstantFilterExpression materialValue = new StringConstantFilterExpression(value);
-				StringOperatorType materialOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(materialExpr, materialOp, materialValue);
-			}
+				return CreateStringExpression(new PourObjectFilterExpressions.Material(), operatorStr, value);
 			case "pourphase":
 			case "pour phase":
-			{
-				PourObjectFilterExpressions.PourPhase pourPhaseExpr = new PourObjectFilterExpressions.PourPhase();
-				StringConstantFilterExpression pourPhaseValue = new StringConstantFilterExpression(value);
-				StringOperatorType pourPhaseOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(pourPhaseExpr, pourPhaseOp, pourPhaseValue);
-			}
+				return CreateStringExpression(new PourObjectFilterExpressions.PourPhase(), operatorStr, value);
 			default:
-			{
-				PourObjectFilterExpressions.CustomString customExpr = new PourObjectFilterExpressions.CustomString(property);
-				StringConstantFilterExpression customValue = new StringConstantFilterExpression(value);
-				StringOperatorType customOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(customExpr, customOp, customValue);
-			}
+				return CreateStringExpression(new PourObjectFilterExpressions.CustomString(property), operatorStr, value);
 			}
 		}
 
 		private static BinaryFilterExpression CreatePourUnitFilterExpression(string property, string operatorStr, string value)
 		{
-			switch (property.ToLower())
+			switch (property.ToLowerInvariant())
 			{
 			case "name":
-			{
-				PourUnitFilterExpressions.Name nameExpr = new PourUnitFilterExpressions.Name();
-				StringConstantFilterExpression nameValue = new StringConstantFilterExpression(value);
-				StringOperatorType nameOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(nameExpr, nameOp, nameValue);
-			}
+				return CreateStringExpression(new PourUnitFilterExpressions.Name(), operatorStr, value);
 			case "guid":
-			{
-				PourUnitFilterExpressions.Guid guidExpr = new PourUnitFilterExpressions.Guid();
-				StringConstantFilterExpression guidValue = new StringConstantFilterExpression(value);
-				StringOperatorType guidOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(guidExpr, guidOp, guidValue);
-			}
+				return CreateStringExpression(new PourUnitFilterExpressions.Guid(), operatorStr, value);
 			case "assignmenttype":
 			case "assignment type":
-			{
-				TemplateFilterExpressions.CustomString assignmentTypeExpr = new TemplateFilterExpressions.CustomString("ADDED_TO_POUR_UNIT");
-				StringConstantFilterExpression assignmentTypeValue = new StringConstantFilterExpression(value);
-				StringOperatorType assignmentTypeOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(assignmentTypeExpr, assignmentTypeOp, assignmentTypeValue);
-			}
+				return CreateStringExpression(new TemplateFilterExpressions.CustomString("ADDED_TO_POUR_UNIT"), operatorStr, value);
 			default:
-			{
-				PourUnitFilterExpressions.CustomString customExpr = new PourUnitFilterExpressions.CustomString(property);
-				StringConstantFilterExpression customValue = new StringConstantFilterExpression(value);
-				StringOperatorType customOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(customExpr, customOp, customValue);
-			}
+				return CreateStringExpression(new PourUnitFilterExpressions.CustomString(property), operatorStr, value);
 			}
 		}
 
 		private static BinaryFilterExpression CreateConstructionObjectFilterExpression(string property, string operatorStr, string value)
 		{
-			string text = property.ToLower();
-			string text2 = text;
-			if (!(text2 == "phase"))
+			switch (property.ToLowerInvariant())
 			{
-				if (text2 == "type")
-				{
-					try
-					{
-						ConstructionObjectFilterExpressions.Type typeExpr = new ConstructionObjectFilterExpressions.Type();
-						NumericConstantFilterExpression typeValue = new NumericConstantFilterExpression(GetObjectTypeNumericValue(value));
-						NumericOperatorType typeOp = GetNumericOperator(operatorStr);
-						return new BinaryFilterExpression(typeExpr, typeOp, typeValue);
-					}
-					catch (FormatException innerException)
-					{
-						string typeErrorMessage = "Invalid numeric value '" + value + "' for ConstructionObject.Type property";
-						throw new FilterExpressionException(typeErrorMessage, innerException, "ConstructionObject", property, operatorStr, value);
-					}
-				}
-				ConstructionObjectFilterExpressions.CustomString customExpr = new ConstructionObjectFilterExpressions.CustomString(property);
-				StringConstantFilterExpression customValue = new StringConstantFilterExpression(value);
-				StringOperatorType customOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(customExpr, customOp, customValue);
-			}
-			try
-			{
-				ConstructionObjectFilterExpressions.Phase phaseExpr = new ConstructionObjectFilterExpressions.Phase();
-				NumericConstantFilterExpression phaseValue = new NumericConstantFilterExpression(ParseNumber(value));
-				NumericOperatorType phaseOp = GetNumericOperator(operatorStr);
-				return new BinaryFilterExpression(phaseExpr, phaseOp, phaseValue);
-			}
-			catch (FormatException innerException2)
-			{
-				string phaseErrorMessage = "Invalid numeric value '" + value + "' for ConstructionObject.Phase property";
-				throw new FilterExpressionException(phaseErrorMessage, innerException2, "ConstructionObject", property, operatorStr, value);
+			case "phase":
+				return CreateNumericExpression(new ConstructionObjectFilterExpressions.Phase(), "ConstructionObject", property, operatorStr, value);
+			case "type":
+				return CreateObjectTypeExpression(new ConstructionObjectFilterExpressions.Type(), operatorStr, value);
+			default:
+				return CreateStringExpression(new ConstructionObjectFilterExpressions.CustomString(property), operatorStr, value);
 			}
 		}
 
 		private static BinaryFilterExpression CreateLoadFilterExpression(string property, string operatorStr, string value)
 		{
-			switch (property.ToLower())
+			switch (property.ToLowerInvariant())
 			{
 			case "group":
-			{
-				LoadFilterExpressions.Group groupExpr = new LoadFilterExpressions.Group();
-				StringConstantFilterExpression groupValue = new StringConstantFilterExpression(value);
-				StringOperatorType groupOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(groupExpr, groupOp, groupValue);
-			}
+				return CreateStringExpression(new LoadFilterExpressions.Group(), operatorStr, value);
 			case "phase":
-				try
-				{
-					LoadFilterExpressions.Phase phaseExpr = new LoadFilterExpressions.Phase();
-					NumericConstantFilterExpression phaseValue = new NumericConstantFilterExpression(ParseNumber(value));
-					NumericOperatorType phaseOp = GetNumericOperator(operatorStr);
-					return new BinaryFilterExpression(phaseExpr, phaseOp, phaseValue);
-				}
-				catch (FormatException innerException)
-				{
-					string phaseErrorMessage = "Invalid numeric value '" + value + "' for Load.Phase property";
-					throw new FilterExpressionException(phaseErrorMessage, innerException, "Load", property, operatorStr, value);
-				}
+				return CreateNumericExpression(new LoadFilterExpressions.Phase(), "Load", property, operatorStr, value);
 			case "type":
-			{
-				LoadFilterExpressions.Type typeExpr = new LoadFilterExpressions.Type();
-				StringConstantFilterExpression typeValue = new StringConstantFilterExpression(value);
-				StringOperatorType typeOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(typeExpr, typeOp, typeValue);
-			}
+				return CreateStringExpression(new LoadFilterExpressions.Type(), operatorStr, value);
 			default:
-			{
-				LoadFilterExpressions.CustomString customExpr = new LoadFilterExpressions.CustomString(property);
-				StringConstantFilterExpression customValue = new StringConstantFilterExpression(value);
-				StringOperatorType customOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(customExpr, customOp, customValue);
-			}
+				return CreateStringExpression(new LoadFilterExpressions.CustomString(property), operatorStr, value);
 			}
 		}
 
 		private static BinaryFilterExpression CreateWeldFilterExpression(string property, string operatorStr, string value)
 		{
-			switch (property.ToLower())
+			switch (property.ToLowerInvariant())
 			{
 			case "phase":
-				try
-				{
-					WeldFilterExpressions.Phase phaseExpr = new WeldFilterExpressions.Phase();
-					NumericConstantFilterExpression phaseValue = new NumericConstantFilterExpression(ParseNumber(value));
-					NumericOperatorType phaseOp = GetNumericOperator(operatorStr);
-					return new BinaryFilterExpression(phaseExpr, phaseOp, phaseValue);
-				}
-				catch (FormatException innerException6)
-				{
-					string phaseErrorMessage = "Invalid numeric value '" + value + "' for Weld.Phase property";
-					throw new FilterExpressionException(phaseErrorMessage, innerException6, "Weld", property, operatorStr, value);
-				}
+				return CreateNumericExpression(new WeldFilterExpressions.Phase(), "Weld", property, operatorStr, value);
 			case "positionnumber":
 			case "position number":
-			{
-				WeldFilterExpressions.PositionNumber positionExpr = new WeldFilterExpressions.PositionNumber();
-				StringConstantFilterExpression positionValue = new StringConstantFilterExpression(value);
-				StringOperatorType positionOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(positionExpr, positionOp, positionValue);
-			}
+				return CreateStringExpression(new WeldFilterExpressions.PositionNumber(), operatorStr, value);
 			case "referencetext":
 			case "reference text":
-			{
-				WeldFilterExpressions.ReferenceText refTextExpr = new WeldFilterExpressions.ReferenceText();
-				StringConstantFilterExpression refTextValue = new StringConstantFilterExpression(value);
-				StringOperatorType refTextOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(refTextExpr, refTextOp, refTextValue);
-			}
+				return CreateStringExpression(new WeldFilterExpressions.ReferenceText(), operatorStr, value);
 			case "sizeaboveline":
 			case "size above line":
-				try
-				{
-					WeldFilterExpressions.SizeAboveLine sizeAboveExpr = new WeldFilterExpressions.SizeAboveLine();
-					NumericConstantFilterExpression sizeAboveValue = new NumericConstantFilterExpression(ParseNumber(value));
-					NumericOperatorType sizeAboveOp = GetNumericOperator(operatorStr);
-					return new BinaryFilterExpression(sizeAboveExpr, sizeAboveOp, sizeAboveValue);
-				}
-				catch (FormatException innerException5)
-				{
-					string sizeAboveErrorMessage = "Invalid numeric value '" + value + "' for Weld.SizeAboveLine property";
-					throw new FilterExpressionException(sizeAboveErrorMessage, innerException5, "Weld", property, operatorStr, value);
-				}
+				return CreateNumericExpression(new WeldFilterExpressions.SizeAboveLine(), "Weld", property, operatorStr, value);
 			case "sizebelowline":
 			case "size below line":
-				try
-				{
-					WeldFilterExpressions.SizeBelowLine sizeBelowExpr = new WeldFilterExpressions.SizeBelowLine();
-					NumericConstantFilterExpression sizeBelowValue = new NumericConstantFilterExpression(ParseNumber(value));
-					NumericOperatorType sizeBelowOp = GetNumericOperator(operatorStr);
-					return new BinaryFilterExpression(sizeBelowExpr, sizeBelowOp, sizeBelowValue);
-				}
-				catch (FormatException innerException4)
-				{
-					string sizeBelowErrorMessage = "Invalid numeric value '" + value + "' for Weld.SizeBelowLine property";
-					throw new FilterExpressionException(sizeBelowErrorMessage, innerException4, "Weld", property, operatorStr, value);
-				}
+				return CreateNumericExpression(new WeldFilterExpressions.SizeBelowLine(), "Weld", property, operatorStr, value);
 			case "typeaboveline":
 			case "type above line":
-				try
-				{
-					WeldFilterExpressions.TypeAboveLine typeAboveExpr = new WeldFilterExpressions.TypeAboveLine();
-					NumericConstantFilterExpression typeAboveValue = new NumericConstantFilterExpression(ParseNumber(value));
-					NumericOperatorType typeAboveOp = GetNumericOperator(operatorStr);
-					return new BinaryFilterExpression(typeAboveExpr, typeAboveOp, typeAboveValue);
-				}
-				catch (FormatException innerException3)
-				{
-					string typeAboveErrorMessage = "Invalid numeric value '" + value + "' for Weld.TypeAboveLine property";
-					throw new FilterExpressionException(typeAboveErrorMessage, innerException3, "Weld", property, operatorStr, value);
-				}
+				return CreateNumericExpression(new WeldFilterExpressions.TypeAboveLine(), "Weld", property, operatorStr, value);
 			case "typebelowline":
 			case "type below line":
-				try
-				{
-					WeldFilterExpressions.TypeBelowLine typeBelowExpr = new WeldFilterExpressions.TypeBelowLine();
-					NumericConstantFilterExpression typeBelowValue = new NumericConstantFilterExpression(ParseNumber(value));
-					NumericOperatorType typeBelowOp = GetNumericOperator(operatorStr);
-					return new BinaryFilterExpression(typeBelowExpr, typeBelowOp, typeBelowValue);
-				}
-				catch (FormatException innerException2)
-				{
-					string typeBelowErrorMessage = "Invalid numeric value '" + value + "' for Weld.TypeBelowLine property";
-					throw new FilterExpressionException(typeBelowErrorMessage, innerException2, "Weld", property, operatorStr, value);
-				}
+				return CreateNumericExpression(new WeldFilterExpressions.TypeBelowLine(), "Weld", property, operatorStr, value);
 			case "weldingsite":
 			case "welding site":
-				try
-				{
-					WeldFilterExpressions.WeldingSite weldingSiteExpr = new WeldFilterExpressions.WeldingSite();
-					NumericConstantFilterExpression weldingSiteValue = new NumericConstantFilterExpression(ParseNumber(value));
-					NumericOperatorType weldingSiteOp = GetNumericOperator(operatorStr);
-					return new BinaryFilterExpression(weldingSiteExpr, weldingSiteOp, weldingSiteValue);
-				}
-				catch (FormatException innerException)
-				{
-					string weldingSiteErrorMessage = "Invalid numeric value '" + value + "' for Weld.WeldingSite property";
-					throw new FilterExpressionException(weldingSiteErrorMessage, innerException, "Weld", property, operatorStr, value);
-				}
+				return CreateNumericExpression(new WeldFilterExpressions.WeldingSite(), "Weld", property, operatorStr, value);
 			default:
-			{
-				WeldFilterExpressions.CustomString customExpr = new WeldFilterExpressions.CustomString(property);
-				StringConstantFilterExpression customValue = new StringConstantFilterExpression(value);
-				StringOperatorType customOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(customExpr, customOp, customValue);
-			}
+				return CreateStringExpression(new WeldFilterExpressions.CustomString(property), operatorStr, value);
 			}
 		}
 
 		private static BinaryFilterExpression CreateLocationBreakdownStructureFilterExpression(string property, string operatorStr, string value)
 		{
 			string quotedValue = "\"" + value + "\"";
-			switch (property.ToLower())
+			switch (property.ToLowerInvariant())
 			{
 			case "floor":
 			case "storey":
 			case "story":
-			{
-				LogicalAreaFilterExpressions.Story storyExpr = new LogicalAreaFilterExpressions.Story();
-				StringConstantFilterExpression storyValue = new StringConstantFilterExpression(quotedValue);
-				StringOperatorType storyOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(storyExpr, storyOp, storyValue);
-			}
+				return CreateStringExpression(new LogicalAreaFilterExpressions.Story(), operatorStr, quotedValue);
 			case "building":
-			{
-				LogicalAreaFilterExpressions.Building buildingExpr = new LogicalAreaFilterExpressions.Building();
-				StringConstantFilterExpression buildingValue = new StringConstantFilterExpression(quotedValue);
-				StringOperatorType buildingOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(buildingExpr, buildingOp, buildingValue);
-			}
+				return CreateStringExpression(new LogicalAreaFilterExpressions.Building(), operatorStr, quotedValue);
 			case "section":
-			{
-				LogicalAreaFilterExpressions.Section sectionExpr = new LogicalAreaFilterExpressions.Section();
-				StringConstantFilterExpression sectionValue = new StringConstantFilterExpression(quotedValue);
-				StringOperatorType sectionOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(sectionExpr, sectionOp, sectionValue);
-			}
+				return CreateStringExpression(new LogicalAreaFilterExpressions.Section(), operatorStr, quotedValue);
 			case "site":
-			{
-				LogicalAreaFilterExpressions.Site siteExpr = new LogicalAreaFilterExpressions.Site();
-				StringConstantFilterExpression siteValue = new StringConstantFilterExpression(quotedValue);
-				StringOperatorType siteOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(siteExpr, siteOp, siteValue);
-			}
+				return CreateStringExpression(new LogicalAreaFilterExpressions.Site(), operatorStr, quotedValue);
 			default:
-			{
-				LogicalAreaFilterExpressions.CustomString customExpr = new LogicalAreaFilterExpressions.CustomString(property);
-				StringConstantFilterExpression customValue = new StringConstantFilterExpression(quotedValue);
-				StringOperatorType customOp = GetStringOperator(operatorStr);
-				return new BinaryFilterExpression(customExpr, customOp, customValue);
+				return CreateStringExpression(new LogicalAreaFilterExpressions.CustomString(property), operatorStr, quotedValue);
 			}
+		}
+
+		private static BinaryFilterExpression CreateStringExpression(StringFilterExpression expression, string operatorStr, string value)
+		{
+			return new BinaryFilterExpression(expression, GetStringOperator(operatorStr), new StringConstantFilterExpression(value));
+		}
+
+		private static BinaryFilterExpression CreateNumericExpression(NumericFilterExpression expression, string category, string property, string operatorStr, string value)
+		{
+			try
+			{
+				return new BinaryFilterExpression(expression, GetNumericOperator(operatorStr), new NumericConstantFilterExpression(ParseNumber(value)));
+			}
+			catch (FormatException ex)
+			{
+				throw new FilterExpressionException($"Invalid numeric value '{value}' for {category}.{property} property", ex, category, property, operatorStr, value);
+			}
+		}
+
+		private static BinaryFilterExpression CreateObjectTypeExpression(NumericFilterExpression expression, string operatorStr, string value)
+		{
+			return new BinaryFilterExpression(expression, GetNumericOperator(operatorStr), new NumericConstantFilterExpression(GetObjectTypeNumericValue(value)));
+		}
+
+		private static bool IsStringOnlyOperator(string operatorStr)
+		{
+			switch (operatorStr.ToUpperInvariant())
+			{
+			case "CONTAINS":
+			case "NOT_CONTAINS":
+			case "STARTS_WITH":
+			case "NOT_STARTS_WITH":
+			case "ENDS_WITH":
+			case "NOT_ENDS_WITH":
+				return true;
+			default:
+				return false;
 			}
 		}
 
 		private static StringOperatorType GetStringOperator(string operatorStr)
 		{
-			switch (operatorStr.ToUpper())
+			switch (operatorStr.ToUpperInvariant())
 			{
 			case "IS_EQUAL":
 				return StringOperatorType.IS_EQUAL;
@@ -1161,13 +606,13 @@ namespace TeklaMcpServer.Api.Filtering
 			case "NOT_ENDS_WITH":
 				return StringOperatorType.NOT_ENDS_WITH;
 			default:
-				return StringOperatorType.IS_EQUAL;
+				throw new FilterExpressionException($"Unknown string operator '{operatorStr}'. Supported: IS_EQUAL, IS_NOT_EQUAL, CONTAINS, NOT_CONTAINS, STARTS_WITH, NOT_STARTS_WITH, ENDS_WITH, NOT_ENDS_WITH");
 			}
 		}
 
 		private static NumericOperatorType GetNumericOperator(string operatorStr)
 		{
-			switch (operatorStr.ToUpper())
+			switch (operatorStr.ToUpperInvariant())
 			{
 			case "IS_EQUAL":
 				return NumericOperatorType.IS_EQUAL;
@@ -1182,7 +627,7 @@ namespace TeklaMcpServer.Api.Filtering
 			case "SMALLER_OR_EQUAL":
 				return NumericOperatorType.SMALLER_OR_EQUAL;
 			default:
-				return NumericOperatorType.IS_EQUAL;
+				throw new FilterExpressionException($"Unknown numeric operator '{operatorStr}'. Supported: IS_EQUAL, IS_NOT_EQUAL, GREATER_THAN, SMALLER_THAN, GREATER_OR_EQUAL, SMALLER_OR_EQUAL");
 			}
 		}
 
@@ -1205,8 +650,9 @@ namespace TeklaMcpServer.Api.Filtering
 			{
 				return (double)enumValue;
 			}
-			switch (value.ToUpper())
+			switch (value.ToUpperInvariant())
 			{
+			case "PART":
 			case "BEAM":
 			case "COLUMN":
 			case "PLATE":
@@ -1215,8 +661,10 @@ namespace TeklaMcpServer.Api.Filtering
 				return 2.0;
 			case "REINFORCEMENT":
 				return 47.0;
+			case "WELD":
+				return (double)TeklaStructuresDatabaseTypeEnum.WELDING;
 			default:
-				return 2.0;
+				throw new FilterExpressionException($"Unknown object type '{value}'");
 			}
 		}
 	}

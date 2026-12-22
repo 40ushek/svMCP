@@ -26,30 +26,6 @@ internal static class Program
 
         RunRestrictionBoxProbe();
         Console.ReadLine();
-        return;
-
-        var docManResult = new TeklaMcpServer.Api.Drawing.TeklaDrawingQueryApi().GetSelectedDrawingsInDocumentManager();
-        if (!docManResult.Success)
-        {
-            Console.WriteLine($"Error: {docManResult.Error}");
-        }
-        else
-        {
-            Console.WriteLine($"Selected in Document Manager: {docManResult.Drawings.Count}");
-            foreach (var d in docManResult.Drawings)
-                Console.WriteLine($"  - {d.Type} {d.Mark} {d.Name} [{d.Guid}]");
-        }
-    }
-
-    private static bool ShouldRunRestrictionBoxProbe(string[] args)
-    {
-        foreach (var arg in args)
-        {
-            if (string.Equals(arg, "--restriction-box-probe", StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-
-        return false;
     }
 
     private static void RunRestrictionBoxProbe()

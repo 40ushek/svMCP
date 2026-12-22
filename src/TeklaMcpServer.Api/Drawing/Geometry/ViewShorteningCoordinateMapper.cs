@@ -251,7 +251,10 @@ public sealed class ViewShorteningCoordinateMapper
 
             if (i + 1 < intervals.Count)
             {
-                removedBefore += CalculateRemovedGap(interval, intervals[i + 1], spaceBetweenCutParts);
+                var next = intervals[i + 1];
+                var removedGap = CalculateRemovedGap(interval, next, spaceBetweenCutParts);
+                removedBefore += removedGap;
+                visualEnd += Math.Max(0.0, next.Min - interval.Max) - removedGap;
             }
 
             visualStart = visualEnd;

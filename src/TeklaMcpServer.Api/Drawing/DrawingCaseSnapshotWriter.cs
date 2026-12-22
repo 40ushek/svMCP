@@ -124,7 +124,7 @@ internal sealed class DrawingCaseSnapshotWriter
 
         // Prefer the post-operation snapshot as the canonical case identity,
         // but keep the pre-operation guid as a fallback when after is incomplete.
-        return afterGuid ?? beforeGuid ?? throw new InvalidOperationException("Drawing snapshot requires drawing_guid in before or after context.");
+        return string.IsNullOrWhiteSpace(afterGuid) ? beforeGuid! : afterGuid!;
     }
 }
 

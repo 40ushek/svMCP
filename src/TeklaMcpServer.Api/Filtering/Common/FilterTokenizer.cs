@@ -106,7 +106,7 @@ namespace TeklaMcpServer.Api.Filtering
 			while (_position < _input.Length)
 			{
 				char current = _input[_position];
-				if (current == '(' || current == ')' || (current == '|' && _nestingDepth == 0 && _position > 0 && IsGroupLogicalOperator()))
+				if (current == '(' || current == ')' || (current == '|' && _position > 0 && IsGroupLogicalOperator()))
 				{
 					break;
 				}
@@ -128,23 +128,12 @@ namespace TeklaMcpServer.Api.Filtering
 
 		private bool IsGroupLogicalOperator()
 		{
-			if (_position + 4 < _input.Length)
-			{
-				string pattern = _input.Substring(_position, 5);
-				if (pattern == "|AND;" || pattern == "|OR;")
-				{
-					return true;
-				}
-			}
-			if (_position + 3 < _input.Length)
-			{
-				string pattern2 = _input.Substring(_position, 4);
-				if (pattern2 == "|OR;")
-				{
-					return true;
-				}
-			}
-			return false;
+			return IsAtPosition("|AND;") || IsAtPosition("|OR;");
+		}
+
+		private bool IsAtPosition(string pattern)
+		{
+			return string.Compare(_input, _position, pattern, 0, pattern.Length, StringComparison.OrdinalIgnoreCase) == 0;
 		}
 
 		private string? TryReadLogicalOperator()
@@ -161,7 +150,7 @@ namespace TeklaMcpServer.Api.Filtering
 				sb.Append(_input[_position]);
 				_position++;
 			}
-			string op = sb.ToString().ToUpper();
+			string op = sb.ToString().ToUpperInvariant();
 			if (_position < _input.Length && _input[_position] == ';')
 			{
 				_position++;

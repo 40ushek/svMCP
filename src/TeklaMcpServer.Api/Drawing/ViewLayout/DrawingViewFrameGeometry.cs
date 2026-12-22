@@ -112,7 +112,7 @@ internal static class DrawingViewFrameGeometry
             return true;
         }
 
-        rect = default;
+        rect = default!;
         return false;
     }
 

@@ -3,7 +3,6 @@ using System.Collections;
 using System.Collections.Generic;
 using Tekla.Structures.Model;
 using TsModel = Tekla.Structures.Model.Model;
-using TsConnection = Tekla.Structures.Model.Connection;
 
 namespace TeklaMcpServer.Api.Selection;
 

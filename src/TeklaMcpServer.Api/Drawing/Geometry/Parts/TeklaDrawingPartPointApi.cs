@@ -97,7 +97,7 @@ public sealed class TeklaDrawingPartPointApi : IDrawingPartPointApi
         var maxY = bboxMax[1];
         var centerX = (minX + maxX) / 2.0;
         var centerY = (minY + maxY) / 2.0;
-        var centerZ = GetMidpointCoordinate(bboxMin, bboxMax, 2);
+        var centerZ = DrawingPointMath.GetMidpointCoordinate(bboxMin, bboxMax, 2);
 
         AddPoint(points, DrawingPartPointKind.BottomLeft, DrawingPartPointSourceKind.Part, [minX, minY, centerZ]);
         AddPoint(points, DrawingPartPointKind.BottomRight, DrawingPartPointSourceKind.Part, [maxX, minY, centerZ]);
@@ -119,9 +119,9 @@ public sealed class TeklaDrawingPartPointApi : IDrawingPartPointApi
             DrawingPartPointKind.AxisMidpoint,
             DrawingPartPointSourceKind.Axis,
             [
-                GetMidpointCoordinate(startPoint, endPoint, 0),
-                GetMidpointCoordinate(startPoint, endPoint, 1),
-                GetMidpointCoordinate(startPoint, endPoint, 2)
+                DrawingPointMath.GetMidpointCoordinate(startPoint, endPoint, 0),
+                DrawingPointMath.GetMidpointCoordinate(startPoint, endPoint, 1),
+                DrawingPointMath.GetMidpointCoordinate(startPoint, endPoint, 2)
             ]);
     }
 
@@ -156,34 +156,17 @@ public sealed class TeklaDrawingPartPointApi : IDrawingPartPointApi
     {
         if (geometry.BboxMin.Length >= 2 && geometry.BboxMax.Length >= 2)
         {
-            return
-            [
-                GetMidpointCoordinate(geometry.BboxMin, geometry.BboxMax, 0),
-                GetMidpointCoordinate(geometry.BboxMin, geometry.BboxMax, 1),
-                GetMidpointCoordinate(geometry.BboxMin, geometry.BboxMax, 2)
-            ];
+            return DrawingPointMath.CreateCenterPoint(geometry.BboxMin, geometry.BboxMax);
         }
 
         if (geometry.StartPoint.Length >= 2 && geometry.EndPoint.Length >= 2)
         {
-            return
-            [
-                GetMidpointCoordinate(geometry.StartPoint, geometry.EndPoint, 0),
-                GetMidpointCoordinate(geometry.StartPoint, geometry.EndPoint, 1),
-                GetMidpointCoordinate(geometry.StartPoint, geometry.EndPoint, 2)
-            ];
+            return DrawingPointMath.CreateCenterPoint(geometry.StartPoint, geometry.EndPoint);
         }
 
         return geometry.CoordinateSystemOrigin.Length >= 2
             ? [.. geometry.CoordinateSystemOrigin]
             : [];
-    }
-
-    private static double GetMidpointCoordinate(double[] first, double[] second, int index)
-    {
-        var firstValue = first.Length > index ? first[index] : 0.0;
-        var secondValue = second.Length > index ? second[index] : firstValue;
-        return (firstValue + secondValue) / 2.0;
     }
 
     private static void AddPoint(

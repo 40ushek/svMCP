@@ -12,8 +12,6 @@ internal sealed class DrawingViewContext
     public List<BoltGroupGeometry> Bolts { get; } = [];
     public List<string> GridIds { get; } = [];
     public List<DrawingTextBox> DimensionTextBoxes { get; } = [];
-    public List<DrawingTextBox> MarkTextBoxes { get; } = [];
-
     /// <summary>
     /// Reports which shortening conversion was actually applied to <see cref="DimensionTextBoxes"/>
     /// when this context was built. Reflects effective mode (e.g. "toVisual" requested but
