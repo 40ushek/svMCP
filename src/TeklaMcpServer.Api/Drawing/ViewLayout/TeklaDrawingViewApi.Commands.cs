@@ -14,7 +14,7 @@ public sealed partial class TeklaDrawingViewApi
         if (activeDrawing == null)
             throw new DrawingNotOpenException();
 
-        var view = EnumerateViews(activeDrawing).FirstOrDefault(v => v.GetIdentifier().ID == viewId)
+        var view = DrawingViewLookup.Find(activeDrawing, viewId)
             ?? throw new ViewNotFoundException(viewId);
 
         var oldX = view.Origin.X;
@@ -56,7 +56,7 @@ public sealed partial class TeklaDrawingViewApi
         var targetIds = new HashSet<int>(viewIds);
         var updated = new List<int>();
 
-        foreach (var v in EnumerateViews(activeDrawing))
+        foreach (var v in DrawingViewLookup.Enumerate(activeDrawing))
         {
             var id = v.GetIdentifier().ID;
             if (!targetIds.Contains(id))

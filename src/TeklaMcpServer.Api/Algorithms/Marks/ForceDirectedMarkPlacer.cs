@@ -96,7 +96,6 @@ internal readonly struct ForcePassOptions
     public double LeaderKExtraAttract { get; }
     public double LeaderMaxExtraAttract { get; }
 
-    // IdealDist=25, KRepel=300, KAttract=0.48 → sqrt(300/0.48)=25 ✓
     public static ForcePassOptions EquilibriumDefault { get; } = new ForcePassOptions(
         kAttract: 0.48, idealDist: 25.0, kFarAttract: 0.05, maxAttract: 50.0,
         kReturnToAxisLine: 0.0, kPerpRestoreAxis: 0.12,
@@ -287,7 +286,7 @@ internal sealed class ForceDirectedMarkPlacer
                 }
                 else if (preferAxisStepForReturnToAxisMarks && includeMarkRepulsion)
                 {
-                    axisStepReason = mark.ReturnToAxisLine ? "notReturnToAxisLine" : "notAxisReturnMark";
+                    axisStepReason = "notAxisReturnMark";
                 }
 
                 updates.Add(new ForceIterationUpdate(mark, debug, dx, dy, axisStepMode, axisStepReason));
@@ -780,12 +779,13 @@ internal sealed class ForceDirectedMarkPlacer
                     var dist = Math.Max(Math.Sqrt((dx * dx) + (dy * dy)), 0.001);
                     var markSize = Math.Max(Math.Min(mark.Width, mark.Height), 1.0);
                     var farThreshold = markSize * FarDistanceFactor;
-                    var insideOwnPart = IsInsidePolygon(mark.Cx, mark.Cy, mark.OwnPolygon);
+                    var insideOwnPart = PolygonGeometry.ContainsPoint(mark.OwnPolygon, mark.Cx, mark.Cy);
                     var idealDist = mark.HasLeaderLine ? options.LeaderIdealDist : options.IdealDist;
                     var springF = ComputeAttractForce(dist, farThreshold, options, idealDist);
                     if (insideOwnPart)
                     {
-                        springF = -springF;
+                        // The nearest edge is the way out, whether the mark is closer or farther than the ideal distance.
+                        springF = Math.Abs(springF);
                     }
                     else if (mark.HasLeaderLine)
                     {
@@ -817,7 +817,7 @@ internal sealed class ForceDirectedMarkPlacer
             }
         }
 
-        // Repulsion from foreign part bboxes.
+        // Repulsion from foreign parts (polygon when known, otherwise bbox).
         foreach (var part in allParts)
         {
             if (mark.OwnModelId.HasValue && part.ModelId == mark.OwnModelId.Value)
@@ -825,7 +825,7 @@ internal sealed class ForceDirectedMarkPlacer
 
             var isInsidePart = part.Polygon != null &&
                                part.Polygon.Count >= 3 &&
-                               IsInsidePolygon(mark.Cx, mark.Cy, part.Polygon);
+                               PolygonGeometry.ContainsPoint(part.Polygon, mark.Cx, mark.Cy);
             var (nx, ny) = NearestOnShape(mark.Cx, mark.Cy, part);
             var dx = mark.Cx - nx;
             var dy = mark.Cy - ny;
@@ -847,14 +847,12 @@ internal sealed class ForceDirectedMarkPlacer
                 // Degenerate fallback — keep previous centroid-based push if the nearest point collapses to mark center.
                 var softDist2 = options.PartRepelSoftening * options.PartRepelSoftening;
                 var force = options.KRepelPart / softDist2;
-                if (TryGetPartCentroid(part, out var centroidX, out var centroidY))
-                {
-                    var partDx = mark.Cx - centroidX;
-                    var partDy = mark.Cy - centroidY;
-                    var partDist = Math.Max(Math.Sqrt((partDx * partDx) + (partDy * partDy)), 0.001);
-                    partRepelFx += force * partDx / partDist;
-                    partRepelFy += force * partDy / partDist;
-                }
+                var (centroidX, centroidY) = GetPartCentroid(part);
+                var partDx = mark.Cx - centroidX;
+                var partDy = mark.Cy - centroidY;
+                var partDist = Math.Max(Math.Sqrt((partDx * partDx) + (partDy * partDy)), 0.001);
+                partRepelFx += force * partDx / partDist;
+                partRepelFy += force * partDy / partDist;
                 continue;
             }
 
@@ -923,35 +921,10 @@ internal sealed class ForceDirectedMarkPlacer
             leaderAttractionDebug.ExtraAttract);
     }
 
-    private static bool TryGetPolygonCentroid(ForceDirectedMarkItem mark, out double centroidX, out double centroidY)
-    {
-        centroidX = 0.0;
-        centroidY = 0.0;
-
-        if (mark.OwnPolygon == null || mark.OwnPolygon.Count < 3)
-            return false;
-
-        centroidX = mark.OwnPolygon.Average(static point => point[0]);
-        centroidY = mark.OwnPolygon.Average(static point => point[1]);
-        return true;
-    }
-
-    private static bool TryGetPartCentroid(PartBbox part, out double centroidX, out double centroidY)
-    {
-        centroidX = 0.0;
-        centroidY = 0.0;
-
-        if (part.Polygon != null && part.Polygon.Count >= 3)
-        {
-            centroidX = part.Polygon.Average(static point => point[0]);
-            centroidY = part.Polygon.Average(static point => point[1]);
-            return true;
-        }
-
-        centroidX = (part.MinX + part.MaxX) * 0.5;
-        centroidY = (part.MinY + part.MaxY) * 0.5;
-        return true;
-    }
+    private static (double X, double Y) GetPartCentroid(PartBbox part)
+        => part.Polygon is { Count: >= 3 }
+            ? (part.Polygon.Average(static point => point[0]), part.Polygon.Average(static point => point[1]))
+            : ((part.MinX + part.MaxX) * 0.5, (part.MinY + part.MaxY) * 0.5);
 
     private static (double x, double y) NearestOnShape(double px, double py, PartBbox part)
     {
@@ -988,20 +961,6 @@ internal sealed class ForceDirectedMarkPlacer
         if (len2 < 1e-10) return (ax, ay);
         var t = Math.Max(0.0, Math.Min(1.0, ((px - ax) * abx + (py - ay) * aby) / len2));
         return (ax + t * abx, ay + t * aby);
-    }
-
-    private static bool IsInsidePolygon(double px, double py, IReadOnlyList<double[]> polygon)
-    {
-        var inside = false;
-        var n = polygon.Count;
-        for (int i = 0, j = n - 1; i < n; j = i++)
-        {
-            var xi = polygon[i][0]; var yi = polygon[i][1];
-            var xj = polygon[j][0]; var yj = polygon[j][1];
-            if (((yi > py) != (yj > py)) && px < (xj - xi) * (py - yi) / (yj - yi) + xi)
-                inside = !inside;
-        }
-        return inside;
     }
 
     private static double Clamp(double value, double min, double max) =>
@@ -1222,20 +1181,14 @@ internal sealed class ForceDirectedMarkPlacer
         return false;
     }
 
-    private static IReadOnlyList<double[]> BuildMarkPolygon(ForceDirectedMarkItem mark, double cx, double cy)
+    internal static List<double[]> BuildMarkPolygon(ForceDirectedMarkItem mark, double cx, double cy)
     {
         if (mark.LocalCorners.Count >= 3)
             return PolygonGeometry.Translate(mark.LocalCorners, cx, cy);
 
         var halfWidth = mark.Width * 0.5;
         var halfHeight = mark.Height * 0.5;
-        return
-        [
-            [cx - halfWidth, cy - halfHeight],
-            [cx + halfWidth, cy - halfHeight],
-            [cx + halfWidth, cy + halfHeight],
-            [cx - halfWidth, cy + halfHeight]
-        ];
+        return PolygonGeometry.CreateRectangle(cx - halfWidth, cy - halfHeight, cx + halfWidth, cy + halfHeight);
     }
 
     private static bool PolygonIntersectsBbox(IReadOnlyList<double[]> polygon, PartBbox bbox)
@@ -1247,13 +1200,7 @@ internal sealed class ForceDirectedMarkPlacer
                 return true;
         }
 
-        var bboxPolygon = new[]
-        {
-            new[] { bbox.MinX, bbox.MinY },
-            new[] { bbox.MaxX, bbox.MinY },
-            new[] { bbox.MaxX, bbox.MaxY },
-            new[] { bbox.MinX, bbox.MaxY }
-        };
+        var bboxPolygon = PolygonGeometry.CreateRectangle(bbox.MinX, bbox.MinY, bbox.MaxX, bbox.MaxY);
 
         return PolygonGeometry.Intersects(polygon, bboxPolygon);
     }

@@ -83,7 +83,6 @@ internal sealed partial class DrawingCommandHandler
 
         var arrangePasses = 1;
         var arrangeMovedTotal = firstArrange.MarksMovedCount;
-        var arrangeIterationsTotal = firstArrange.Iterations;
         var reportedRemaining = firstArrange.RemainingOverlaps;
 
         var verifySw = Stopwatch.StartNew();
@@ -107,9 +106,11 @@ internal sealed partial class DrawingCommandHandler
             resolveIterationsTotal += resolve.Iterations;
             reportedRemaining = resolve.RemainingOverlaps;
 
+            resolveSw.Stop();
             verifySw.Start();
             actualRemaining = api.GetMarks(null).Overlaps.Count;
             verifySw.Stop();
+            resolveSw.Start();
 
             if (actualRemaining <= 0)
             {
@@ -144,8 +145,8 @@ internal sealed partial class DrawingCommandHandler
                 passes = arrangePasses,
                 marksMovedCount = arrangeMovedTotal,
                 movedIds = firstArrange.MovedIds,
-                iterations = arrangeIterationsTotal,
-                remainingOverlaps = reportedRemaining
+                iterations = firstArrange.Iterations,
+                remainingOverlaps = firstArrange.RemainingOverlaps
             },
             resolve = new
             {
@@ -358,6 +359,7 @@ internal sealed partial class DrawingCommandHandler
             createdCount = result.CreatedCount,
             skippedCount = result.SkippedCount,
             createdMarkIds = result.CreatedMarkIds,
+            modifyFailedMarkIds = result.ModifyFailedMarkIds,
             attributesLoaded = result.AttributesLoaded
         });
     }
@@ -388,6 +390,7 @@ internal sealed partial class DrawingCommandHandler
         {
             total = result.Total,
             overlaps = result.Overlaps.Select(o => new { idA = o.IdA, idB = o.IdB }),
+            warnings = result.Warnings,
             marks = result.Marks.Select(m => new
             {
                 id = m.Id,

@@ -21,17 +21,19 @@ public sealed partial class TeklaDrawingMarkApi
         try
         {
             var viewsToQuery = viewId.HasValue
-                ? new[] { EnumerateViews(activeDrawing).FirstOrDefault(v => v.GetIdentifier().ID == viewId.Value)
+                ? new[] { DrawingViewLookup.Find(activeDrawing, viewId.Value)
                     ?? throw new ViewNotFoundException(viewId.Value) }
-                : EnumerateViews(activeDrawing).ToArray();
+                : DrawingViewLookup.Enumerate(activeDrawing).ToArray();
 
             var marks = new List<DrawingMarkInfo>();
             var seenIds = new HashSet<int>();
+            var warnings = new List<string>();
             var contextBuilder = new MarksViewContextBuilder();
 
             foreach (var view in viewsToQuery)
             {
                 var viewContext = contextBuilder.Build(view, _model);
+                warnings.AddRange(viewContext.Warnings);
                 var contextsById = viewContext.Marks.ToDictionary(item => item.MarkId);
                 var markObjects = view.GetAllObjects(typeof(Mark));
 
@@ -61,7 +63,7 @@ public sealed partial class TeklaDrawingMarkApi
                 }
             }
 
-            return new GetMarksResult { Total = marks.Count, Marks = marks, Overlaps = BuildOverlaps(marks) };
+            return new GetMarksResult { Total = marks.Count, Marks = marks, Overlaps = BuildOverlaps(marks), Warnings = warnings };
         }
         finally
         {
@@ -77,6 +79,10 @@ public sealed partial class TeklaDrawingMarkApi
         {
             var a = marks[i];
             var b = marks[j];
+            // Mark coordinates are view-local, so marks of different views are not comparable.
+            if (a.ViewId != b.ViewId)
+                continue;
+
             // Skip zero-size marks — they have degenerate geometry and produce false overlaps.
             if (ShouldSkipOverlapComparison(a) || ShouldSkipOverlapComparison(b))
                 continue;
@@ -105,29 +111,6 @@ public sealed partial class TeklaDrawingMarkApi
     internal static bool ShouldSkipOverlapComparison(DrawingMarkInfo mark)
         => (mark.ResolvedGeometry?.Width ?? 0) < 0.1
            && (mark.ResolvedGeometry?.Height ?? 0) < 0.1;
-
-    internal static MarkResolvedGeometryInfo CreateResolvedGeometryInfo(MarkGeometryInfo geometry)
-    {
-        return new MarkResolvedGeometryInfo
-        {
-            Source = geometry.Source,
-            IsReliable = geometry.IsReliable,
-            Width = Math.Round(geometry.Width, 2),
-            Height = Math.Round(geometry.Height, 2),
-            CenterX = Math.Round(geometry.CenterX, 2),
-            CenterY = Math.Round(geometry.CenterY, 2),
-            MinX = Math.Round(geometry.MinX, 2),
-            MinY = Math.Round(geometry.MinY, 2),
-            MaxX = Math.Round(geometry.MaxX, 2),
-            MaxY = Math.Round(geometry.MaxY, 2),
-            AngleDeg = Math.Round(geometry.AngleDeg, 2),
-            AxisDx = Math.Round(geometry.AxisDx, 4),
-            AxisDy = Math.Round(geometry.AxisDy, 4),
-            Corners = geometry.Corners
-                .Select(c => new[] { Math.Round(c[0], 2), Math.Round(c[1], 2) })
-                .ToList()
-        };
-    }
 
     internal static MarkResolvedGeometryInfo CreateResolvedGeometryInfo(MarkGeometryContext geometry)
     {

@@ -2,6 +2,7 @@ using Tekla.Structures.Drawing;
 using Tekla.Structures.DrawingInternal;
 using Tekla.Structures.Geometry3d;
 using Tekla.Structures.Model;
+using TeklaMcpServer.Api.Algorithms.Geometry;
 using TeklaMcpServer.Api.Algorithms.Marks;
 using TeklaMcpServer.Api.Diagnostics;
 
@@ -22,6 +23,23 @@ internal sealed class TeklaDrawingMarkLayoutEntry
     public double CenterX { get; set; }
 
     public double CenterY { get; set; }
+
+    public MarkLayoutPlacement CreatePlacement(double x, double y) => new()
+    {
+        Id = Mark.GetIdentifier().ID,
+        X = x,
+        Y = y,
+        Width = Item.Width,
+        Height = Item.Height,
+        AnchorX = Item.AnchorX,
+        AnchorY = Item.AnchorY,
+        HasLeaderLine = Item.HasLeaderLine,
+        HasAxis = Item.HasAxis,
+        AxisDx = Item.AxisDx,
+        AxisDy = Item.AxisDy,
+        CanMove = Item.CanMove,
+        LocalCorners = Item.LocalCorners.Select(static c => new[] { c[0], c[1] }).ToList()
+    };
 }
 
 internal sealed class LeaderAnchorOptimizationResult
@@ -74,8 +92,8 @@ internal static class TeklaDrawingMarkLayoutAdapter
 {
     private const double MovementVerificationEpsilon = 0.05;
     private const double LayoutBoundsMargin = 10.0;
-    private const double LeaderAnchorDepthPaperMm = 10.0;
-    private const double LeaderAnchorFarEdgeClearancePaperMm = 5.0;
+    internal const double LeaderAnchorDepthPaperMm = 10.0;
+    internal const double LeaderAnchorFarEdgeClearancePaperMm = 5.0;
     private const double LeaderAnchorNoOpEpsilon = 0.5;
     private const double LeaderLengthRegressionEpsilon = 0.01;
 
@@ -190,13 +208,12 @@ internal static class TeklaDrawingMarkLayoutAdapter
             if (Math.Abs(dx) < 0.001 && Math.Abs(dy) < 0.001)
                 continue;
 
-            var beforeInsertion = entry.Mark.InsertionPoint;
+            // InsertionPoint returns the mark's own Point instance, so copy it before moving.
+            var currentInsertion = entry.Mark.InsertionPoint;
+            var beforeInsertion = new Point(currentInsertion.X, currentInsertion.Y, currentInsertion.Z);
             var beforeCenterX = entry.CenterX;
             var beforeCenterY = entry.CenterY;
-            var insertionPoint = entry.Mark.InsertionPoint;
-            insertionPoint.X += dx;
-            insertionPoint.Y += dy;
-            entry.Mark.InsertionPoint = insertionPoint;
+            entry.Mark.InsertionPoint = new Point(beforeInsertion.X + dx, beforeInsertion.Y + dy, beforeInsertion.Z);
             if (!entry.Mark.Modify())
                 continue;
 
@@ -268,7 +285,7 @@ internal static class TeklaDrawingMarkLayoutAdapter
             var beforeCenterX = entry.CenterX;
             var beforeCenterY = entry.CenterY;
             var beforeInsertion = entry.Mark.InsertionPoint;
-            if (!TryMoveLeaderAnchorPreservingLeaderDelta(entry.Mark, targetX, targetY, beforeInsertion))
+            if (!TryMoveLeaderAnchorKeepingInsertion(entry.Mark, targetX, targetY, beforeInsertion))
                 continue;
 
             pending.Add(new PendingLeaderAnchorOptimization
@@ -301,9 +318,7 @@ internal static class TeklaDrawingMarkLayoutAdapter
                     "mark_optimize_leader_anchor",
                     0,
                     $"markId={item.MarkId} beforeCenter=({item.BeforeCenterX:F1},{item.BeforeCenterY:F1}) oldAnchor=({item.OldAnchorX:F1},{item.OldAnchorY:F1}) newAnchor=({item.TargetX:F1},{item.TargetY:F1}) reload=False");
-                item.Entry.Item.AnchorX = item.TargetX;
-                item.Entry.Item.AnchorY = item.TargetY;
-                result.AcceptedIds.Add(item.MarkId);
+                rejected.Add(item);
                 continue;
             }
 
@@ -484,7 +499,7 @@ internal static class TeklaDrawingMarkLayoutAdapter
                 continue;
 
             var beforeInsertion = entry.Mark.InsertionPoint;
-            if (!TryMoveLeaderAnchorPreservingLeaderDelta(
+            if (!TryMoveLeaderAnchorKeepingInsertion(
                     entry.Mark,
                     markResult.BestAnchorX,
                     markResult.BestAnchorY,
@@ -539,8 +554,8 @@ internal static class TeklaDrawingMarkLayoutAdapter
                 preCleanupOverlapMarkById.ContainsKey(item.MarkId) &&
                 originalSeverityById.TryGetValue(item.MarkId, out var origSeverity))
             {
-                var actualSeverity = ScoreLeaderPolylineConflict(
-                    actualOverlapMark, item.MarkId,
+                var actualSeverity = LeaderTextOverlapAnalyzer.ScoreLeader(
+                    actualOverlapMark,
                     preCleanupOverlapMarks, ownEndIgnoreDistance);
                 severityImproved = actualSeverity < origSeverity - 0.001;
                 var actualAnchorX = actualMark.Placing is LeaderLinePlacing llp ? llp.StartPoint.X : item.TargetX;
@@ -657,7 +672,7 @@ internal static class TeklaDrawingMarkLayoutAdapter
             if (geometry.Corners.Count < 3)
                 return false;
 
-            var leaderPolyline = BuildPrimaryLeaderPolyline(MarkLeaderLineReader.ReadSnapshots(mark));
+            var leaderPolyline = MarkLeaderLineReader.BuildPrimaryPolyline(MarkLeaderLineReader.ReadSnapshots(mark));
             if (leaderPolyline.Count < 2)
                 return false;
 
@@ -675,44 +690,12 @@ internal static class TeklaDrawingMarkLayoutAdapter
         }
     }
 
-    private static List<double[]> BuildPrimaryLeaderPolyline(IReadOnlyList<LeaderLineSnapshot> leaderLines)
-    {
-        var result = new List<double[]>();
-        var leaderLine = leaderLines
-            .FirstOrDefault(static line => string.Equals(line.Type, "NormalLeaderLine", StringComparison.Ordinal))
-            ?? leaderLines.FirstOrDefault();
-
-        if (leaderLine?.StartPoint == null || leaderLine.EndPoint == null)
-            return result;
-
-        result.Add([leaderLine.StartPoint.X, leaderLine.StartPoint.Y]);
-        result.AddRange(leaderLine.ElbowPoints
-            .OrderBy(static point => point.Order)
-            .Select(static point => new[] { point.X, point.Y }));
-        result.Add([leaderLine.EndPoint.X, leaderLine.EndPoint.Y]);
-        return result;
-    }
-
-    private static double ScoreLeaderPolylineConflict(
-        LeaderTextOverlapMark actualMark,
-        int ownMarkId,
-        IReadOnlyList<LeaderTextOverlapMark> allMarks,
-        double ownEndIgnoreDistance)
-    {
-        var testList = allMarks
-            .Select(m => m.MarkId == ownMarkId ? actualMark : m)
-            .ToList();
-        return LeaderTextOverlapAnalyzer.Analyze(testList, ownEndIgnoreDistance).Conflicts
-            .Where(c => c.MarkId == ownMarkId)
-            .Sum(static c => c.Severity);
-    }
-
     private static bool TryRevertLeaderAnchor(Mark mark, PendingLeaderAnchorOptimization item)
     {
-        return TryMoveLeaderAnchorPreservingLeaderDelta(mark, item.OldAnchorX, item.OldAnchorY, item.BeforeInsertion);
+        return TryMoveLeaderAnchorKeepingInsertion(mark, item.OldAnchorX, item.OldAnchorY, item.BeforeInsertion);
     }
 
-    private static bool TryMoveLeaderAnchorPreservingLeaderDelta(
+    private static bool TryMoveLeaderAnchorKeepingInsertion(
         Mark mark,
         double anchorX,
         double anchorY,
@@ -728,15 +711,6 @@ internal static class TeklaDrawingMarkLayoutAdapter
                 fallbackInsertionPoint.Y,
                 fallbackInsertionPoint.Z);
 
-            if (TryGetPrimaryLeaderEnd(mark, out var leaderEndX, out var leaderEndY))
-            {
-                // Match markAligner: keep the text insertion tied to the current leader end by its delta.
-                var deltaX = fallbackInsertionPoint.X - leaderEndX;
-                var deltaY = fallbackInsertionPoint.Y - leaderEndY;
-                insertionPoint.X = leaderEndX + deltaX;
-                insertionPoint.Y = leaderEndY + deltaY;
-            }
-
             leaderLinePlacing.StartPoint.X = anchorX;
             leaderLinePlacing.StartPoint.Y = anchorY;
             mark.Placing = leaderLinePlacing;
@@ -747,35 +721,6 @@ internal static class TeklaDrawingMarkLayoutAdapter
         {
             return false;
         }
-    }
-
-    private static bool TryGetPrimaryLeaderEnd(Mark mark, out double endX, out double endY)
-    {
-        endX = 0.0;
-        endY = 0.0;
-
-        LeaderLine? firstLeaderLine = null;
-        var children = mark.GetObjects();
-        while (children.MoveNext())
-        {
-            if (children.Current is not LeaderLine leaderLine)
-                continue;
-
-            firstLeaderLine ??= leaderLine;
-            if (!string.Equals(leaderLine.LeaderLineType.ToString(), "NormalLeaderLine", StringComparison.Ordinal))
-                continue;
-
-            endX = leaderLine.EndPoint.X;
-            endY = leaderLine.EndPoint.Y;
-            return true;
-        }
-
-        if (firstLeaderLine == null)
-            return false;
-
-        endX = firstLeaderLine.EndPoint.X;
-        endY = firstLeaderLine.EndPoint.Y;
-        return true;
     }
 
     internal static bool TryResolvePreferredLeaderAnchorTarget(
@@ -805,7 +750,7 @@ internal static class TeklaDrawingMarkLayoutAdapter
             if (bestCandidate?.AnchorPoint != null)
             {
                 var referencePoint = snapshot.LeaderEndPoint ?? snapshot.InsertionPoint ?? snapshot.AnchorPoint;
-                if (referencePoint == null || bestCandidate.LineLengthToLeaderEnd <= Distance(referencePoint.X, referencePoint.Y, snapshot.AnchorPoint.X, snapshot.AnchorPoint.Y) + LeaderLengthRegressionEpsilon)
+                if (bestCandidate.LineLengthToLeaderEnd <= PolygonGeometry.Distance(referencePoint.X, referencePoint.Y, snapshot.AnchorPoint.X, snapshot.AnchorPoint.Y) + LeaderLengthRegressionEpsilon)
                 {
                     targetX = bestCandidate.AnchorPoint.X;
                     targetY = bestCandidate.AnchorPoint.Y;
@@ -902,7 +847,7 @@ internal static class TeklaDrawingMarkLayoutAdapter
         axisDx = 0.0;
         axisDy = 0.0;
 
-        if (!string.Equals(markContext.PlacingType, nameof(BaseLinePlacing), StringComparison.Ordinal) ||
+        if (markContext.PlacingType is not (nameof(BaseLinePlacing) or nameof(AlongLinePlacing)) ||
             markContext.Axis?.Direction == null)
         {
             return false;
@@ -913,10 +858,4 @@ internal static class TeklaDrawingMarkLayoutAdapter
         return Math.Abs(axisDx) >= 0.001 || Math.Abs(axisDy) >= 0.001;
     }
 
-    private static double Distance(double ax, double ay, double bx, double by)
-    {
-        var dx = ax - bx;
-        var dy = ay - by;
-        return Math.Sqrt((dx * dx) + (dy * dy));
-    }
 }

@@ -30,8 +30,6 @@ internal sealed class LeaderTextCleanupDryRunResult
 
 internal static class LeaderTextCleanupDryRunner
 {
-    private const double LeaderAnchorDepthPaperMm = 10.0;
-    private const double LeaderAnchorFarEdgeClearancePaperMm = 5.0;
     private const double ImprovementThreshold = 0.001;
 
     public static LeaderTextCleanupDryRunResult Analyze(
@@ -56,8 +54,8 @@ internal static class LeaderTextCleanupDryRunner
             .ToDictionary(e => e.Mark.GetIdentifier().ID);
 
         var resolvedScale = viewScale > 0 ? viewScale : 1.0;
-        var depthMm = LeaderAnchorDepthPaperMm * resolvedScale;
-        var farEdgeClearanceMm = LeaderAnchorFarEdgeClearancePaperMm * resolvedScale;
+        var depthMm = TeklaDrawingMarkLayoutAdapter.LeaderAnchorDepthPaperMm * resolvedScale;
+        var farEdgeClearanceMm = TeklaDrawingMarkLayoutAdapter.LeaderAnchorFarEdgeClearancePaperMm * resolvedScale;
 
         result.ConflictingMarks = severityByMarkId.Count;
         result.TotalCurrentSeverity = severityByMarkId.Values.Sum();
@@ -103,14 +101,19 @@ internal static class LeaderTextCleanupDryRunner
                 if (candidate.AnchorPoint == null)
                     continue;
 
-                var simulatedPolyline = new List<double[]>
+                var simulatedMark = new LeaderTextOverlapMark
                 {
-                    new[] { candidate.AnchorPoint.X, candidate.AnchorPoint.Y },
-                    new[] { leaderEndX, leaderEndY }
+                    MarkId = markId,
+                    TextPolygon = overlapMark.TextPolygon,
+                    LeaderPolyline =
+                    [
+                        [candidate.AnchorPoint.X, candidate.AnchorPoint.Y],
+                        [leaderEndX, leaderEndY]
+                    ]
                 };
 
-                var projectedSeverity = ScoreLeaderAgainstTextPolygons(
-                    simulatedPolyline, markId, overlapMark, overlapMarks, ownEndIgnoreDistance);
+                var projectedSeverity = LeaderTextOverlapAnalyzer.ScoreLeader(
+                    simulatedMark, overlapMarks, ownEndIgnoreDistance);
                 var delta = projectedSeverity - currentSeverity;
 
                 if (delta < markResult.BestDeltaSeverity)
@@ -140,24 +143,4 @@ internal static class LeaderTextCleanupDryRunner
         return result;
     }
 
-    private static double ScoreLeaderAgainstTextPolygons(
-        List<double[]> simulatedPolyline,
-        int markId,
-        LeaderTextOverlapMark originalMark,
-        IReadOnlyList<LeaderTextOverlapMark> allMarks,
-        double ownEndIgnoreDistance)
-    {
-        var testMark = new LeaderTextOverlapMark
-        {
-            MarkId = markId,
-            TextPolygon = originalMark.TextPolygon,
-            LeaderPolyline = simulatedPolyline
-        };
-        var testList = allMarks
-            .Select(m => m.MarkId == markId ? testMark : m)
-            .ToList();
-        return LeaderTextOverlapAnalyzer.Analyze(testList, ownEndIgnoreDistance).Conflicts
-            .Where(c => c.MarkId == markId)
-            .Sum(static c => c.Severity);
-    }
 }

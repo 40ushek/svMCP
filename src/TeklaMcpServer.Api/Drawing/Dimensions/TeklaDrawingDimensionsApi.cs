@@ -972,17 +972,9 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
 
     private static Vector? TryParseVector(string? s) => DimensionCreatePlacementHelper.TryParseVector(s);
 
-    private static IEnumerable<View> EnumerateViews(Tekla.Structures.Drawing.Drawing drawing)
-    {
-        var enumerator = drawing.GetSheet().GetViews();
-        while (enumerator.MoveNext())
-            if (enumerator.Current is View v)
-                yield return v;
-    }
-
     private static View ResolveTargetView(Tekla.Structures.Drawing.Drawing drawing, int? viewId)
     {
-        var views = EnumerateViews(drawing).ToList();
+        var views = DrawingViewLookup.Enumerate(drawing).ToList();
         if (views.Count == 0)
             throw new System.InvalidOperationException("No views found in active drawing.");
 

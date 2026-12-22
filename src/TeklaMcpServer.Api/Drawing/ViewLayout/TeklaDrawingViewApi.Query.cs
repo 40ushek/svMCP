@@ -16,7 +16,7 @@ public sealed partial class TeklaDrawingViewApi
         if (activeDrawing == null)
             throw new DrawingNotOpenException();
 
-        var views = EnumerateViews(activeDrawing).ToList();
+        var views = DrawingViewLookup.Enumerate(activeDrawing).ToList();
         var actualRects = DrawingViewFrameGeometry.BuildActualViewRects(activeDrawing);
         return BuildViewsResult(activeDrawing, views, actualRects);
     }
@@ -69,12 +69,12 @@ public sealed partial class TeklaDrawingViewApi
             SheetWidth = sheetW,
             SheetHeight = sheetH
         };
-        var detailViewsByName = EnumerateViews(drawing)
+        var detailViewsByName = DrawingViewLookup.Enumerate(drawing)
             .Where(view => ViewSemanticClassifier.Classify(view.ViewType) == ViewSemanticKind.Detail)
             .GroupBy(view => view.Name ?? string.Empty)
             .ToDictionary(group => group.Key, group => group.First());
 
-        foreach (var view in EnumerateViews(drawing))
+        foreach (var view in DrawingViewLookup.Enumerate(drawing))
         {
             var detailMarks = view.GetAllObjects(typeof(DetailMark));
             while (detailMarks.MoveNext())
@@ -132,7 +132,7 @@ public sealed partial class TeklaDrawingViewApi
             SheetHeight = sheetH
         };
 
-        foreach (var view in EnumerateViews(drawing))
+        foreach (var view in DrawingViewLookup.Enumerate(drawing))
         {
             var sectionMarks = view.GetAllObjects(typeof(SectionMark));
             while (sectionMarks.MoveNext())
@@ -172,7 +172,7 @@ public sealed partial class TeklaDrawingViewApi
         {
         }
 
-        var views = EnumerateViews(drawing).ToList();
+        var views = DrawingViewLookup.Enumerate(drawing).ToList();
         var baseViewSelection = BaseViewSelection.Select(views);
         var baseView = baseViewSelection.View;
         var result = new DrawingSectionPlacementSidesResult

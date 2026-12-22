@@ -117,7 +117,6 @@ public sealed class SimpleMarkCostEvaluatorTests
             PreferredSidePenaltyWeight = 0,
             LeaderLengthWeight = 0,
             OverlapPenalty = 0,
-            ViewContext = viewContext,
             PartPolygonsByModelId = MarkSourceResolver.BuildPartPolygons(viewContext.Parts)
         };
 
@@ -181,7 +180,6 @@ public sealed class SimpleMarkCostEvaluatorTests
             PreferredSidePenaltyWeight = 0,
             LeaderLengthWeight = 0,
             OverlapPenalty = 0,
-            ViewContext = viewContext,
             PartPolygonsByModelId = MarkSourceResolver.BuildPartPolygons(viewContext.Parts)
         };
 

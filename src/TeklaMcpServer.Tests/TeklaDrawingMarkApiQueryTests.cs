@@ -37,6 +37,17 @@ public sealed class TeklaDrawingMarkApiQueryTests
     }
 
     [Fact]
+    public void BuildOverlaps_IgnoresMarksOfDifferentViews()
+    {
+        var first = CreateMark(1, minX: 10, minY: 10, maxX: 30, maxY: 30);
+        var second = CreateMark(2, minX: 10, minY: 10, maxX: 30, maxY: 30);
+        first.ViewId = 100;
+        second.ViewId = 200;
+
+        Assert.Empty(TeklaDrawingMarkApi.BuildOverlaps([first, second]));
+    }
+
+    [Fact]
     public void ShouldSkipOverlapComparison_UsesBothDimensionsForDegeneracy()
     {
         var mark = CreateMark(1, minX: 10, minY: 10, maxX: 10.05, maxY: 30);

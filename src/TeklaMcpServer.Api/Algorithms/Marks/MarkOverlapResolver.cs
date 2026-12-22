@@ -30,7 +30,7 @@ public sealed class MarkOverlapResolver
                 var a = result[i];
                 var b = result[j];
 
-                if (!TryGetSeparation(a, b, out var separationAxisX, out var separationAxisY, out var separationDepth, out var overlapX, out var overlapY))
+                if (!TryGetSeparation(a, b, out var separationAxisX, out var separationAxisY, out var separationDepth))
                     continue;
 
                 if (TryResolveAlongAxis(a, b, options, out var movedAlongAxis))
@@ -47,7 +47,7 @@ public sealed class MarkOverlapResolver
                 var moveX = separationAxisX * push;
                 var moveY = separationAxisY * push;
 
-                // Use MoveWithAnchorClamp so baseline marks (HasAxis && !HasLeaderLine)
+                // MoveWithBlockerRollback applies the anchor clamp, so baseline marks (HasAxis && !HasLeaderLine)
                 // are only pushed along their part axis, never perpendicular to it.
                 var movedA2 = MoveWithBlockerRollback(a, -moveX * split.MoveA, -moveY * split.MoveA, options);
                 var movedB2 = MoveWithBlockerRollback(b, +moveX * split.MoveB, +moveY * split.MoveB, options);
@@ -91,7 +91,7 @@ public sealed class MarkOverlapResolver
             {
                 var a = result[pair.IndexA];
                 var b = result[pair.IndexB];
-                if (!TryGetSeparation(a, b, out var axisX, out var axisY, out var depth, out var overlapX, out var overlapY))
+                if (!TryGetSeparation(a, b, out var axisX, out var axisY, out var depth))
                     continue;
 
                 if (TryResolveAlongAxis(a, b, options, out var movedAlongAxis))
@@ -160,18 +160,9 @@ public sealed class MarkOverlapResolver
         if (!separation.HasMovement)
             return true;
 
-        if (separation.Mode == AxisMarkPairSeparationMode.ParallelAxes)
-        {
-            var movedA = MoveWithBlockerRollback(a, separation.DeltaAx, separation.DeltaAy, options);
-            var movedB = MoveWithBlockerRollback(b, separation.DeltaBx, separation.DeltaBy, options);
-            movedAny = movedA || movedB;
-            return true;
-        }
-
-        var movedIndependentA = MoveWithBlockerRollback(a, separation.DeltaAx, separation.DeltaAy, options);
-        var movedIndependentB = MoveWithBlockerRollback(b, separation.DeltaBx, separation.DeltaBy, options);
-        movedAny = movedIndependentA || movedIndependentB;
-
+        var movedA = MoveWithBlockerRollback(a, separation.DeltaAx, separation.DeltaAy, options);
+        var movedB = MoveWithBlockerRollback(b, separation.DeltaBx, separation.DeltaBy, options);
+        movedAny = movedA || movedB;
         return true;
     }
 
@@ -189,8 +180,8 @@ public sealed class MarkOverlapResolver
 
             if (a.HasLeaderLine && b.HasLeaderLine)
             {
-                var distA = Distance(a.X, a.Y, a.AnchorX, a.AnchorY);
-                var distB = Distance(b.X, b.Y, b.AnchorX, b.AnchorY);
+                var distA = PolygonGeometry.Distance(a.X, a.Y, a.AnchorX, a.AnchorY);
+                var distB = PolygonGeometry.Distance(b.X, b.Y, b.AnchorX, b.AnchorY);
 
                 if (Math.Abs(distA - distB) < 2.0)
                     return (0.5, 0.5, 1.0);
@@ -254,9 +245,9 @@ public sealed class MarkOverlapResolver
         {
             var axisDx = placement.AxisDx;
             var axisDy = placement.AxisDy;
-            if (TryNormalize(ref axisDx, ref axisDy))
+            if (PolygonGeometry.TryNormalize(ref axisDx, ref axisDy))
             {
-                var alongAxis = Dot(constrainedDx, constrainedDy, axisDx, axisDy);
+                var alongAxis = PolygonGeometry.Dot(constrainedDx, constrainedDy, axisDx, axisDy);
                 constrainedDx = axisDx * alongAxis;
                 constrainedDy = axisDy * alongAxis;
             }
@@ -270,9 +261,12 @@ public sealed class MarkOverlapResolver
             var fromAnchorX = nextX - placement.AnchorX;
             var fromAnchorY = nextY - placement.AnchorY;
             var dist = Math.Sqrt((fromAnchorX * fromAnchorX) + (fromAnchorY * fromAnchorY));
-            if (dist > options.MaxDistanceFromAnchor && dist > MovementEpsilon)
+            // A mark that already sits beyond the limit may stay there, but must not go farther.
+            var currentDist = PolygonGeometry.Distance(placement.X, placement.Y, placement.AnchorX, placement.AnchorY);
+            var limit = Math.Max(options.MaxDistanceFromAnchor, currentDist);
+            if (dist > limit && dist > MovementEpsilon)
             {
-                var scale = options.MaxDistanceFromAnchor / dist;
+                var scale = limit / dist;
                 nextX = placement.AnchorX + (fromAnchorX * scale);
                 nextY = placement.AnchorY + (fromAnchorY * scale);
             }
@@ -289,7 +283,7 @@ public sealed class MarkOverlapResolver
         for (var i = 0; i < placements.Count; i++)
         for (var j = i + 1; j < placements.Count; j++)
         {
-            if (!TryGetSeparation(placements[i], placements[j], out _, out _, out _, out _, out _))
+            if (!TryGetSeparation(placements[i], placements[j], out _, out _, out _))
                 continue;
 
             if (TryNudgeMark(placements, placements[j], options) ||
@@ -317,7 +311,7 @@ public sealed class MarkOverlapResolver
         {
             var axisDx = mark.AxisDx;
             var axisDy = mark.AxisDy;
-            if (!TryNormalize(ref axisDx, ref axisDy))
+            if (!PolygonGeometry.TryNormalize(ref axisDx, ref axisDy))
                 return false;
 
             for (var ring = 1; ring <= 6; ring++)
@@ -406,17 +400,13 @@ public sealed class MarkOverlapResolver
         if (options.FixedTextBoxPolygons.Count == 0)
             return false;
 
-        List<double[]> markPolygon;
-        if (placement.LocalCorners.Count >= 3)
-            markPolygon = TranslateCorners(placement);
-        else
-            markPolygon =
-            [
-                new[] { placement.X - placement.Width / 2.0, placement.Y - placement.Height / 2.0 },
-                new[] { placement.X + placement.Width / 2.0, placement.Y - placement.Height / 2.0 },
-                new[] { placement.X + placement.Width / 2.0, placement.Y + placement.Height / 2.0 },
-                new[] { placement.X - placement.Width / 2.0, placement.Y + placement.Height / 2.0 }
-            ];
+        var markPolygon = placement.LocalCorners.Count >= 3
+            ? TranslateCorners(placement)
+            : PolygonGeometry.CreateRectangle(
+                placement.X - placement.Width / 2.0,
+                placement.Y - placement.Height / 2.0,
+                placement.X + placement.Width / 2.0,
+                placement.Y + placement.Height / 2.0);
 
         foreach (var blocker in options.FixedTextBoxPolygons)
         {
@@ -432,35 +422,25 @@ public sealed class MarkOverlapResolver
         var result = new List<(int IndexA, int IndexB, double Depth)>();
         for (var i = 0; i < placements.Count; i++)
             for (var j = i + 1; j < placements.Count; j++)
-                if (TryGetSeparation(placements[i], placements[j], out _, out _, out var depth, out _, out _))
+                if (TryGetSeparation(placements[i], placements[j], out _, out _, out var depth))
                     result.Add((i, j, depth));
         return result;
     }
 
-    private static double Distance(double x1, double y1, double x2, double y2)
-    {
-        var dx = x1 - x2;
-        var dy = y1 - y2;
-        return Math.Sqrt((dx * dx) + (dy * dy));
-    }
+    private static bool TryGetSeparation(
+        MarkLayoutPlacement a,
+        MarkLayoutPlacement b,
+        out double axisX,
+        out double axisY,
+        out double depth)
+        => AxisMarkPairSeparation.TryGetSeparation(
+            AxisMarkPairSeparationMark.FromPlacement(a),
+            AxisMarkPairSeparationMark.FromPlacement(b),
+            out axisX,
+            out axisY,
+            out depth);
 
-    private static double Dot(double x, double y, double axisDx, double axisDy)
-    {
-        return (x * axisDx) + (y * axisDy);
-    }
-
-    private static bool TryNormalize(ref double dx, ref double dy)
-    {
-        var length = Math.Sqrt((dx * dx) + (dy * dy));
-        if (length < 0.001)
-            return false;
-
-        dx /= length;
-        dy /= length;
-        return true;
-    }
-
-    private static bool Overlaps(MarkLayoutPlacement a, MarkLayoutPlacement b)
+    internal static bool Overlaps(MarkLayoutPlacement a, MarkLayoutPlacement b)
     {
         if (a.LocalCorners.Count >= 3 && b.LocalCorners.Count >= 3)
         {
@@ -475,48 +455,6 @@ public sealed class MarkOverlapResolver
             - Math.Max(a.Y - (a.Height / 2.0), b.Y - (b.Height / 2.0));
 
         return overlapX > 0 && overlapY > 0;
-    }
-
-    private static bool TryGetSeparation(
-        MarkLayoutPlacement a,
-        MarkLayoutPlacement b,
-        out double separationAxisX,
-        out double separationAxisY,
-        out double separationDepth,
-        out double overlapX,
-        out double overlapY)
-    {
-        separationAxisX = 0.0;
-        separationAxisY = 0.0;
-        separationDepth = 0.0;
-        overlapX = 0.0;
-        overlapY = 0.0;
-
-        if (a.LocalCorners.Count >= 3 && b.LocalCorners.Count >= 3)
-        {
-            var aPolygon = TranslateCorners(a);
-            var bPolygon = TranslateCorners(b);
-            if (!PolygonGeometry.TryGetMinimumTranslationVector(aPolygon, bPolygon, out separationAxisX, out separationAxisY, out separationDepth))
-                return false;
-
-            overlapX = Math.Abs(separationAxisX * separationDepth);
-            overlapY = Math.Abs(separationAxisY * separationDepth);
-            return true;
-        }
-
-        overlapX = Math.Min(a.X + (a.Width / 2.0), b.X + (b.Width / 2.0))
-            - Math.Max(a.X - (a.Width / 2.0), b.X - (b.Width / 2.0));
-        overlapY = Math.Min(a.Y + (a.Height / 2.0), b.Y + (b.Height / 2.0))
-            - Math.Max(a.Y - (a.Height / 2.0), b.Y - (b.Height / 2.0));
-
-        if (overlapX <= 0 || overlapY <= 0)
-            return false;
-
-        var moveX = overlapX <= overlapY;
-        separationAxisX = moveX ? (b.X >= a.X ? 1.0 : -1.0) : 0.0;
-        separationAxisY = moveX ? 0.0 : (b.Y >= a.Y ? 1.0 : -1.0);
-        separationDepth = moveX ? overlapX : overlapY;
-        return true;
     }
 
     private static List<double[]> TranslateCorners(MarkLayoutPlacement placement)

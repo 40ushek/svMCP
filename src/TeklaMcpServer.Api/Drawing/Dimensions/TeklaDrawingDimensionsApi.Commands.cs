@@ -46,7 +46,7 @@ public sealed partial class TeklaDrawingDimensionsApi
             DrawingObjectEnumerator dimObjects;
             if (viewId.HasValue)
             {
-                var view = EnumerateViews(activeDrawing).FirstOrDefault(v => v.GetIdentifier().ID == viewId.Value)
+                var view = DrawingViewLookup.Find(activeDrawing, viewId.Value)
                     ?? throw new ViewNotFoundException(viewId.Value);
                 dimObjects = view.GetAllObjects(typeof(StraightDimensionSet));
             }
@@ -144,7 +144,7 @@ public sealed partial class TeklaDrawingDimensionsApi
             DrawingObjectEnumerator dimObjects;
             if (viewId.HasValue)
             {
-                var view = EnumerateViews(activeDrawing).FirstOrDefault(v => v.GetIdentifier().ID == viewId.Value)
+                var view = DrawingViewLookup.Find(activeDrawing, viewId.Value)
                     ?? throw new ViewNotFoundException(viewId.Value);
                 dimObjects = view.GetAllObjects(typeof(StraightDimensionSet));
             }
@@ -245,7 +245,7 @@ public sealed partial class TeklaDrawingDimensionsApi
 
             Tekla.Structures.Drawing.View? targetView = null;
             if (viewId.HasValue)
-                targetView = EnumerateViews(activeDrawing).FirstOrDefault(v => v.GetIdentifier().ID == viewId.Value)
+                targetView = DrawingViewLookup.Find(activeDrawing, viewId.Value)
                     ?? throw new ViewNotFoundException(viewId.Value);
 
             // StraightDimensionSet
@@ -1101,7 +1101,7 @@ public sealed partial class TeklaDrawingDimensionsApi
         if (activeDrawing == null)
             throw new DrawingNotOpenException();
 
-        var view = EnumerateViews(activeDrawing).FirstOrDefault(v => v.GetIdentifier().ID == viewId)
+        var view = DrawingViewLookup.Find(activeDrawing, viewId)
             ?? throw new ViewNotFoundException(viewId);
 
         if (points == null || points.Length < 6 || points.Length % 3 != 0)

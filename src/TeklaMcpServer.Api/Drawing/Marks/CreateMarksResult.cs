@@ -7,5 +7,7 @@ public sealed class CreateMarksResult
     public int CreatedCount { get; set; }
     public int SkippedCount { get; set; }
     public List<int> CreatedMarkIds { get; set; } = new List<int>();
+    /// <summary>Marks that were inserted, but whose content/frame settings Tekla did not accept.</summary>
+    public List<int> ModifyFailedMarkIds { get; set; } = new List<int>();
     public bool? AttributesLoaded { get; set; }
 }

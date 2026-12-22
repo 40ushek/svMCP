@@ -1056,7 +1056,7 @@ public sealed partial class TeklaDrawingViewApi
         probeSw.Stop();
 
         var candidateViews = anyScaleChanged
-            ? EnumerateViews(drawing).ToList()
+            ? DrawingViewLookup.Enumerate(drawing).ToList()
             : currentViews;
         var effectiveFrameSizes = anyScaleChanged
             ? DrawingViewFrameGeometry.TryGetFrameSizes(candidateViews)
@@ -1169,7 +1169,7 @@ public sealed partial class TeklaDrawingViewApi
 
         var init = Stopwatch.StartNew();
 
-        var views = EnumerateViews(activeDrawing).ToList();
+        var views = DrawingViewLookup.Enumerate(activeDrawing).ToList();
         viewsCount = views.Count;
         if (views.Count == 0)
             throw new System.InvalidOperationException("No views found in active drawing.");
@@ -1402,7 +1402,7 @@ public sealed partial class TeklaDrawingViewApi
 
             if (!optimalScale.HasValue)
             {
-                foreach (var v in EnumerateViews(activeDrawing))
+                foreach (var v in DrawingViewLookup.Enumerate(activeDrawing))
                 {
                     if (allowTeklaMutation && layoutWorkspace.OriginalScalesById.TryGetValue(v.GetIdentifier().ID, out var orig))
                     {
@@ -1440,7 +1440,7 @@ public sealed partial class TeklaDrawingViewApi
             }
 
             currentViews = allowTeklaMutation
-                ? EnumerateViews(activeDrawing).ToList()
+                ? DrawingViewLookup.Enumerate(activeDrawing).ToList()
                 : currentViews;
             layoutWorkspace.SetRuntimeViews(currentViews);
         }
@@ -1649,7 +1649,7 @@ public sealed partial class TeklaDrawingViewApi
         selectedScale = optimalScale;
 
         var postProjectionViews = allowTeklaMutation
-            ? EnumerateViews(activeDrawing).ToList()
+            ? DrawingViewLookup.Enumerate(activeDrawing).ToList()
             : currentViews;
         layoutWorkspace.SetRuntimeViews(postProjectionViews);
         var postProjectionArranged = arranged
@@ -1683,7 +1683,7 @@ public sealed partial class TeklaDrawingViewApi
             layoutWorkspace.ReservedAreas,
             allowTeklaMutation);
         var finalViews = allowTeklaMutation
-            ? EnumerateViews(activeDrawing).ToList()
+            ? DrawingViewLookup.Enumerate(activeDrawing).ToList()
             : postProjectionViews;
         layoutWorkspace.SetRuntimeViews(finalViews);
         arranged = TryRepositionDetailViews(
@@ -1787,7 +1787,7 @@ public sealed partial class TeklaDrawingViewApi
             activeDrawing.CommitChanges();
             selectedApplyCommitSw.Stop();
 
-            var selectedCandidateViews = EnumerateViews(activeDrawing).ToList();
+            var selectedCandidateViews = DrawingViewLookup.Enumerate(activeDrawing).ToList();
             layoutWorkspace.SetRuntimeViews(selectedCandidateViews);
             finalActualRects = DrawingViewFrameGeometry.BuildActualViewRects(activeDrawing);
             arranged = BuildArrangedFromApplyPlan(arranged, layoutWorkspace, applyPlan);

@@ -24,7 +24,7 @@ public sealed partial class TeklaDrawingDimensionsApi
             DrawingObjectEnumerator dimObjects;
             if (viewId.HasValue)
             {
-                var view = EnumerateViews(activeDrawing).FirstOrDefault(v => v.GetIdentifier().ID == viewId.Value)
+                var view = DrawingViewLookup.Find(activeDrawing, viewId.Value)
                     ?? throw new ViewNotFoundException(viewId.Value);
                 dimObjects = view.GetAllObjects(typeof(StraightDimensionSet));
             }

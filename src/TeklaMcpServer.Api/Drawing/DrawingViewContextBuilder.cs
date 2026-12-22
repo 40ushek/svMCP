@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using TeklaMcpServer.Api.Algorithms.Geometry;
+using Tekla.Structures.DrawingInternal;
 using Tekla.Structures.Geometry3d;
 
 namespace TeklaMcpServer.Api.Drawing;
@@ -19,6 +20,28 @@ internal sealed class DrawingViewContextBuilder
         _partGeometryApi = partGeometryApi;
         _boltGeometryApi = boltGeometryApi;
         _gridApi = gridApi;
+    }
+
+    /// <summary>Full view context (parts, bolts, grids) plus dimension text boxes.</summary>
+    public static DrawingViewContext BuildWithDimensionTextBoxes(Tekla.Structures.Model.Model model, Tekla.Structures.Drawing.View view)
+    {
+        var viewId = view.GetIdentifier().ID;
+        var viewScale = MarksViewContextBuilder.ResolveViewScale(view);
+        var dimensionContext = new DrawingViewContext
+        {
+            ViewId = viewId,
+            ViewScale = viewScale
+        };
+        using var presentationConnection = DimensionTextBoxContextLoader.TryCreatePresentationConnection();
+        DimensionTextBoxContextLoader.PopulateDimensionTextBoxes(dimensionContext, view, presentationConnection);
+
+        var context = new DrawingViewContextBuilder(
+            new TeklaDrawingPartGeometryApi(model),
+            new TeklaDrawingBoltGeometryApi(model),
+            new TeklaDrawingGridApi()).Build(viewId, viewScale);
+        context.DimensionTextBoxes.AddRange(dimensionContext.DimensionTextBoxes);
+        context.AppliedDimensionTextBoxShorteningMode = dimensionContext.AppliedDimensionTextBoxShorteningMode;
+        return context;
     }
 
     public DrawingViewContext Build(int viewId, double viewScale)

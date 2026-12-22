@@ -130,6 +130,19 @@ public sealed class ForceDirectedMarkPlacerTests
     }
 
     [Fact]
+    public void Relax_LeaderMarkDeepInsideOwnPolygon_MovesTowardsNearestEdge()
+    {
+        var leader = CreateMark(id: 1, x: 0.0, y: -100.0);
+        leader.HasLeaderLine = true;
+        leader.OwnPolygon = CreateRectangle(-1000.0, -500.0, 1000.0, 500.0);
+        var placer = new ForceDirectedMarkPlacer();
+
+        placer.Relax([leader], [], CreateOneIterationLeaderOptions());
+
+        Assert.True(leader.Cy < -100.0);
+    }
+
+    [Fact]
     public void Relax_WhenTrackedOverlapsClear_ReturnsOverlapsCleared()
     {
         var items = new List<ForceDirectedMarkItem>

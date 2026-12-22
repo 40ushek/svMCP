@@ -299,22 +299,20 @@ internal static class LeaderAnchorResolver
 
         var segmentDx = segmentEndX - segmentStartX;
         var segmentDy = segmentEndY - segmentStartY;
-        var denominator = Cross(rayDirectionX, rayDirectionY, segmentDx, segmentDy);
+        var denominator = PolygonGeometry.Cross(rayDirectionX, rayDirectionY, segmentDx, segmentDy);
         if (Math.Abs(denominator) < 0.000001)
             return false;
 
         var diffX = segmentStartX - rayOriginX;
         var diffY = segmentStartY - rayOriginY;
-        var rayT = Cross(diffX, diffY, segmentDx, segmentDy) / denominator;
-        var segmentT = Cross(diffX, diffY, rayDirectionX, rayDirectionY) / denominator;
+        var rayT = PolygonGeometry.Cross(diffX, diffY, segmentDx, segmentDy) / denominator;
+        var segmentT = PolygonGeometry.Cross(diffX, diffY, rayDirectionX, rayDirectionY) / denominator;
         if (rayT <= IntersectionEpsilon || segmentT < -IntersectionEpsilon || segmentT > 1.0 + IntersectionEpsilon)
             return false;
 
         distance = rayT;
         return true;
     }
-
-    private static double Cross(double ax, double ay, double bx, double by) => (ax * by) - (ay * bx);
 
     internal readonly struct EdgeHit
     {

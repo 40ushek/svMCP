@@ -5,16 +5,18 @@ namespace TeklaMcpServer.Api.Drawing;
 
 internal static class DrawingViewLookup
 {
-    /// <summary>Finds a top-level sheet view by drawing object id.</summary>
-    internal static View? Find(Tekla.Structures.Drawing.Drawing drawing, int viewId)
+    /// <summary>Top-level sheet views, in Tekla order.</summary>
+    internal static IEnumerable<View> Enumerate(Tekla.Structures.Drawing.Drawing drawing)
     {
         var views = drawing.GetSheet().GetViews();
         while (views.MoveNext())
         {
-            if (views.Current is View view && view.GetIdentifier().ID == viewId)
-                return view;
+            if (views.Current is View view)
+                yield return view;
         }
-
-        return null;
     }
+
+    /// <summary>Finds a top-level sheet view by drawing object id.</summary>
+    internal static View? Find(Tekla.Structures.Drawing.Drawing drawing, int viewId)
+        => Enumerate(drawing).FirstOrDefault(view => view.GetIdentifier().ID == viewId);
 }
