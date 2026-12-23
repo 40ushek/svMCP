@@ -73,4 +73,24 @@ internal static class MarkLeaderLineReader
         Y = y,
         Order = order,
     };
+
+    /// <summary>The normal leader line, or the first available one.</summary>
+    internal static LeaderLineSnapshot? FindPrimary(IReadOnlyList<LeaderLineSnapshot> leaderLines)
+        => leaderLines.FirstOrDefault(static line => string.Equals(line.Type, "NormalLeaderLine", StringComparison.Ordinal))
+            ?? leaderLines.FirstOrDefault();
+
+    internal static List<double[]> BuildPrimaryPolyline(IReadOnlyList<LeaderLineSnapshot> leaderLines)
+    {
+        var result = new List<double[]>();
+        var leaderLine = FindPrimary(leaderLines);
+        if (leaderLine?.StartPoint == null || leaderLine.EndPoint == null)
+            return result;
+
+        result.Add([leaderLine.StartPoint.X, leaderLine.StartPoint.Y]);
+        result.AddRange(leaderLine.ElbowPoints
+            .OrderBy(static point => point.Order)
+            .Select(static point => new[] { point.X, point.Y }));
+        result.Add([leaderLine.EndPoint.X, leaderLine.EndPoint.Y]);
+        return result;
+    }
 }

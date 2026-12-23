@@ -1,5 +1,6 @@
 using System.IO;
 using Tekla.Structures.Model;
+using TeklaMcpServer.Api.Drawing;
 
 namespace TeklaBridge.Commands;
 
@@ -32,6 +33,8 @@ internal sealed class CommandDispatcher
             if (args.Length > 1 && int.TryParse(args[1], out var viewId))
                 _dimensionContexts.ObserveView(viewId);
         }
+        DrawingReservedAreaReader.InvalidateLayoutCache();
+
         foreach (var handler in _handlers)
             if (handler.TryHandle(command, args))
                 return true;

@@ -123,14 +123,7 @@ internal sealed partial class DrawingCommandHandler
             return true;
         }
 
-        WriteOpenedDrawing(
-            result.RequestedGuid,
-            result.Drawing.Name,
-            result.Drawing.Mark,
-            result.Drawing.Type,
-            result.Drawing.Title1,
-            result.Drawing.Title2,
-            result.Drawing.Title3);
+        WriteOpenedDrawing(result.RequestedGuid, result.Drawing);
         return true;
     }
 
@@ -145,26 +138,11 @@ internal sealed partial class DrawingCommandHandler
 
         if (!result.Closed)
         {
-            WriteDrawingFailure(
-                "Failed to close active drawing",
-                result.Drawing.Guid,
-                result.Drawing.Name,
-                result.Drawing.Mark,
-                result.Drawing.Type,
-                result.Drawing.Title1,
-                result.Drawing.Title2,
-                result.Drawing.Title3);
+            WriteCloseDrawingFailure(result.Drawing);
             return true;
         }
 
-        WriteClosedDrawing(
-            result.Drawing.Guid,
-            result.Drawing.Name,
-            result.Drawing.Mark,
-            result.Drawing.Type,
-            result.Drawing.Title1,
-            result.Drawing.Title2,
-            result.Drawing.Title3);
+        WriteClosedDrawing(result.Drawing);
         return true;
     }
 
@@ -244,56 +222,48 @@ internal sealed partial class DrawingCommandHandler
         });
     }
 
-    private void WriteDrawingFailure(
-        string error,
-        string? guid,
-        string? name,
-        string? mark,
-        string? type,
-        string? title1 = null,
-        string? title2 = null,
-        string? title3 = null)
+    private void WriteCloseDrawingFailure(DrawingInfo drawing)
     {
         WriteJson(new
         {
-            error,
-            guid,
-            name,
-            mark,
-            type,
-            title1,
-            title2,
-            title3
+            error = "Failed to close active drawing",
+            guid = drawing.Guid,
+            name = drawing.Name,
+            mark = drawing.Mark,
+            type = drawing.Type,
+            title1 = drawing.Title1,
+            title2 = drawing.Title2,
+            title3 = drawing.Title3
         });
     }
 
-    private void WriteOpenedDrawing(string? guid, string? name, string? mark, string? type, string? title1, string? title2, string? title3)
+    private void WriteOpenedDrawing(string? guid, DrawingInfo drawing)
     {
         WriteJson(new
         {
             opened = true,
             guid,
-            name,
-            mark,
-            type,
-            title1,
-            title2,
-            title3
+            name = drawing.Name,
+            mark = drawing.Mark,
+            type = drawing.Type,
+            title1 = drawing.Title1,
+            title2 = drawing.Title2,
+            title3 = drawing.Title3
         });
     }
 
-    private void WriteClosedDrawing(string? guid, string? name, string? mark, string? type, string? title1, string? title2, string? title3)
+    private void WriteClosedDrawing(DrawingInfo drawing)
     {
         WriteJson(new
         {
             closed = true,
-            guid,
-            name,
-            mark,
-            type,
-            title1,
-            title2,
-            title3
+            guid = drawing.Guid,
+            name = drawing.Name,
+            mark = drawing.Mark,
+            type = drawing.Type,
+            title1 = drawing.Title1,
+            title2 = drawing.Title2,
+            title3 = drawing.Title3
         });
     }
 

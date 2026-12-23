@@ -100,10 +100,15 @@ internal static class DrawingReservedAreaReader
         return MergeOverlaps(reserved);
     }
 
+    /// <summary>Why the last read returned no tables; null when it succeeded.</summary>
+    internal static string? LastReadError { get; private set; }
+
     /// <summary>
-    /// Reads sheet margin and layout table geometries in a single LayoutManager.OpenEditor() call.
-    /// Use this instead of calling TryReadSheetMargin() and ReadLayoutTableGeometries() separately.
+    /// Forgets the tables read so far. The bridge process outlives a single command, and the user can edit
+    /// the layout between commands, so the dispatcher calls this before each one.
     /// </summary>
+    internal static void InvalidateLayoutCache() => _cachedDrawingId = -1;
+
     /// <summary>
     /// Reads sheet margin and layout table geometries.
     ///
@@ -129,8 +134,6 @@ internal static class DrawingReservedAreaReader
     /// packages and must be copied manually from C:\TeklaStructures\{ver}\bin\ to the bridge folder.
     /// Missing DLL symptom: FileNotFoundException on first PresentationConnection constructor call.
     /// </summary>
-    internal static void InvalidateLayoutCache() => _cachedDrawingId = -1;
-
     internal static (double? SheetMargin, IReadOnlyList<LayoutTableGeometryInfo> Tables) ReadLayoutInfo()
     {
         var activeDrawing = new DrawingHandler().GetActiveDrawing();
@@ -140,6 +143,8 @@ internal static class DrawingReservedAreaReader
             PerfTrace.Write("api-view", "reserved_tables_cache_hit", 0, $"drawingId={drawingId}");
             return _cachedLayoutInfo;
         }
+
+        LastReadError = null;
 
         if (TryReadLayoutInfoInOneSession(out var oneSessionInfo))
         {
@@ -183,7 +188,7 @@ internal static class DrawingReservedAreaReader
                 try { tableIds = TableLayout.GetCurrentTables(); listMs = timing.ElapsedMilliseconds - openMs - marginsMs; }
                 catch (Exception ex)
                 {
-                    PerfTrace.Write("api-view", "reserved_tables_skip", 0, $"reason=get_current_tables_failed error={ex.GetType().Name}");
+                    ReportReadFailure("get_current_tables_failed", ex);
                     return (sheetMargin, Array.Empty<LayoutTableGeometryInfo>());
                 }
             }
@@ -198,7 +203,7 @@ internal static class DrawingReservedAreaReader
         }
         catch (Exception ex)
         {
-            PerfTrace.Write("api-view", "reserved_tables_skip", 0, $"reason=open_editor_failed error={ex.GetType().Name}");
+            ReportReadFailure("open_editor_failed", ex);
             return (null, Array.Empty<LayoutTableGeometryInfo>());
         }
 
@@ -237,6 +242,7 @@ internal static class DrawingReservedAreaReader
         }
         catch (Exception ex)
         {
+            SetReadError("presentation_model_failed", ex);
             // Diagnostic detail only: the type name alone ("Exception") did not say why
             // table geometry could not be read on a newly set-up machine.
             var inner = ex.InnerException;
@@ -373,6 +379,16 @@ internal static class DrawingReservedAreaReader
     /// Prefer ReadLayoutInfo() when table geometries are also needed, to avoid a second editor open.
     /// </summary>
     public static double? TryReadSheetMargin() => ReadLayoutInfo().SheetMargin;
+    private static void ReportReadFailure(string reason, Exception exception)
+    {
+        SetReadError(reason, exception);
+        PerfTrace.Write("api-view", "reserved_tables_skip", 0, $"reason={reason} error={exception.GetType().Name}");
+    }
+
+    private static void SetReadError(string reason, Exception exception)
+    {
+        LastReadError = $"Layout tables were not read ({reason}: {exception.Message}); views may be placed over them.";
+    }
 
     private static bool LiesOnSheet(ReservedRect bounds, double sheetWidth, double sheetHeight)
         => bounds.MinX >= -MinObstacleSize

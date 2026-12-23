@@ -176,4 +176,15 @@ public sealed class MarksViewContextBuilderTests
 
         Assert.Null(snapshot);
     }
+
+    [Fact]
+    public void CreateViewBounds_ShiftsToFrameCenter()
+    {
+        var bounds = MarksViewContextBuilder.CreateViewBounds(120, 80, centerX: 10, centerY: -5);
+
+        Assert.Equal(-50, bounds.MinX);
+        Assert.Equal(-45, bounds.MinY);
+        Assert.Equal(70, bounds.MaxX);
+        Assert.Equal(35, bounds.MaxY);
+    }
 }

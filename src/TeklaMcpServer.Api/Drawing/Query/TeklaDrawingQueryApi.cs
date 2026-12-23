@@ -18,7 +18,7 @@ public sealed class TeklaDrawingQueryApi : IDrawingQueryApi
     // Same pattern as svCustom DrawingHelper (cached Drawing objects stay valid for reuse).
     private static Dictionary<Guid, Tekla.Structures.Drawing.Drawing>? _drawingsByGuid;
 
-    internal static void InvalidateDrawingCache() => _drawingsByGuid = null;
+    private static void InvalidateDrawingCache() => _drawingsByGuid = null;
 
     /// <summary>Returns metadata for the currently active drawing without changing it.</summary>
     public DrawingInfo? GetActiveDrawingInfo()
@@ -42,6 +42,17 @@ public sealed class TeklaDrawingQueryApi : IDrawingQueryApi
 
         _drawingsByGuid = map;
         return map;
+    }
+
+    private static Tekla.Structures.Drawing.Drawing? FindDrawingByGuid(DrawingHandler drawingHandler, Guid drawingGuid)
+    {
+        if (GetDrawingsByGuid(drawingHandler).TryGetValue(drawingGuid, out var drawing))
+            return drawing;
+
+        // The drawing may have been created, or the model switched, after the cache was built.
+        InvalidateDrawingCache();
+        GetDrawingsByGuid(drawingHandler).TryGetValue(drawingGuid, out drawing);
+        return drawing;
     }
 
     public IReadOnlyList<DrawingInfo> ListDrawings()
@@ -130,33 +141,13 @@ public sealed class TeklaDrawingQueryApi : IDrawingQueryApi
         return drawings;
     }
 
-    // Writes a message to the Tekla status bar (bottom of the main window).
-    public void SetStatus(string message)
-    {
-        Tekla.Structures.Model.Operations.Operation.DisplayPrompt(message ?? string.Empty);
-    }
-
     public OpenDrawingResult OpenDrawing(Guid drawingGuid, bool showDrawing = true)
     {
         var drawingHandler = new DrawingHandler();
         DrawingPartGeometryCache.InvalidateAll();
 
-        // Save and close the currently active drawing before switching to avoid data loss.
-        // CommitChanges() only updates Tekla's in-memory state; CloseActiveDrawing(save:true)
-        // is required to persist changes to disk.
-        var activeDrawing = drawingHandler.GetActiveDrawing();
-        if (activeDrawing != null)
-            drawingHandler.CloseActiveDrawing(true);
-
-        // O(1) lookup via the per-session cache instead of re-enumerating all drawings.
-        // If not found, invalidate and rebuild once — handles drawings created/deleted after warm-up.
-        GetDrawingsByGuid(drawingHandler).TryGetValue(drawingGuid, out var targetDrawing);
-        if (targetDrawing == null)
-        {
-            InvalidateDrawingCache();
-            GetDrawingsByGuid(drawingHandler).TryGetValue(drawingGuid, out targetDrawing);
-        }
-
+        // Look the target up first, so an unknown GUID does not close the user's drawing.
+        var targetDrawing = FindDrawingByGuid(drawingHandler, drawingGuid);
         if (targetDrawing == null)
         {
             return new OpenDrawingResult
@@ -167,9 +158,15 @@ public sealed class TeklaDrawingQueryApi : IDrawingQueryApi
             };
         }
 
-        // SetActiveDrawing can fail if Tekla hasn't fully finished closing a previous drawing.
-        // Retry up to 3 times with a short pause before each attempt.
+        // Save and close the currently active drawing before switching to avoid data loss.
+        // CommitChanges() only updates Tekla's in-memory state; CloseActiveDrawing(save:true)
+        // is required to persist changes to disk.
+        var activeDrawing = drawingHandler.GetActiveDrawing();
+        if (activeDrawing != null)
+            drawingHandler.CloseActiveDrawing(true);
 
+        // SetActiveDrawing can throw if Tekla hasn't fully finished closing a previous drawing.
+        // Retry up to 3 times with a short pause before each new attempt.
         bool opened = false;
         Exception? lastEx = null;
         for (var attempt = 0; attempt < 3; attempt++)
@@ -246,6 +243,8 @@ public sealed class TeklaDrawingQueryApi : IDrawingQueryApi
 
     public DrawingOperationResult UpdateDrawing(Guid drawingGuid)
     {
+        // Drawings may have been changed or deleted in Tekla since the cache was built.
+        InvalidateDrawingCache();
         var drawingHandler = new DrawingHandler();
         var drawing = FindDrawingByGuid(drawingHandler, drawingGuid);
         if (drawing == null)
@@ -271,6 +270,8 @@ public sealed class TeklaDrawingQueryApi : IDrawingQueryApi
 
     public DrawingOperationResult DeleteDrawing(Guid drawingGuid)
     {
+        // Drawings may have been changed or deleted in Tekla since the cache was built.
+        InvalidateDrawingCache();
         var drawingHandler = new DrawingHandler();
         var drawing = FindDrawingByGuid(drawingHandler, drawingGuid);
         if (drawing == null)
@@ -286,6 +287,7 @@ public sealed class TeklaDrawingQueryApi : IDrawingQueryApi
         var drawingInfo = ToDrawingInfo(drawing);
         var deleted = drawing.Delete();
         DrawingPartGeometryCache.InvalidateAll();
+        InvalidateDrawingCache();
         return new DrawingOperationResult
         {
             Found = true,
@@ -374,20 +376,6 @@ public sealed class TeklaDrawingQueryApi : IDrawingQueryApi
         return info;
     }
 
-    private static Tekla.Structures.Drawing.Drawing? FindDrawingByGuid(DrawingHandler drawingHandler, Guid drawingGuid)
-    {
-        var drawingEnumerator = drawingHandler.GetDrawings();
-        while (drawingEnumerator.MoveNext())
-        {
-            if (drawingEnumerator.Current is not Tekla.Structures.Drawing.Drawing drawing)
-                continue;
-            if (drawing.GetIdentifier().GUID == drawingGuid)
-                return drawing;
-        }
-
-        return null;
-    }
-
     private static bool ContainsIgnoreCase(string? source, string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -406,8 +394,8 @@ public sealed class TeklaDrawingQueryApi : IDrawingQueryApi
         {
             var key = (filter.Property ?? string.Empty).Trim().ToLowerInvariant();
             var value = filter.Value ?? string.Empty;
-            var actual = GetFilterValue(info, key);
-            var match = actual != null && MatchesOperator(actual, filter.Operator, value);
+            var match = TryGetFilterValue(info, key, out var actual)
+                && MatchesOperator(actual ?? string.Empty, filter.Operator, value);
 
             if (!match)
                 return false;
@@ -434,9 +422,11 @@ public sealed class TeklaDrawingQueryApi : IDrawingQueryApi
         }
     }
 
-    private static string? GetFilterValue(DrawingInfo drawing, string key)
+    // Returns false for an unknown property; a known property may legitimately have no value.
+    private static bool TryGetFilterValue(DrawingInfo drawing, string key, out string? value)
     {
-        return key switch
+        var known = true;
+        value = key switch
         {
             "guid" => drawing.Guid,
             "name" => drawing.Name,
@@ -461,8 +451,15 @@ public sealed class TeklaDrawingQueryApi : IDrawingQueryApi
             "modificationdate" or "modified" => drawing.ModificationDate,
             "issuingdate" => drawing.IssuingDate,
             "outputdate" => drawing.OutputDate,
-            _ => null
+            _ => Unknown()
         };
+        return known;
+
+        string? Unknown()
+        {
+            known = false;
+            return null;
+        }
     }
 
     private static bool MatchesOperator(string actual, string? operatorName, string expected)

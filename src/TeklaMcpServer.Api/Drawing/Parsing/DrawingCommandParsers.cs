@@ -15,6 +15,19 @@ public static partial class DrawingCommandParsers
         return null;
     }
 
+    private static bool TryParseOptionalViewId(string[] args, out int? viewId)
+    {
+        viewId = null;
+        if (args.Length <= 1 || string.IsNullOrWhiteSpace(args[1]))
+            return true;
+
+        if (!int.TryParse(args[1], out var parsed))
+            return false;
+
+        viewId = parsed;
+        return true;
+    }
+
     public static List<int> ParseIntList(string? csv)
     {
         if (string.IsNullOrWhiteSpace(csv))
@@ -49,36 +62,10 @@ public static partial class DrawingCommandParsers
     }
 }
 
-public sealed class SetMarkContentParseResult
-{
-    public bool IsValid { get; private set; }
-    public string Error { get; private set; } = string.Empty;
-    public SetMarkContentRequest Request { get; private set; } = new();
-
-    public static SetMarkContentParseResult Success(SetMarkContentRequest request) =>
-        new() { IsValid = true, Request = request };
-
-    public static SetMarkContentParseResult Fail(string error) =>
-        new() { IsValid = false, Error = error };
-}
-
 public sealed class FindDrawingsRequest
 {
     public string NameContains { get; set; } = string.Empty;
     public string MarkContains { get; set; } = string.Empty;
-}
-
-public sealed class FindDrawingsParseResult
-{
-    public bool IsValid { get; private set; }
-    public string Error { get; private set; } = string.Empty;
-    public FindDrawingsRequest Request { get; private set; } = new();
-
-    public static FindDrawingsParseResult Success(FindDrawingsRequest request) =>
-        new() { IsValid = true, Request = request };
-
-    public static FindDrawingsParseResult Fail(string error) =>
-        new() { IsValid = false, Error = error };
 }
 
 public sealed class OpenDrawingRequest
@@ -91,36 +78,10 @@ public sealed class OpenDrawingRequest
     public bool ShowDrawing { get; set; } = true;
 }
 
-public sealed class OpenDrawingParseResult
-{
-    public bool IsValid { get; private set; }
-    public string Error { get; private set; } = string.Empty;
-    public OpenDrawingRequest Request { get; private set; } = new();
-
-    public static OpenDrawingParseResult Success(OpenDrawingRequest request) =>
-        new() { IsValid = true, Request = request };
-
-    public static OpenDrawingParseResult Fail(string error) =>
-        new() { IsValid = false, Error = error };
-}
-
 public sealed class ExportDrawingsPdfRequest
 {
     public List<string> RequestedGuids { get; set; } = new();
     public string OutputDirectory { get; set; } = string.Empty;
-}
-
-public sealed class ExportDrawingsPdfParseResult
-{
-    public bool IsValid { get; private set; }
-    public string Error { get; private set; } = string.Empty;
-    public ExportDrawingsPdfRequest Request { get; private set; } = new();
-
-    public static ExportDrawingsPdfParseResult Success(ExportDrawingsPdfRequest request) =>
-        new() { IsValid = true, Request = request };
-
-    public static ExportDrawingsPdfParseResult Fail(string error) =>
-        new() { IsValid = false, Error = error };
 }
 
 public sealed class FindDrawingsByPropertiesRequest
@@ -128,54 +89,15 @@ public sealed class FindDrawingsByPropertiesRequest
     public List<DrawingPropertyFilter> Filters { get; set; } = new();
 }
 
-public sealed class FindDrawingsByPropertiesParseResult
-{
-    public bool IsValid { get; private set; }
-    public string Error { get; private set; } = string.Empty;
-    public FindDrawingsByPropertiesRequest Request { get; private set; } = new();
-
-    public static FindDrawingsByPropertiesParseResult Success(FindDrawingsByPropertiesRequest request) =>
-        new() { IsValid = true, Request = request };
-
-    public static FindDrawingsByPropertiesParseResult Fail(string error) =>
-        new() { IsValid = false, Error = error };
-}
-
 public sealed class SelectDrawingObjectsRequest
 {
     public List<int> TargetModelIds { get; set; } = new();
-}
-
-public sealed class SelectDrawingObjectsParseResult
-{
-    public bool IsValid { get; private set; }
-    public string Error { get; private set; } = string.Empty;
-    public SelectDrawingObjectsRequest Request { get; private set; } = new();
-
-    public static SelectDrawingObjectsParseResult Success(SelectDrawingObjectsRequest request) =>
-        new() { IsValid = true, Request = request };
-
-    public static SelectDrawingObjectsParseResult Fail(string error) =>
-        new() { IsValid = false, Error = error };
 }
 
 public sealed class FilterDrawingObjectsRequest
 {
     public string ObjectType { get; set; } = string.Empty;
     public string SpecificType { get; set; } = string.Empty;
-}
-
-public sealed class FilterDrawingObjectsParseResult
-{
-    public bool IsValid { get; private set; }
-    public string Error { get; private set; } = string.Empty;
-    public FilterDrawingObjectsRequest Request { get; private set; } = new();
-
-    public static FilterDrawingObjectsParseResult Success(FilterDrawingObjectsRequest request) =>
-        new() { IsValid = true, Request = request };
-
-    public static FilterDrawingObjectsParseResult Fail(string error) =>
-        new() { IsValid = false, Error = error };
 }
 
 public sealed class ModelObjectDrawingCreationRequest
@@ -185,37 +107,11 @@ public sealed class ModelObjectDrawingCreationRequest
     public bool OpenDrawing { get; set; } = true;
 }
 
-public sealed class ModelObjectDrawingCreationParseResult
-{
-    public bool IsValid { get; private set; }
-    public string Error { get; private set; } = string.Empty;
-    public ModelObjectDrawingCreationRequest Request { get; private set; } = new();
-
-    public static ModelObjectDrawingCreationParseResult Success(ModelObjectDrawingCreationRequest request) =>
-        new() { IsValid = true, Request = request };
-
-    public static ModelObjectDrawingCreationParseResult Fail(string error) =>
-        new() { IsValid = false, Error = error };
-}
-
 public sealed class GaDrawingCreationRequest
 {
     public string DrawingProperties { get; set; } = "standard";
     public bool OpenDrawing { get; set; } = true;
     public string ViewName { get; set; } = string.Empty;
-}
-
-public sealed class GaDrawingCreationParseResult
-{
-    public bool IsValid { get; private set; }
-    public string Error { get; private set; } = string.Empty;
-    public GaDrawingCreationRequest Request { get; private set; } = new();
-
-    public static GaDrawingCreationParseResult Success(GaDrawingCreationRequest request) =>
-        new() { IsValid = true, Request = request };
-
-    public static GaDrawingCreationParseResult Fail(string error) =>
-        new() { IsValid = false, Error = error };
 }
 
 public sealed class MoveViewRequest
@@ -224,19 +120,6 @@ public sealed class MoveViewRequest
     public double Dx { get; set; }
     public double Dy { get; set; }
     public bool Absolute { get; set; }
-}
-
-public sealed class MoveViewParseResult
-{
-    public bool IsValid { get; private set; }
-    public string Error { get; private set; } = string.Empty;
-    public MoveViewRequest Request { get; private set; } = new();
-
-    public static MoveViewParseResult Success(MoveViewRequest request) =>
-        new() { IsValid = true, Request = request };
-
-    public static MoveViewParseResult Fail(string error) =>
-        new() { IsValid = false, Error = error };
 }
 
 public sealed class CreateDimensionRequest
@@ -258,19 +141,6 @@ public sealed class CreateDimensionRequest
     public string ExcludeMaterials { get; set; } = string.Empty;
 }
 
-public sealed class CreateDimensionParseResult
-{
-    public bool IsValid { get; private set; }
-    public string Error { get; private set; } = string.Empty;
-    public CreateDimensionRequest Request { get; private set; } = new();
-
-    public static CreateDimensionParseResult Success(CreateDimensionRequest request) =>
-        new() { IsValid = true, Request = request };
-
-    public static CreateDimensionParseResult Fail(string error) =>
-        new() { IsValid = false, Error = error };
-}
-
 public sealed class PlaceControlDiagonalsRequest
 {
     public int? ViewId { get; set; }
@@ -278,19 +148,6 @@ public sealed class PlaceControlDiagonalsRequest
     public string AttributesFile { get; set; } = "standard";
     /// <summary>MATERIAL_TYPE values to include. Default: 1=Steel, 2=Concrete, 5=Timber. Empty = include all.</summary>
     public int[] IncludeMaterialTypes { get; set; } = [1, 2, 5];
-}
-
-public sealed class PlaceControlDiagonalsParseResult
-{
-    public bool IsValid { get; private set; }
-    public string Error { get; private set; } = string.Empty;
-    public PlaceControlDiagonalsRequest Request { get; private set; } = new();
-
-    public static PlaceControlDiagonalsParseResult Success(PlaceControlDiagonalsRequest request) =>
-        new() { IsValid = true, Request = request };
-
-    public static PlaceControlDiagonalsParseResult Fail(string error) =>
-        new() { IsValid = false, Error = error };
 }
 
 public sealed class PlaceContourAngleDimensionsRequest
@@ -301,19 +158,6 @@ public sealed class PlaceContourAngleDimensionsRequest
     public bool SkipRightAngles { get; set; } = true;
 }
 
-public sealed class PlaceContourAngleDimensionsParseResult
-{
-    public bool IsValid { get; private set; }
-    public string Error { get; private set; } = string.Empty;
-    public PlaceContourAngleDimensionsRequest Request { get; private set; } = new();
-
-    public static PlaceContourAngleDimensionsParseResult Success(PlaceContourAngleDimensionsRequest request) =>
-        new() { IsValid = true, Request = request };
-
-    public static PlaceContourAngleDimensionsParseResult Fail(string error) =>
-        new() { IsValid = false, Error = error };
-}
-
 public sealed class PlaceContourRadiusDimensionsRequest
 {
     public int? ViewId { get; set; }
@@ -321,16 +165,18 @@ public sealed class PlaceContourRadiusDimensionsRequest
     public string AttributesFile { get; set; } = "standard";
 }
 
-public sealed class PlaceContourRadiusDimensionsParseResult
+/// <summary>Outcome of parsing bridge command arguments into a typed request.</summary>
+public sealed class CommandParseResult<TRequest>
+    where TRequest : new()
 {
     public bool IsValid { get; private set; }
     public string Error { get; private set; } = string.Empty;
-    public PlaceContourRadiusDimensionsRequest Request { get; private set; } = new();
+    public TRequest Request { get; private set; } = new();
 
-    public static PlaceContourRadiusDimensionsParseResult Success(PlaceContourRadiusDimensionsRequest request) =>
+    public static CommandParseResult<TRequest> Success(TRequest request) =>
         new() { IsValid = true, Request = request };
 
-    public static PlaceContourRadiusDimensionsParseResult Fail(string error) =>
+    public static CommandParseResult<TRequest> Fail(string error) =>
         new() { IsValid = false, Error = error };
 }
 
@@ -353,19 +199,6 @@ public sealed class SetViewScaleRequest
     public double Scale { get; set; }
 }
 
-public sealed class SetViewScaleParseResult
-{
-    public bool IsValid { get; private set; }
-    public string Error { get; private set; } = string.Empty;
-    public SetViewScaleRequest Request { get; private set; } = new();
-
-    public static SetViewScaleParseResult Success(SetViewScaleRequest request) =>
-        new() { IsValid = true, Request = request };
-
-    public static SetViewScaleParseResult Fail(string error) =>
-        new() { IsValid = false, Error = error };
-}
-
 public sealed class MoveDimensionRequest
 {
     public int DimensionId { get; set; }
@@ -377,32 +210,6 @@ public sealed class MoveMarkRequest
     public int MarkId { get; set; }
     public double InsertionX { get; set; }
     public double InsertionY { get; set; }
-}
-
-public sealed class MoveMarkParseResult
-{
-    public bool IsValid { get; private set; }
-    public string Error { get; private set; } = string.Empty;
-    public MoveMarkRequest Request { get; private set; } = new();
-
-    public static MoveMarkParseResult Success(MoveMarkRequest request) =>
-        new() { IsValid = true, Request = request };
-
-    public static MoveMarkParseResult Fail(string error) =>
-        new() { IsValid = false, Error = error };
-}
-
-public sealed class MoveDimensionParseResult
-{
-    public bool IsValid { get; private set; }
-    public string Error { get; private set; } = string.Empty;
-    public MoveDimensionRequest Request { get; private set; } = new();
-
-    public static MoveDimensionParseResult Success(MoveDimensionRequest request) =>
-        new() { IsValid = true, Request = request };
-
-    public static MoveDimensionParseResult Fail(string error) =>
-        new() { IsValid = false, Error = error };
 }
 
 public sealed class FitViewsToSheetRequest
@@ -456,48 +263,9 @@ public sealed class CombineDimensionsRequest
     public bool PreviewOnly { get; set; }
 }
 
-public sealed class CombineDimensionsParseResult
-{
-    public bool IsValid { get; private set; }
-    public string Error { get; private set; } = string.Empty;
-    public CombineDimensionsRequest Request { get; private set; } = new();
-
-    public static CombineDimensionsParseResult Success(CombineDimensionsRequest request) =>
-        new() { IsValid = true, Request = request };
-
-    public static CombineDimensionsParseResult Fail(string error) =>
-        new() { IsValid = false, Error = error };
-}
-
 public sealed class DeleteDimensionsBatchRequest
 {
     public IReadOnlyList<int> DimensionIds { get; set; } = Array.Empty<int>();
-}
-
-public sealed class DeleteDimensionsBatchParseResult
-{
-    public bool IsValid { get; private set; }
-    public string Error { get; private set; } = string.Empty;
-    public DeleteDimensionsBatchRequest Request { get; private set; } = new();
-
-    public static DeleteDimensionsBatchParseResult Success(DeleteDimensionsBatchRequest request) =>
-        new() { IsValid = true, Request = request };
-
-    public static DeleteDimensionsBatchParseResult Fail(string error) =>
-        new() { IsValid = false, Error = error };
-}
-
-public sealed class DeleteDimensionParseResult
-{
-    public bool IsValid { get; private set; }
-    public string Error { get; private set; } = string.Empty;
-    public DeleteDimensionRequest Request { get; private set; } = new();
-
-    public static DeleteDimensionParseResult Success(DeleteDimensionRequest request) =>
-        new() { IsValid = true, Request = request };
-
-    public static DeleteDimensionParseResult Fail(string error) =>
-        new() { IsValid = false, Error = error };
 }
 
 public sealed class PartGeometryInViewRequest
@@ -506,36 +274,10 @@ public sealed class PartGeometryInViewRequest
     public int ModelId { get; set; }
 }
 
-public sealed class PartGeometryInViewParseResult
-{
-    public bool IsValid { get; private set; }
-    public string Error { get; private set; } = string.Empty;
-    public PartGeometryInViewRequest Request { get; private set; } = new();
-
-    public static PartGeometryInViewParseResult Success(PartGeometryInViewRequest request) =>
-        new() { IsValid = true, Request = request };
-
-    public static PartGeometryInViewParseResult Fail(string error) =>
-        new() { IsValid = false, Error = error };
-}
-
 public sealed class PartPointsInViewRequest
 {
     public int ViewId { get; set; }
     public int ModelId { get; set; }
-}
-
-public sealed class PartPointsInViewParseResult
-{
-    public bool IsValid { get; private set; }
-    public string Error { get; private set; } = string.Empty;
-    public PartPointsInViewRequest Request { get; private set; } = new();
-
-    public static PartPointsInViewParseResult Success(PartPointsInViewRequest request) =>
-        new() { IsValid = true, Request = request };
-
-    public static PartPointsInViewParseResult Fail(string error) =>
-        new() { IsValid = false, Error = error };
 }
 
 public sealed class GridAxesRequest
@@ -551,45 +293,6 @@ public sealed class DimensionContextsRequest
 public sealed class DrawingViewContextRequest
 {
     public int ViewId { get; set; }
-}
-
-public sealed class GridAxesParseResult
-{
-    public bool IsValid { get; private set; }
-    public string Error { get; private set; } = string.Empty;
-    public GridAxesRequest Request { get; private set; } = new();
-
-    public static GridAxesParseResult Success(GridAxesRequest request) =>
-        new() { IsValid = true, Request = request };
-
-    public static GridAxesParseResult Fail(string error) =>
-        new() { IsValid = false, Error = error };
-}
-
-public sealed class DrawingViewContextParseResult
-{
-    public bool IsValid { get; private set; }
-    public string Error { get; private set; } = string.Empty;
-    public DrawingViewContextRequest Request { get; private set; } = new();
-
-    public static DrawingViewContextParseResult Success(DrawingViewContextRequest request) =>
-        new() { IsValid = true, Request = request };
-
-    public static DrawingViewContextParseResult Fail(string error) =>
-        new() { IsValid = false, Error = error };
-}
-
-public sealed class DimensionContextsParseResult
-{
-    public bool IsValid { get; private set; }
-    public string Error { get; private set; } = string.Empty;
-    public DimensionContextsRequest Request { get; private set; } = new();
-
-    public static DimensionContextsParseResult Success(DimensionContextsRequest request) =>
-        new() { IsValid = true, Request = request };
-
-    public static DimensionContextsParseResult Fail(string error) =>
-        new() { IsValid = false, Error = error };
 }
 
 public sealed class CreatePartMarksRequest

@@ -169,7 +169,7 @@ internal static class DimensionGroupSpacingAnalyzer
             DirectionX = stack.Direction?.X,
             DirectionY = stack.Direction?.Y,
             TopDirection = stack.TopDirection,
-            ReferenceLine = CopyLine(stack.Groups.FirstOrDefault(static group => group.ReferenceLine != null)?.ReferenceLine),
+            ReferenceLine = TeklaDrawingDimensionsApi.CopyLine(stack.Groups.FirstOrDefault(static group => group.ReferenceLine != null)?.ReferenceLine),
             GroupCount = stack.Groups.Count
         };
 
@@ -225,8 +225,8 @@ internal static class DimensionGroupSpacingAnalyzer
                 {
                     DimensionId = group.Key,
                     Distance = representative.Distance,
-                    ReferenceLine = CopyLine(representative.ReferenceLine),
-                    PlanningReferenceLine = CopyLine(representative.ReferenceLine),
+                    ReferenceLine = TeklaDrawingDimensionsApi.CopyLine(representative.ReferenceLine),
+                    PlanningReferenceLine = TeklaDrawingDimensionsApi.CopyLine(representative.ReferenceLine),
                     LeadLineLength = leadLineLength > 1e-9 ? leadLineLength : null,
                     Direction = stack.Direction,
                     TopDirection = stack.TopDirection,
@@ -308,13 +308,22 @@ internal static class DimensionGroupSpacingAnalyzer
 
     private static (double Min, double Max)? TryGetGroupExtent(DimensionGroup group, (double X, double Y) direction)
     {
-        if (group.ReferenceLine != null)
+        // The group line is only the first member's line; the group spans all of its members.
+        var lines = group.Members
+            .Select(static member => member.ReferenceLine)
+            .Append(group.ReferenceLine)
+            .Where(static line => line != null)
+            .Cast<DrawingLineInfo>()
+            .ToList();
+        if (lines.Count > 0)
         {
-            var projections = new[]
-            {
-                Project(group.ReferenceLine.StartX, group.ReferenceLine.StartY, direction.X, direction.Y),
-                Project(group.ReferenceLine.EndX, group.ReferenceLine.EndY, direction.X, direction.Y)
-            };
+            var projections = lines
+                .SelectMany(line => new[]
+                {
+                    DimensionProjectionHelper.Project(line.StartX, line.StartY, direction.X, direction.Y),
+                    DimensionProjectionHelper.Project(line.EndX, line.EndY, direction.X, direction.Y)
+                })
+                .ToList();
 
             return (projections.Min(), projections.Max());
         }
@@ -325,10 +334,10 @@ internal static class DimensionGroupSpacingAnalyzer
 
         var values = new[]
         {
-            Project(bounds.MinX, bounds.MinY, direction.X, direction.Y),
-            Project(bounds.MinX, bounds.MaxY, direction.X, direction.Y),
-            Project(bounds.MaxX, bounds.MinY, direction.X, direction.Y),
-            Project(bounds.MaxX, bounds.MaxY, direction.X, direction.Y)
+            DimensionProjectionHelper.Project(bounds.MinX, bounds.MinY, direction.X, direction.Y),
+            DimensionProjectionHelper.Project(bounds.MinX, bounds.MaxY, direction.X, direction.Y),
+            DimensionProjectionHelper.Project(bounds.MaxX, bounds.MinY, direction.X, direction.Y),
+            DimensionProjectionHelper.Project(bounds.MaxX, bounds.MaxY, direction.X, direction.Y)
         };
 
         return (values.Min(), values.Max());
@@ -341,7 +350,7 @@ internal static class DimensionGroupSpacingAnalyzer
 
         var normalX = -group.Direction.Value.Y;
         var normalY = group.Direction.Value.X;
-        var rawOffset = Project(group.ReferenceLine.StartX, group.ReferenceLine.StartY, normalX, normalY);
+        var rawOffset = DimensionProjectionHelper.Project(group.ReferenceLine.StartX, group.ReferenceLine.StartY, normalX, normalY);
         return System.Math.Round(rawOffset * GetOffsetSign(group.TopDirection), 3);
     }
 
@@ -352,7 +361,7 @@ internal static class DimensionGroupSpacingAnalyzer
 
         var normalX = -direction.Value.Y;
         var normalY = direction.Value.X;
-        var rawOffset = Project(member.ReferenceLine.StartX, member.ReferenceLine.StartY, normalX, normalY);
+        var rawOffset = DimensionProjectionHelper.Project(member.ReferenceLine.StartX, member.ReferenceLine.StartY, normalX, normalY);
         return System.Math.Round(rawOffset * GetOffsetSign(stackTopDirection), 3);
     }
 
@@ -372,12 +381,7 @@ internal static class DimensionGroupSpacingAnalyzer
         return lengths.Min();
     }
 
-    private static int GetRepresentativeDimensionId(DimensionGroup group)
-    {
-        return group.Members.Count == 0 ? 0 : group.Members[0].DimensionId;
-    }
-
-    private static string ResolveStackDimensionType(DimensionGroupLineStack stack)
+    internal static string ResolveStackDimensionType(DimensionGroupLineStack stack)
     {
         var types = stack.Groups
             .Select(static group => group.DimensionType)
@@ -407,14 +411,6 @@ internal static class DimensionGroupSpacingAnalyzer
         return dot >= 0.995;
     }
 
-    private static DrawingLineInfo? CopyLine(DrawingLineInfo? line)
-    {
-        if (line == null)
-            return null;
-
-        return TeklaDrawingDimensionsApi.CreateLineInfo(line.StartX, line.StartY, line.EndX, line.EndY);
-    }
-
     private static AxisInterval? TryGetReferenceLineInterval(DimensionItem member, (double X, double Y)? groupDirection)
     {
         var line = member.ReferenceLine;
@@ -433,8 +429,8 @@ internal static class DimensionGroupSpacingAnalyzer
         }
 
         var normal = (-direction.Value.Y, direction.Value.X);
-        var start = Project(line.StartX, line.StartY, normal.Item1, normal.Item2);
-        var end = Project(line.EndX, line.EndY, normal.Item1, normal.Item2);
+        var start = DimensionProjectionHelper.Project(line.StartX, line.StartY, normal.Item1, normal.Item2);
+        var end = DimensionProjectionHelper.Project(line.EndX, line.EndY, normal.Item1, normal.Item2);
         return new AxisInterval(System.Math.Min(start, end), System.Math.Max(start, end));
     }
 
@@ -454,16 +450,14 @@ internal static class DimensionGroupSpacingAnalyzer
 
         var projections = new[]
         {
-            Project(bounds.MinX, bounds.MinY, normalX, normalY),
-            Project(bounds.MinX, bounds.MaxY, normalX, normalY),
-            Project(bounds.MaxX, bounds.MinY, normalX, normalY),
-            Project(bounds.MaxX, bounds.MaxY, normalX, normalY)
+            DimensionProjectionHelper.Project(bounds.MinX, bounds.MinY, normalX, normalY),
+            DimensionProjectionHelper.Project(bounds.MinX, bounds.MaxY, normalX, normalY),
+            DimensionProjectionHelper.Project(bounds.MaxX, bounds.MinY, normalX, normalY),
+            DimensionProjectionHelper.Project(bounds.MaxX, bounds.MaxY, normalX, normalY)
         };
 
         return new AxisInterval(projections.Min(), projections.Max());
     }
-
-    private static double Project(double x, double y, double axisX, double axisY) => (x * axisX) + (y * axisY);
 
     private readonly struct AxisInterval
     {

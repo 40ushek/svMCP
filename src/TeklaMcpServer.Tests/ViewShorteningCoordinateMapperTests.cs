@@ -273,4 +273,21 @@ public sealed class ViewShorteningCoordinateMapperTests
             new[] { 30.0 }
         }));
     }
+
+    [Fact]
+    public void ConvertPointToRaw_KeepsCutPartSpaceForLaterIntervals()
+    {
+        var mapper = ViewShorteningCoordinateMapper.FromVisibleBoxes(new[]
+        {
+            new ViewShorteningVisibleBox(0, 0, 10, 50),
+            new ViewShorteningVisibleBox(100, 0, 110, 50),
+            new ViewShorteningVisibleBox(200, 0, 210, 50)
+        }, 5);
+
+        foreach (var raw in new[] { 4.0, 102.0, 108.0, 203.0 })
+        {
+            var visual = mapper.ConvertPoint(raw, 25);
+            Assert.Equal(raw, mapper.ConvertPointToRaw(visual[0], 25)[0], 6);
+        }
+    }
 }

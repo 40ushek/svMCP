@@ -4,13 +4,13 @@ namespace TeklaMcpServer.Api.Drawing;
 
 public static partial class DrawingCommandParsers
 {
-    public static ModelObjectDrawingCreationParseResult ParseModelObjectDrawingCreationRequest(
+    public static CommandParseResult<ModelObjectDrawingCreationRequest> ParseModelObjectDrawingCreationRequest(
         string? modelObjectIdRaw,
         string? drawingPropertiesRaw,
         string? openDrawingRaw)
     {
         if (!int.TryParse(modelObjectIdRaw, out var modelObjectId) || modelObjectId <= 0)
-            return ModelObjectDrawingCreationParseResult.Fail("modelObjectId must be a positive integer");
+            return CommandParseResult<ModelObjectDrawingCreationRequest>.Fail("modelObjectId must be a positive integer");
 
         var drawingProperties = string.IsNullOrWhiteSpace(drawingPropertiesRaw)
             ? "standard"
@@ -20,7 +20,7 @@ public static partial class DrawingCommandParsers
         if (!string.IsNullOrWhiteSpace(openDrawingRaw) && bool.TryParse(openDrawingRaw, out var parsedOpen))
             openDrawing = parsedOpen;
 
-        return ModelObjectDrawingCreationParseResult.Success(new ModelObjectDrawingCreationRequest
+        return CommandParseResult<ModelObjectDrawingCreationRequest>.Success(new ModelObjectDrawingCreationRequest
         {
             ModelObjectId = modelObjectId,
             DrawingProperties = drawingProperties,
@@ -28,7 +28,7 @@ public static partial class DrawingCommandParsers
         });
     }
 
-    public static ModelObjectDrawingCreationParseResult ParseModelObjectDrawingCreationRequest(string[] args)
+    public static CommandParseResult<ModelObjectDrawingCreationRequest> ParseModelObjectDrawingCreationRequest(string[] args)
     {
         return ParseModelObjectDrawingCreationRequest(
             args.Length > 1 ? args[1] : string.Empty,
@@ -36,7 +36,7 @@ public static partial class DrawingCommandParsers
             args.Length > 3 ? args[3] : string.Empty);
     }
 
-    public static GaDrawingCreationParseResult ParseGaDrawingCreationRequest(string[] args)
+    public static CommandParseResult<GaDrawingCreationRequest> ParseGaDrawingCreationRequest(string[] args)
     {
         var drawingProperties = args.Length > 1 && !string.IsNullOrWhiteSpace(args[1])
             ? args[1]
@@ -49,11 +49,11 @@ public static partial class DrawingCommandParsers
         var viewName = args.Length > 3 ? args[3] : string.Empty;
         if (string.IsNullOrWhiteSpace(viewName))
         {
-            return GaDrawingCreationParseResult.Fail(
+            return CommandParseResult<GaDrawingCreationRequest>.Fail(
                 "viewName is required for this Tekla version. Pass a saved model view name.");
         }
 
-        return GaDrawingCreationParseResult.Success(new GaDrawingCreationRequest
+        return CommandParseResult<GaDrawingCreationRequest>.Success(new GaDrawingCreationRequest
         {
             DrawingProperties = drawingProperties,
             OpenDrawing = openDrawing,

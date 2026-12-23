@@ -110,12 +110,14 @@ public sealed class TeklaDrawingNodeGeometryApi : IDrawingNodeGeometryApi
         AddNodePoint(node.Points, DrawingNodePointKind.ExtremeStart, DrawingNodePointSourceKind.BoltGroup, boltGroup.ModelId, extremeStart);
         AddNodePoint(node.Points, DrawingNodePointKind.ExtremeEnd, DrawingNodePointSourceKind.BoltGroup, boltGroup.ModelId, extremeEnd);
 
+        // Assembly-level points are references only: they must not stretch the bolt node bounds.
+        ExtendBoundsFromPoints(node);
+
         var assemblyCenter = FindPoint(assemblyPoints.Points, DrawingAssemblyPointKind.Center);
         var mainPartCenter = FindPoint(assemblyPoints.Points, DrawingAssemblyPointKind.MainPartCenter);
         AddNodePoint(node.Points, DrawingNodePointKind.AssemblyCenter, DrawingNodePointSourceKind.Assembly, assemblyGeometry.ModelId, assemblyCenter);
         AddNodePoint(node.Points, DrawingNodePointKind.MainPartCenter, DrawingNodePointSourceKind.MainPart, assemblyGeometry.MainPartId, mainPartCenter);
 
-        ExtendBoundsFromPoints(node);
         return node;
     }
 
@@ -222,17 +224,10 @@ public sealed class TeklaDrawingNodeGeometryApi : IDrawingNodeGeometryApi
 
         return
         [
-            GetMidpointCoordinate(first, second, 0),
-            GetMidpointCoordinate(first, second, 1),
-            GetMidpointCoordinate(first, second, 2)
+            DrawingPointMath.GetMidpointCoordinate(first, second, 0),
+            DrawingPointMath.GetMidpointCoordinate(first, second, 1),
+            DrawingPointMath.GetMidpointCoordinate(first, second, 2)
         ];
-    }
-
-    private static double GetMidpointCoordinate(double[] first, double[] second, int index)
-    {
-        var firstValue = first.Length > index ? first[index] : 0.0;
-        var secondValue = second.Length > index ? second[index] : firstValue;
-        return (firstValue + secondValue) / 2.0;
     }
 
     private static double[] CloneOrEmpty(double[] point) => point.Length == 0 ? [] : [.. point];

@@ -93,7 +93,7 @@ internal static class DimensionStackAlignmentNormalizer
         if (candidates.Count > 1 && System.Math.Abs(candidates[1].LeadLineLength!.Value - anchor.LeadLineLength!.Value) <= 1e-6)
             return BuildFallbackPlanningUnits(component, startingClusterId, "Anchor selection is ambiguous.");
 
-        var anchorLine = CopyLine(anchor.ReferenceLine);
+        var anchorLine = TeklaDrawingDimensionsApi.CopyLine(anchor.ReferenceLine);
         if (anchorLine == null)
             return BuildFallbackPlanningUnits(component, startingClusterId, "Anchor reference line is not available.");
 
@@ -114,7 +114,7 @@ internal static class DimensionStackAlignmentNormalizer
             if (unit.DimensionId == anchor.DimensionId)
             {
                 unit.AlignmentStatus = "anchor";
-                unit.PlanningReferenceLine = CopyLine(anchorLine);
+                unit.PlanningReferenceLine = TeklaDrawingDimensionsApi.CopyLine(anchorLine);
             }
             else
             {
@@ -159,7 +159,7 @@ internal static class DimensionStackAlignmentNormalizer
 
     private static void PopulateStandaloneAlignment(DimensionStackMoveUnit unit, string reason)
     {
-        unit.PlanningReferenceLine = CopyLine(unit.ReferenceLine);
+        unit.PlanningReferenceLine = TeklaDrawingDimensionsApi.CopyLine(unit.ReferenceLine);
         unit.AlignmentClusterId = 0;
         unit.AlignmentAnchorDimensionId = null;
         unit.AlignmentStatus = string.IsNullOrEmpty(reason) ? "standalone" : "fallback";
@@ -175,7 +175,7 @@ internal static class DimensionStackAlignmentNormalizer
         {
             ClusterId = clusterId,
             AnchorDimensionId = unit.DimensionId,
-            AnchorReferenceLine = CopyLine(unit.PlanningReferenceLine ?? unit.ReferenceLine),
+            AnchorReferenceLine = TeklaDrawingDimensionsApi.CopyLine(unit.PlanningReferenceLine ?? unit.ReferenceLine),
             MinOffset = unit.MinOffset,
             MaxOffset = unit.MaxOffset,
             Status = string.IsNullOrEmpty(reason) ? "standalone" : "fallback",
@@ -317,7 +317,7 @@ internal static class DimensionStackAlignmentNormalizer
 
         var normalX = -direction.Y;
         var normalY = direction.X;
-        var rawOffset = Project(line.StartX, line.StartY, normalX, normalY);
+        var rawOffset = DimensionProjectionHelper.Project(line.StartX, line.StartY, normalX, normalY);
         var sign = topDirection == 0 ? 1 : topDirection;
         return System.Math.Round(rawOffset * sign, 3);
     }
@@ -327,18 +327,9 @@ internal static class DimensionStackAlignmentNormalizer
         if (line == null)
             return null;
 
-        var start = Project(line.StartX, line.StartY, direction.X, direction.Y);
-        var end = Project(line.EndX, line.EndY, direction.X, direction.Y);
+        var start = DimensionProjectionHelper.Project(line.StartX, line.StartY, direction.X, direction.Y);
+        var end = DimensionProjectionHelper.Project(line.EndX, line.EndY, direction.X, direction.Y);
         return (System.Math.Min(start, end), System.Math.Max(start, end));
     }
 
-    private static DrawingLineInfo? CopyLine(DrawingLineInfo? line)
-    {
-        if (line == null)
-            return null;
-
-        return TeklaDrawingDimensionsApi.CreateLineInfo(line.StartX, line.StartY, line.EndX, line.EndY);
-    }
-
-    private static double Project(double x, double y, double axisX, double axisY) => (x * axisX) + (y * axisY);
 }

@@ -50,7 +50,7 @@ internal static class DimensionTextBoxCollector
     {
         var polygonKey = string.Join(
             "|",
-            candidate.Polygon.Select(static point => $"{point[0]:0.###},{point[1]:0.###}"));
+            candidate.Polygon.Select(static point => System.FormattableString.Invariant($"{point[0]:0.###},{point[1]:0.###}")));
         return $"{candidate.Type}::{candidate.Text}::{polygonKey}";
     }
 

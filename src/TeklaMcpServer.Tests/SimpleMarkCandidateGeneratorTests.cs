@@ -268,5 +268,6 @@ public sealed class SimpleMarkCandidateGeneratorTests
         Assert.Contains(candidates, c => c.X == 106 && c.Y == 103);
         Assert.Contains(candidates, c => c.X == 94 && c.Y == 97);
         Assert.DoesNotContain(candidates, c => c.X == 60 && c.Y == 55);
+        Assert.DoesNotContain(candidates, c => c.X == 56 && c.Y == 53);
     }
 }

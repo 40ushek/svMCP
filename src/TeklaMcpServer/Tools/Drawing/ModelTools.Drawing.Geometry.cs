@@ -1,7 +1,7 @@
+using System.Text.Json;
 using ModelContextProtocol.Server;
 using System.ComponentModel;
 using System.Globalization;
-using System.Text.Json;
 
 namespace TeklaMcpServer.Tools;
 
@@ -179,17 +179,7 @@ public static partial class ModelTools
         [Description("ID of the drawing view (from get_drawing_views)")] int viewId)
     {
         var json = RunBridge("get_drawing_view_context", viewId.ToString());
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.TryGetProperty("error", out var err) && err.GetString() is { Length: > 0 } e)
-                return $"Error: {e}";
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description(
@@ -203,17 +193,7 @@ public static partial class ModelTools
         var json = RunBridge("get_part_geometry_in_view",
             viewId.ToString(),
             modelId.ToString());
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.TryGetProperty("error", out var err) && err.GetString() is { Length: > 0 } e)
-                return $"Error: {e}";
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description(
@@ -237,17 +217,7 @@ public static partial class ModelTools
         var json = RunBridge("get_part_points_in_view",
             viewId.ToString(),
             modelId.ToString());
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.TryGetProperty("error", out var err) && err.GetString() is { Length: > 0 } e)
-                return $"Error: {e}";
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description(
@@ -264,8 +234,8 @@ public static partial class ModelTools
     }
 
     [McpServerTool, Description(
-        "Draw a developer debug geometry overlay for all currently selected drawing marks using resolved mark geometry. " +
-        "Requires one or more selected Marks. For each mark draws a green polygon, a yellow center cross, and for axis-based marks also a cyan axis line.")]
+        "Draw a developer debug geometry overlay for the currently selected drawing mark using resolved mark geometry. " +
+        "Requires exactly one selected Mark. Draws a green mark polygon, a yellow center cross, and a cyan axis line of the related part.")]
     public static string DrawSelectedMarkPartAxisGeometry()
     {
         return RunBridge("draw_selected_mark_part_axis_geometry");
@@ -277,18 +247,7 @@ public static partial class ModelTools
     public static string DrawSelectedMarkTextBoxes()
     {
         var json = RunBridge("draw_selected_mark_text_boxes");
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description(
@@ -297,18 +256,7 @@ public static partial class ModelTools
     public static string DrawSelectedMarkResolvedGeometry()
     {
         var json = RunBridge("draw_selected_mark_resolved_geometry");
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description(
@@ -325,18 +273,7 @@ public static partial class ModelTools
             viewId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
             group ?? "mark-boxes",
             clearFirst ? "true" : "false");
-        try
-        {
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var err))
-                return $"Error: {err.GetString()}";
-
-            return JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
-        }
-        catch
-        {
-            return $"Bridge error: {json}";
-        }
+        return FormatBridgeResponse(json);
     }
 
     [McpServerTool, Description(

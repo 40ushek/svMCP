@@ -56,10 +56,10 @@
 - Сначала пробуем `TryGetRelatedPartAxisInView`: читает реальную ось детали из модели
   - `Beam` → `StartPoint/EndPoint`
   - `Part` → `CoordinateSystem.AxisX`
-  - Координаты читаются при активной `TransformationPlane(view.DisplayCoordinateSystem)` → ось в системе вида
-- Если успешно: используется реальная ось детали, а baseline polygon/OBB строится в `MarkGeometryHelper.BuildFromAxis(...)`
+  - Координаты читаются при активной `TransformationPlane(view.ViewCoordinateSystem)` → ось в системе вида
+- Если успешно: используется реальная ось детали, а baseline polygon/OBB строится в `MarkGeometryHelper`
 - Fallback 1: `BaseLinePlacing.StartPoint/EndPoint`, если длина baseline axis валидна
-- Fallback 2: `MarkAngleFallback`, затем `ObjectAlignedBoundingBoxFallback`, если baseline axis ненадёжна; в этих ветках `isReliable = false`
+- Fallback 2: `MarkAngleFallback`, затем object-aligned bounding box, если baseline axis ненадёжна; в этих ветках `isReliable = false`
 
 **Канонический источник оси (зафиксировано после рефакторинга):**
 - Для baseline layout canonical axis = `geometry.AxisDx/geometry.AxisDy` из `MarkGeometryHelper.Build()`
@@ -73,7 +73,7 @@
 **Overlap resolver для BaseLinePlacing (обновлено):**
 - Оси нормализуются перед вычислением dot product
 - **Параллельные оси** (`|dot| >= 0.95`): проецируем на усреднённый вектор, раздвигаем вдоль него
-- **Непараллельные оси** (`|dot| < 0.95`): `TryResolveAlongIndependentAxes` — решает систему 2×2 через определитель:
+- **Непараллельные оси** (`|dot| < 0.95`): `AxisMarkPairSeparation` — решает систему 2×2 через определитель:
   - обе подвижны: `moveA`, `moveB` из матричного уравнения, каждая скользит вдоль своей оси
   - одна фиксирована: вторая скользит вдоль своей оси на `ResolveSingleAxisMove`
 - Применение в `ApplyPlacements`: после `mark.Modify()` марка перечитывается из Tekla (`TryReloadMarkState`), сдвиг считается только если фактическое смещение > 0.05 мм
@@ -101,7 +101,7 @@
 
 ### BaseLinePlacing — смешанные случаи и улучшение качества
 1. Для конфликтов `BaseLinePlacing` ↔ `LeaderLinePlacing` добавить resolver, который предпочитает двигать leader-line mark, а baseline оставляет на оси
-2. ~~Для непараллельных baseline-меток добавить более точный fallback~~ — **реализовано** через `TryResolveAlongIndependentAxes`
+2. ~~Для непараллельных baseline-меток добавить более точный fallback~~ — **реализовано** через `AxisMarkPairSeparation`
 3. ~~Перевести baseline geometry с `StartPoint/EndPoint` на более надежную модель~~ — **реализовано** через `TryGetRelatedPartAxisInView`
 4. ~~Использовать drawing debug overlay для отрисовки bbox/оси~~ — **реализован** `draw_debug_overlay` / `clear_debug_overlay`
 5. Добрать unit tests на axis semantics:

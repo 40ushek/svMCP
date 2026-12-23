@@ -122,9 +122,9 @@ internal sealed class DimensionContextBuilder
     {
         var geometry = new DimensionContextGeometry
         {
-            ReferenceLine = CopyLine(item.ReferenceLine),
-            LeadLineMain = CopyLine(item.LeadLineMain),
-            LeadLineSecond = CopyLine(item.LeadLineSecond),
+            ReferenceLine = TeklaDrawingDimensionsApi.CopyLine(item.ReferenceLine),
+            LeadLineMain = TeklaDrawingDimensionsApi.CopyLine(item.LeadLineMain),
+            LeadLineSecond = TeklaDrawingDimensionsApi.CopyLine(item.LeadLineSecond),
             Distance = item.Distance
         };
 
@@ -136,7 +136,7 @@ internal sealed class DimensionContextBuilder
         }));
         geometry.LengthList.AddRange(item.LengthList);
         geometry.RealLengthList.AddRange(item.RealLengthList);
-        geometry.LocalBounds = TryResolveLocalBounds(association, geometry.Warnings);
+        geometry.LocalBounds = TryResolveLocalBounds(item.SourceKind, association, geometry.Warnings);
         return geometry;
     }
 
@@ -209,14 +209,10 @@ internal sealed class DimensionContextBuilder
         return result;
     }
 
-    private static DrawingLineInfo? CopyLine(DrawingLineInfo? line)
-    {
-        return line == null
-            ? null
-            : TeklaDrawingDimensionsApi.CreateLineInfo(line.StartX, line.StartY, line.EndX, line.EndY);
-    }
-
-    private static DrawingBoundsInfo? TryResolveLocalBounds(DimensionSourceAssociationResult association, List<string> warnings)
+    private static DrawingBoundsInfo? TryResolveLocalBounds(
+        DimensionSourceKind sourceKind,
+        DimensionSourceAssociationResult association,
+        List<string> warnings)
     {
         var candidateGroups = association.Candidates
             .Where(static candidate => candidate.HasGeometry && candidate.GeometryBounds != null)
@@ -233,7 +229,8 @@ internal sealed class DimensionContextBuilder
 
         if (candidateGroups.Count == 0)
         {
-            if (warnings.Count == 0)
+            // Grid dimensions have no part geometry to resolve, so its absence is not a problem.
+            if (warnings.Count == 0 && sourceKind != DimensionSourceKind.Grid)
                 warnings.Add("source_geometry_unavailable");
             return null;
         }
@@ -270,7 +267,7 @@ internal sealed class DimensionContextBuilder
         var direction = context.Item.Direction.Value;
         var sideNormalX = -direction.Y * context.Item.TopDirection;
         var sideNormalY = direction.X * context.Item.TopDirection;
-        var referenceOffset = Project(context.ReferenceLine.StartX, context.ReferenceLine.StartY, sideNormalX, sideNormalY);
+        var referenceOffset = DimensionProjectionHelper.Project(context.ReferenceLine.StartX, context.ReferenceLine.StartY, sideNormalX, sideNormalY);
         var boundsExtents = ProjectBounds(context.LocalBounds, sideNormalX, sideNormalY);
 
         if (referenceOffset < boundsExtents.Min - InternalBandTolerance ||
@@ -286,14 +283,12 @@ internal sealed class DimensionContextBuilder
     {
         var values = new[]
         {
-            Project(bounds.MinX, bounds.MinY, axisX, axisY),
-            Project(bounds.MinX, bounds.MaxY, axisX, axisY),
-            Project(bounds.MaxX, bounds.MinY, axisX, axisY),
-            Project(bounds.MaxX, bounds.MaxY, axisX, axisY)
+            DimensionProjectionHelper.Project(bounds.MinX, bounds.MinY, axisX, axisY),
+            DimensionProjectionHelper.Project(bounds.MinX, bounds.MaxY, axisX, axisY),
+            DimensionProjectionHelper.Project(bounds.MaxX, bounds.MinY, axisX, axisY),
+            DimensionProjectionHelper.Project(bounds.MaxX, bounds.MaxY, axisX, axisY)
         };
 
         return (values.Min(), values.Max());
     }
-
-    private static double Project(double x, double y, double axisX, double axisY) => (x * axisX) + (y * axisY);
 }

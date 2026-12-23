@@ -15,25 +15,25 @@
 
 - Работать только в `src/`
 - Не менять MCP API и публичные tool names без необходимости
-- Не переписывать `FrontViewDrawingArrangeStrategy` и другие стратегии раскладки
+- Не переписывать `BaseProjectedDrawingArrangeStrategy` и другие стратегии раскладки
 - Не смешивать этап выбора масштаба и этап проекционного выравнивания
 
 Статус на текущий момент:
 - решение реализовано и используется в `fit_views_to_sheet`
 - документ сохранён как design note / maintenance reference
-- актуальные файлы ниже уже соответствуют разнесённой структуре `Drawing/Views`
+- актуальные файлы ниже уже соответствуют разнесённой структуре `Drawing/ViewLayout`
 
 ---
 
 ## Затронутые модули
 
-- `src/TeklaMcpServer.Api/Drawing/Views/TeklaDrawingViewApi.Layout.cs`
-- `src/TeklaMcpServer.Api/Drawing/Views/DrawingProjectionAlignmentService.cs`
-- `src/TeklaMcpServer.Api/Drawing/Views/DrawingProjectionAlignmentService.Assembly.cs`
-- `src/TeklaMcpServer.Api/Drawing/Views/DrawingProjectionAlignmentService.Ga.cs`
-- `src/TeklaMcpServer.Api/Drawing/Views/DrawingProjectionAlignmentService.Helpers.cs`
-- `src/TeklaMcpServer.Api/Drawing/Views/DrawingProjectionAlignmentModels.cs`
-- `src/TeklaMcpServer.Api/Drawing/Views/DrawingProjectionAlignmentMath.cs`
+- `src/TeklaMcpServer.Api/Drawing/ViewLayout/TeklaDrawingViewApi.Layout.cs`
+- `src/TeklaMcpServer.Api/Drawing/ViewLayout/DrawingProjectionAlignmentService.cs`
+- `src/TeklaMcpServer.Api/Drawing/ViewLayout/DrawingProjectionAlignmentService.Assembly.cs`
+- `src/TeklaMcpServer.Api/Drawing/ViewLayout/DrawingProjectionAlignmentService.Ga.cs`
+- `src/TeklaMcpServer.Api/Drawing/ViewLayout/DrawingProjectionAlignmentService.Helpers.cs`
+- `src/TeklaMcpServer.Api/Drawing/ViewLayout/DrawingProjectionAlignmentModels.cs`
+- `src/TeklaMcpServer.Api/Drawing/ViewLayout/DrawingProjectionAlignmentMath.cs`
 - `src/TeklaMcpServer.Api/Drawing/Geometry/TeklaDrawingGridApi.cs`
 - тесты в `src/TeklaMcpServer.Tests/`
 
@@ -153,8 +153,8 @@
 
 ## Предлагаемый порядок файловых изменений
 
-1. `Drawing/Views/TeklaDrawingViewApi.Layout.cs`
-2. `Drawing/Views/DrawingProjectionAlignmentService*.cs`
+1. `Drawing/ViewLayout/TeklaDrawingViewApi.Layout.cs`
+2. `Drawing/ViewLayout/DrawingProjectionAlignmentService*.cs`
 3. `Drawing/Geometry/TeklaDrawingGridApi.cs`, если нужен `GUID` оси
 4. модели/DTO только если реально не хватает данных
 5. тесты

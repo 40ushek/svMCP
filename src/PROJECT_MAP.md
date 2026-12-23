@@ -83,7 +83,7 @@
 - подготавливает Tekla environment
 - применяет фиксы IPC/MMF channel names
 - перехватывает `Console.Out`, чтобы Tekla не ломала JSON protocol
-- маршрутизирует команды через `CommandDispatcher`
+- маршрутизирует команды через `CommandDispatcher` (перед каждой командой сбрасывается кэш таблиц листа)
 
 Handlers:
 
@@ -127,7 +127,11 @@ Handlers:
 - `Drawing/Marks`
   - чтение марок, layout, overlap resolution
 - `Drawing/Geometry`
-  - part geometry, grid axes, reserved areas
+  - part/bolt/node geometry, grid axes, общие точечные операции `DrawingPointMath`
+- `Drawing/TableLayout`
+  - reserved areas: таблицы и отступы листа
+- `Drawing/MarkDefinitions`, `DimensionDefinitions`, `SectionDefinitions`, `ViewDefinitions`, `DrawingGeneration`
+  - заготовки будущей генерации чертежей, к bridge не подключены
 - `Drawing/Parts`
   - DTO и API по деталям чертежа
 - `Drawing/TableLayout`
@@ -148,7 +152,7 @@ Handlers:
 - `Algorithms/Packing`
   - `MaxRectsBinPacker`
 - `Algorithms/Geometry`
-  - `ConvexHull`, `FarthestPointPair`
+  - `ConvexHull`, `FarthestPointPair`, `PolygonGeometry`
 - `Diagnostics`
   - perf tracing
 
@@ -328,8 +332,6 @@ cases/<category>/<drawing_guid>/
   - обзор проекта, установка, архитектура, инструменты, история отладки
 - `ROADMAP.md`
   - общий roadmap проекта: размеры, виды, марки, batching, ограничения
-- `ANNOTATION_PLACEMENT.md`
-  - алгоритмические заметки по маркам и размерам
 - `docs/drawings/marks-roadmap.md`
   - архитектура и roadmap для mark placement
 - `docs/drawings/view-projection-link.md`

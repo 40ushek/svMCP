@@ -38,8 +38,4 @@ public static class ViewShorteningAttributesReader
         };
     }
 
-    public static double GetSpaceBetweenCutPartsInViewCoordinates(View view)
-    {
-        return Read(view).SpaceBetweenCutPartsInViewCoordinates;
-    }
 }

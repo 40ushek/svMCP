@@ -106,8 +106,8 @@ internal static class AxisMarkSeparationCleanup
         for (var i = 0; i < items.Count; i++)
         for (var j = i + 1; j < items.Count; j++)
         {
-            var firstPolygon = BuildMarkPolygon(items[i]);
-            var secondPolygon = BuildMarkPolygon(items[j]);
+            var firstPolygon = ForceDirectedMarkPlacer.BuildMarkPolygon(items[i], items[i].Cx, items[i].Cy);
+            var secondPolygon = ForceDirectedMarkPlacer.BuildMarkPolygon(items[j], items[j].Cx, items[j].Cy);
             if (PolygonGeometry.TryGetMinimumTranslationVector(firstPolygon, secondPolygon, out _, out _, out var depth))
                 result.Add((i, j, depth));
         }
@@ -115,19 +115,4 @@ internal static class AxisMarkSeparationCleanup
         return result;
     }
 
-    private static IReadOnlyList<double[]> BuildMarkPolygon(ForceDirectedMarkItem item)
-    {
-        if (item.LocalCorners.Count >= 3)
-            return PolygonGeometry.Translate(item.LocalCorners, item.Cx, item.Cy);
-
-        var halfW = item.Width / 2.0;
-        var halfH = item.Height / 2.0;
-        return new[]
-        {
-            new[] { item.Cx - halfW, item.Cy - halfH },
-            new[] { item.Cx + halfW, item.Cy - halfH },
-            new[] { item.Cx + halfW, item.Cy + halfH },
-            new[] { item.Cx - halfW, item.Cy + halfH }
-        };
-    }
 }

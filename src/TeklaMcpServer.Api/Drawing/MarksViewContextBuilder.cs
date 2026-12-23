@@ -4,6 +4,7 @@ using System.Linq;
 using Tekla.Structures.Drawing;
 using Tekla.Structures.DrawingInternal;
 using Tekla.Structures.Model;
+using TeklaMcpServer.Api.Drawing.ViewLayout;
 
 namespace TeklaMcpServer.Api.Drawing;
 
@@ -25,7 +26,7 @@ internal sealed class MarksViewContextBuilder
         {
             ViewId = viewId,
             ViewScale = viewScale,
-            ViewBounds = CreateViewBounds(view.Width, view.Height),
+            ViewBounds = CreateViewBounds(view, viewScale),
         };
 
         var seenIds = new HashSet<int>();
@@ -59,11 +60,26 @@ internal sealed class MarksViewContextBuilder
         return context;
     }
 
-    internal static DrawingBoundsInfo CreateViewBounds(double width, double height)
+    // View.Width/Height are paper mm, while mark coordinates are view-local (paper mm * scale).
+    private static DrawingBoundsInfo CreateViewBounds(View view, double viewScale)
+    {
+        DrawingViewFrameGeometry.TryGetCenterOffsetFromOrigin(view, out var offsetX, out var offsetY);
+        return CreateViewBounds(
+            view.Width * viewScale,
+            view.Height * viewScale,
+            offsetX * viewScale,
+            offsetY * viewScale);
+    }
+
+    internal static DrawingBoundsInfo CreateViewBounds(double width, double height, double centerX = 0.0, double centerY = 0.0)
     {
         var halfWidth = width * 0.5;
         var halfHeight = height * 0.5;
-        return TeklaDrawingDimensionsApi.CreateBoundsInfo(-halfWidth, -halfHeight, halfWidth, halfHeight);
+        return TeklaDrawingDimensionsApi.CreateBoundsInfo(
+            centerX - halfWidth,
+            centerY - halfHeight,
+            centerX + halfWidth,
+            centerY + halfHeight);
     }
 
     internal static MarkGeometryContext CreateGeometryContext(MarkGeometryInfo geometry)
@@ -204,9 +220,7 @@ internal sealed class MarksViewContextBuilder
             snapshot.LeaderLines.Add(clone);
         }
 
-        var primaryLeaderLine = snapshot.LeaderLines
-            .FirstOrDefault(static line => string.Equals(line.Type, "NormalLeaderLine", StringComparison.Ordinal))
-            ?? snapshot.LeaderLines.FirstOrDefault();
+        var primaryLeaderLine = MarkLeaderLineReader.FindPrimary(snapshot.LeaderLines);
         if (primaryLeaderLine?.EndPoint == null)
             return snapshot;
 
@@ -276,6 +290,15 @@ internal sealed class MarksViewContextBuilder
                 baseLinePlacing.StartPoint.Y,
                 baseLinePlacing.EndPoint.X,
                 baseLinePlacing.EndPoint.Y);
+        }
+        else if (mark.Placing is AlongLinePlacing alongLinePlacing)
+        {
+            context.Axis = CreateAxisContext(
+                geometryInfo,
+                alongLinePlacing.StartPoint.X,
+                alongLinePlacing.StartPoint.Y,
+                alongLinePlacing.EndPoint.X,
+                alongLinePlacing.EndPoint.Y);
         }
 
         var content = mark.Attributes.Content.GetEnumerator();

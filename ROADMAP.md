@@ -41,7 +41,8 @@ tekla): на M.394 удалил 18 и поставил 19 размеров, ок
 | Инструмент | Описание |
 |---|---|
 | `list_drawings` / `find_drawings` / `find_drawings_by_properties` | Поиск чертежей |
-| `open_drawing` / `close_drawing` | Открыть / закрыть |
+| `get_selected_drawings_in_document_manager` | Выделенное в Document Manager |
+| `open_drawing` / `close_drawing` / `update_drawing` / `delete_drawing` | Открыть / закрыть / обновить / удалить |
 | `export_drawings_to_pdf` | Экспорт в PDF |
 | `create_general_arrangement_drawing` / `create_single_part_drawing` / `create_assembly_drawing` | Создать чертёж |
 | `get_drawing_context` / `get_drawing_layout_context` / `get_drawing_view_context` / `get_sheet_objects_debug` / `select_drawing_objects` / `filter_drawing_objects` | Контекст, диагностика и выделение |
@@ -144,7 +145,7 @@ tekla): на M.394 удалил 18 и поставил 19 размеров, ок
 - следующий шаг: стабилизировать geometry/workaround layer вокруг известных API багов, потом evaluator/snapshot pipeline
 
 ### Геометрические утилиты (`TeklaMcpServer.Api/Algorithms/Geometry/`)
-- Применение: контрольные размеры по диагонали, улучшение `FrontViewDrawingArrangeStrategy`, obstacle detection для марок
+- Применение: контрольные размеры по диагонали, улучшение `BaseProjectedDrawingArrangeStrategy`, obstacle detection для марок
 
 ### Прочее
 - `tidy_drawing` — комплексная команда (analyze / preview / apply)
@@ -263,7 +264,7 @@ TS2025: NuGet `2025.0.0.0` vs FileVersion `2025.0.52577.0` → channel mismatch 
 
 **stdout-дисциплина:** только протокольные JSON-строки, одна на запрос. `Console.SetOut(teklaLog)` — **до** `ApplyTeklaChannelFixes()`. Автовосстановление: IPC-ошибка → `KillProcess()` → рестарт на следующем вызове.
 
-**Кэш чертежей ✅ (2026-06-01):** `open_drawing` искал чертёж перебором всех чертежей модели с IPC-вызовом `GetIdentifier().GUID` на каждый (~6.7 с при 251 чертеже); само `SetActiveDrawing` — ~0.17 с. Добавлен статический `Dictionary<Guid, Drawing>` в `TeklaDrawingQueryApi` (строится раз за сессию, `InvalidateDrawingCache()` для сброса). Batch из 100 чертежей: ~12 мин → **~68 с**. Параметр `showDrawing` в `open_drawing` (фоновое открытие без рендера). `place_contour_angle_dimensions` сделан идемпотентным (удаляет старые `AngleDimension` перед простановкой).
+**Кэш чертежей ✅ (2026-06-01):** `open_drawing` искал чертёж перебором всех чертежей модели с IPC-вызовом `GetIdentifier().GUID` на каждый (~6.7 с при 251 чертеже); само `SetActiveDrawing` — ~0.17 с. Добавлен статический `Dictionary<Guid, Drawing>` в `TeklaDrawingQueryApi` (строится раз за сессию, `InvalidateDrawingCache()` для сброса). Batch из 100 чертежей: ~12 мин → **~68 с**. Параметр `showDrawing` в `open_drawing` (фоновое открытие без рендера). `place_contour_angle_dimensions` сделан идемпотентным (заменяет старые `AngleDimension` вида новыми).
 
 **Замер 2026-11-12 (фоновая расстановка видов):** первое `open_drawing` в процессе моста — 18,8 с (вероятно, построение этого кэша; по шагам не разбиралось), повторное открытие того же чертежа — 0,9 с, другого — 0,2 с. Расстановка видов с подбором масштабов на M.50 в фоне — 4,0 с, сохранение и закрытие — 0,3 с. Запуск `TeklaBridge.exe <команда>` отдельным процессом теряет кэш: каждое открытие снова 19–25 с. Пакетную обработку вести только через постоянный мост. Подробности — `src/TeklaMcpServer.Api/Drawing/ViewLayout/ROADMAP_CONSTRAINT_LAYOUT.md`.
 

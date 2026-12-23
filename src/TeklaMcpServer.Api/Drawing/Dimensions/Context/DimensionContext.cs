@@ -115,7 +115,4 @@ internal sealed class DimensionContextBuildResult
 {
     public List<DimensionContext> Contexts { get; } = [];
     public List<string> Warnings { get; } = [];
-
-    public DimensionContext? FindForItem(DimensionItem item) =>
-        Contexts.FirstOrDefault(context => ReferenceEquals(context.Item, item));
 }

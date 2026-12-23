@@ -272,6 +272,19 @@ public sealed class TeklaDrawingMarkLayoutAdapterTests
         LocalCorners = item.LocalCorners.Select(corner => new[] { corner[0], corner[1] }).ToList()
     };
 
+    [Theory]
+    [InlineData("BaseLinePlacing", true)]
+    [InlineData("AlongLinePlacing", true)]
+    [InlineData("LeaderLinePlacing", false)]
+    public void TryCreateLayoutItem_KeepsAxisForLinePlacings(string placingType, bool expectedAxis)
+    {
+        var markContext = CreateMarkContext();
+        markContext.PlacingType = placingType;
+
+        Assert.True(TeklaDrawingMarkLayoutAdapter.TryCreateLayoutItem(markContext, CreateMarksViewContext(), null, out var item));
+        Assert.Equal(expectedAxis, item.HasAxis);
+    }
+
     private static MarkContext CreateMarkContext() => new MarkContext
     {
         MarkId = 7,

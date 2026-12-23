@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using TeklaMcpServer.Api.Drawing;
 using Xunit;
@@ -174,6 +175,62 @@ public sealed class DimensionSnapshotProjectionTests
                 Id = segmentId,
                 StartX = segmentId,
                 EndX = segmentId + 1
+            });
+        }
+
+        return snapshot;
+    }
+
+    [Fact]
+    public void BuildGroups_KeepsAChainNextToASingleDimensionInTheSameRow()
+    {
+        // Point order runs against the segments, as it does for Tekla sets drawn left to right.
+        var groups = DimensionGroupFactory.BuildGroups(
+        [
+            CreateRowSnapshot(1, 0, 500, 1000),
+            CreateRowSnapshot(2, 1000, 2000)
+        ]);
+
+        var ids = groups.SelectMany(static group => group.DimensionList).Select(static item => item.DimensionId).OrderBy(static id => id);
+        Assert.Equal([1, 2], ids);
+    }
+
+    private static TeklaDimensionSetSnapshot CreateRowSnapshot(int id, params double[] xs)
+    {
+        const double lineY = 200;
+        var snapshot = new TeklaDimensionSetSnapshot
+        {
+            Id = id,
+            ViewId = 10,
+            ViewType = "FrontView",
+            ViewScale = 1,
+            TeklaDimensionType = "Relative",
+            Orientation = "horizontal",
+            Distance = lineY,
+            DirectionX = 1,
+            TopDirection = 1,
+            SourceKind = DimensionSourceKind.Part,
+            GeometryKind = DimensionGeometryKind.Horizontal,
+            ClassifiedDimensionType = DimensionType.Horizontal,
+            ReferenceLine = new DrawingLineInfo { StartX = xs[0], StartY = lineY, EndX = xs[^1], EndY = lineY }
+        };
+
+        for (var i = 0; i < xs.Length; i++)
+            snapshot.MeasuredPoints.Add(new DrawingPointInfo { X = xs[xs.Length - 1 - i], Y = 0, Order = i });
+
+        for (var i = 0; i + 1 < xs.Length; i++)
+        {
+            snapshot.Segments.Add(new TeklaDimensionSegmentSnapshot
+            {
+                Id = (id * 100) + i,
+                StartX = xs[i],
+                EndX = xs[i + 1],
+                Distance = lineY,
+                DirectionX = 1,
+                TopDirection = 1,
+                DimensionLine = new DrawingLineInfo { StartX = xs[i], StartY = lineY, EndX = xs[i + 1], EndY = lineY },
+                LeadLineMain = new DrawingLineInfo { StartX = xs[i], StartY = 0, EndX = xs[i], EndY = lineY },
+                LeadLineSecond = new DrawingLineInfo { StartX = xs[i + 1], StartY = 0, EndX = xs[i + 1], EndY = lineY }
             });
         }
 

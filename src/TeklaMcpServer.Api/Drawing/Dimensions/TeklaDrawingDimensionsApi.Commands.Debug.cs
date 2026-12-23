@@ -46,7 +46,7 @@ public sealed partial class TeklaDrawingDimensionsApi
             DrawingObjectEnumerator dimObjects;
             if (viewId.HasValue)
             {
-                var view = EnumerateViews(activeDrawing).FirstOrDefault(v => v.GetIdentifier().ID == viewId.Value)
+                var view = DrawingViewLookup.Enumerate(activeDrawing).FirstOrDefault(v => v.GetIdentifier().ID == viewId.Value)
                     ?? throw new ViewNotFoundException(viewId.Value);
                 dimObjects = view.GetAllObjects(typeof(StraightDimensionSet));
             }
@@ -144,7 +144,7 @@ public sealed partial class TeklaDrawingDimensionsApi
             DrawingObjectEnumerator dimObjects;
             if (viewId.HasValue)
             {
-                var view = EnumerateViews(activeDrawing).FirstOrDefault(v => v.GetIdentifier().ID == viewId.Value)
+                var view = DrawingViewLookup.Enumerate(activeDrawing).FirstOrDefault(v => v.GetIdentifier().ID == viewId.Value)
                     ?? throw new ViewNotFoundException(viewId.Value);
                 dimObjects = view.GetAllObjects(typeof(StraightDimensionSet));
             }
@@ -182,18 +182,25 @@ public sealed partial class TeklaDrawingDimensionsApi
                 {
                     var segmentSnapshot = BuildDimensionSegmentSnapshot(segment, dimSet, dimSet.Distance, lineContext);
                     var expectedText = string.Empty;
+                    var viewScale = 1.0;
                     if (segment.GetView() is Tekla.Structures.Drawing.View ownerView)
+                    {
+                        viewScale = TryGetViewScale(ownerView);
                         expectedText = TryGetMeasuredValueText(segment, dimSet, ownerView) ?? string.Empty;
+                    }
 
                     var candidateList = new List<RelatedTextCandidateDebugInfo>();
                     var runtimeTextBoxes = DimensionTextBoxCollector.Collect(segment, dimSet, FrameTypes.None);
                     CollectRuntimeTextDebug(candidateList, runtimeTextBoxes, expectedText, segmentSnapshot.DimensionLine);
-                    CollectPresentationTextDebug(candidateList, presentationConnection, segment.GetIdentifier().ID, "presentation:segment", expectedText, segmentSnapshot.DimensionLine);
-                    CollectPresentationTextDebug(candidateList, presentationConnection, currentDimensionId, "presentation:dimensionSet", expectedText, segmentSnapshot.DimensionLine);
+                    CollectPresentationTextDebug(candidateList, presentationConnection, segment.GetIdentifier().ID, "presentation:segment", expectedText, segmentSnapshot.DimensionLine, viewScale);
+                    CollectPresentationTextDebug(candidateList, presentationConnection, currentDimensionId, "presentation:dimensionSet", expectedText, segmentSnapshot.DimensionLine, viewScale);
 
-                    var selectedSource = candidateList.Any(static candidate => candidate.MatchesExpected)
-                        ? "runtime"
-                        : "fallback";
+                    var matchingCandidates = candidateList.Where(static candidate => candidate.MatchesExpected).ToList();
+                    var selectedSource = matchingCandidates.Count == 0
+                        ? "fallback"
+                        : matchingCandidates.Any(static candidate => !candidate.Owner.StartsWith("presentation:", System.StringComparison.Ordinal))
+                            ? "runtime"
+                            : "presentation";
 
                     info.Segments.Add(new DimensionSegmentTextPlacementDebugInfo
                     {
@@ -245,7 +252,7 @@ public sealed partial class TeklaDrawingDimensionsApi
 
             Tekla.Structures.Drawing.View? targetView = null;
             if (viewId.HasValue)
-                targetView = EnumerateViews(activeDrawing).FirstOrDefault(v => v.GetIdentifier().ID == viewId.Value)
+                targetView = DrawingViewLookup.Enumerate(activeDrawing).FirstOrDefault(v => v.GetIdentifier().ID == viewId.Value)
                     ?? throw new ViewNotFoundException(viewId.Value);
 
             // StraightDimensionSet
@@ -350,7 +357,6 @@ public sealed partial class TeklaDrawingDimensionsApi
                 }
             }
 
-            var debugChildTypes = new List<string>();
 
             // AngleDimension has no child text objects; text OBB is reconstructed from
             // presentation primitives (primary) with analytical fallback.
@@ -448,13 +454,12 @@ public sealed partial class TeklaDrawingDimensionsApi
                     CreatedCount = 0,
                     DimensionCount = 0,
                     SegmentCount = 0,
-                    DebugChildTypes = debugChildTypes,
                     PresentationTextBoxes = presentationTextBoxDiagnostics,
                     PresentationDiagnostics = presentationDiagnostics
                 };
             }
 
-            var overlayResult = overlayApi.DrawOverlay(JsonSerializer.Serialize(request));
+            var overlayResult = overlayApi.DrawOverlay(request);
             return new DrawDimensionTextBoxesResult
             {
                 Group = overlayResult.Group,
@@ -463,7 +468,6 @@ public sealed partial class TeklaDrawingDimensionsApi
                 CreatedIds = overlayResult.CreatedIds,
                 DimensionCount = dimensionIds.Count,
                 SegmentCount = segmentCount,
-                DebugChildTypes = debugChildTypes,
                 PresentationTextBoxes = presentationTextBoxDiagnostics,
                 PresentationDiagnostics = presentationDiagnostics
             };
@@ -671,7 +675,7 @@ public sealed partial class TeklaDrawingDimensionsApi
                 };
             }
 
-            var overlayResult = overlayApi.DrawOverlay(JsonSerializer.Serialize(request));
+            var overlayResult = overlayApi.DrawOverlay(request);
             return new DrawAngleDimensionDebugGeometryResult
             {
                 Group = overlayResult.Group,
@@ -899,7 +903,8 @@ public sealed partial class TeklaDrawingDimensionsApi
         int objectId,
         string owner,
         string expectedText,
-        DrawingLineInfo? dimensionLine)
+        DrawingLineInfo? dimensionLine,
+        double viewScale)
     {
         if (connection == null)
             return;
@@ -919,11 +924,12 @@ public sealed partial class TeklaDrawingDimensionsApi
 
         foreach (var textPrimitive in EnumeratePresentationTextPrimitives(segment))
         {
-            var centerX = textPrimitive.Position.X;
-            var centerY = textPrimitive.Position.Y;
+            // Presentation primitives are in paper units, the dimension line is in view units.
+            var centerX = textPrimitive.Position.X * viewScale;
+            var centerY = textPrimitive.Position.Y * viewScale;
             var score = dimensionLine == null
                 ? double.MaxValue
-                : ScorePresentationTextAgainstDimensionLine(textPrimitive, dimensionLine);
+                : ScoreTextCenterAgainstDimensionLine((centerX, centerY), dimensionLine);
 
             target.Add(new RelatedTextCandidateDebugInfo
             {
@@ -965,27 +971,6 @@ public sealed partial class TeklaDrawingDimensionsApi
                     yield return groupedTextPrimitive;
                 yield break;
         }
-    }
-
-    private static double ScorePresentationTextAgainstDimensionLine(
-        TextPrimitive textPrimitive,
-        DrawingLineInfo dimensionLine)
-    {
-        if (!TryNormalizeDirection(
-                dimensionLine.EndX - dimensionLine.StartX,
-                dimensionLine.EndY - dimensionLine.StartY,
-                out var axis))
-        {
-            return double.MaxValue;
-        }
-
-        var lineCenterX = (dimensionLine.StartX + dimensionLine.EndX) / 2.0;
-        var lineCenterY = (dimensionLine.StartY + dimensionLine.EndY) / 2.0;
-        var normalX = -axis.Y;
-        var normalY = axis.X;
-        var alongDelta = System.Math.Abs(((textPrimitive.Position.X - lineCenterX) * axis.X) + ((textPrimitive.Position.Y - lineCenterY) * axis.Y));
-        var normalDelta = System.Math.Abs(((textPrimitive.Position.X - lineCenterX) * normalX) + ((textPrimitive.Position.Y - lineCenterY) * normalY));
-        return (normalDelta * 1000.0) + alongDelta;
     }
 
     private static string TryGetShortDimension(StraightDimensionSet dimSet)

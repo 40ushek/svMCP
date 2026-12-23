@@ -198,19 +198,31 @@ internal static class LeaderTextOverlapAnalyzer
         var firstDy = firstEndY - firstStartY;
         var secondDx = secondEndX - secondStartX;
         var secondDy = secondEndY - secondStartY;
-        var denominator = Cross(firstDx, firstDy, secondDx, secondDy);
+        var denominator = PolygonGeometry.Cross(firstDx, firstDy, secondDx, secondDy);
         if (Math.Abs(denominator) <= Epsilon)
             return false;
 
         var diffX = secondStartX - firstStartX;
         var diffY = secondStartY - firstStartY;
-        firstT = Cross(diffX, diffY, secondDx, secondDy) / denominator;
-        var secondT = Cross(diffX, diffY, firstDx, firstDy) / denominator;
+        firstT = PolygonGeometry.Cross(diffX, diffY, secondDx, secondDy) / denominator;
+        var secondT = PolygonGeometry.Cross(diffX, diffY, firstDx, firstDy) / denominator;
         return firstT >= -Epsilon &&
                firstT <= 1.0 + Epsilon &&
                secondT >= -Epsilon &&
                secondT <= 1.0 + Epsilon;
     }
 
-    private static double Cross(double ax, double ay, double bx, double by) => (ax * by) - (ay * bx);
+    /// <summary>Total severity of one mark's leader conflicts when the mark is replaced by <paramref name="mark"/>.</summary>
+    public static double ScoreLeader(
+        LeaderTextOverlapMark mark,
+        IReadOnlyList<LeaderTextOverlapMark> allMarks,
+        double ownEndIgnoreDistance)
+    {
+        var marks = allMarks
+            .Select(m => m.MarkId == mark.MarkId ? mark : m)
+            .ToList();
+        return Analyze(marks, ownEndIgnoreDistance).Conflicts
+            .Where(c => c.MarkId == mark.MarkId)
+            .Sum(static c => c.Severity);
+    }
 }

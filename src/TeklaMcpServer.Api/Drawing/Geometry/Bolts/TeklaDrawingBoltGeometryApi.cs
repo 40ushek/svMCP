@@ -95,27 +95,16 @@ public sealed class TeklaDrawingBoltGeometryApi : IDrawingBoltGeometryApi
             return false;
         }
 
-        var viewEnumerator = activeDrawing.GetSheet().GetViews();
-        while (viewEnumerator.MoveNext())
-        {
-            if (viewEnumerator.Current is View candidate && candidate.GetIdentifier().ID == viewId)
-            {
-                view = candidate;
-                error = string.Empty;
-                return true;
-            }
-        }
-
-        view = null;
-        error = $"View {viewId} not found in active drawing.";
-        return false;
+        view = DrawingViewLookup.Find(activeDrawing, viewId);
+        error = view == null ? $"View {viewId} not found in active drawing." : string.Empty;
+        return view != null;
     }
 
     private T ExecuteInViewPlane<T>(View view, Func<T> action)
     {
         var workPlaneHandler = _model.GetWorkPlaneHandler();
         var originalPlane = workPlaneHandler.GetCurrentTransformationPlane();
-        workPlaneHandler.SetCurrentTransformationPlane(new TransformationPlane(view.DisplayCoordinateSystem));
+        workPlaneHandler.SetCurrentTransformationPlane(new TransformationPlane(view.ViewCoordinateSystem));
 
         try
         {

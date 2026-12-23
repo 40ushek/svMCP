@@ -70,7 +70,8 @@ public sealed partial class TeklaDrawingDimensionsApi
                 previewOnly: false,
                 combined: true,
                 createdDimensionId: applyResult.CreatedDimensionId,
-                deletedDimensionIdsOverride: candidate.DimensionIds,
+                deletedDimensionIdsOverride: candidate.DimensionIds.Where((_, index) => !applyResult.UndeletedSourceIndexes.Contains(index)).ToList(),
+                reasonOverride: string.IsNullOrEmpty(applyResult.Reason) ? null : applyResult.Reason,
                 arrangeHandoffAttempted: handoffResult.Attempted,
                 arrangeHandoffSucceeded: handoffResult.Succeeded,
                 arrangeHandoffReason: handoffResult.Reason,
@@ -251,7 +252,11 @@ public sealed partial class TeklaDrawingDimensionsApi
                 return created?.GetIdentifier().ID;
             },
             deleteSourceDimensions: orderedSourceDimensions
-                .Select(static dimensionSet => (System.Action)(() => dimensionSet.Delete()))
+                .Select(static dimensionSet => (System.Action)(() =>
+                {
+                    if (!dimensionSet.Delete())
+                        throw new System.InvalidOperationException($"source_delete_failed:{dimensionSet.GetIdentifier().ID}");
+                }))
                 .ToList(),
             commitCombine: () => activeDrawing.CommitChanges("(MCP) CombineDimensions"),
             rollbackDeleteCreatedDimension: () =>

@@ -51,7 +51,7 @@ internal static class DimensionClusterDistanceNormalizer
                 MarkSkipped(
                     planningUnit,
                     "skipped",
-                    $"Distance spread {planningUnit.DistanceSpread.Value:0.###} exceeds normalization threshold {NormalizationDistanceTolerance:0.###}.");
+                    System.FormattableString.Invariant($"Distance spread {planningUnit.DistanceSpread.Value:0.###} exceeds normalization threshold {NormalizationDistanceTolerance:0.###}."));
                 continue;
             }
 

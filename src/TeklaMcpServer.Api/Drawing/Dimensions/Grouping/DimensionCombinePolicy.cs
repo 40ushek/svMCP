@@ -12,7 +12,5 @@ internal sealed class DimensionCombinePolicy
     public double ReferenceLineOffsetTolerance { get; set; } = 50.0;
     public bool RequireDistanceCompatibility { get; set; }
     public double DistanceTolerance { get; set; } = 50.0;
-    public bool RequireCommonLeadLineFamily { get; set; }
-    public double LeadLineCollinearityTolerance { get; set; } = 3.0;
     public bool UseRepresentativeAsPreviewBase { get; set; } = true;
 }

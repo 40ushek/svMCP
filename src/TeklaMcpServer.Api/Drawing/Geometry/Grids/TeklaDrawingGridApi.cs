@@ -16,16 +16,7 @@ public sealed class TeklaDrawingGridApi : IDrawingGridApi
         if (activeDrawing == null)
             return Fail(viewId, "No drawing is currently open.");
 
-        View? view = null;
-        var viewEnum = activeDrawing.GetSheet().GetViews();
-        while (viewEnum.MoveNext())
-        {
-            if (viewEnum.Current is View v && v.GetIdentifier().ID == viewId)
-            {
-                view = v;
-                break;
-            }
-        }
+        var view = DrawingViewLookup.Find(activeDrawing, viewId);
         if (view == null)
             return Fail(viewId, $"View {viewId} not found.");
 
@@ -46,13 +37,13 @@ public sealed class TeklaDrawingGridApi : IDrawingGridApi
             string direction;
             double coordinate;
 
-            // Vertical grid line (runs along Y) â†’ divides X axis
+            // Vertical grid line (runs along Y) → divides X axis
             if (Math.Abs(dir.X) < 0.01 && Math.Abs(dir.Y) > 0.99)
             {
                 direction  = "X";
                 coordinate = Math.Round(start.X, 1);
             }
-            // Horizontal grid line (runs along X) â†’ divides Y axis
+            // Horizontal grid line (runs along X) → divides Y axis
             else if (Math.Abs(dir.Y) < 0.01 && Math.Abs(dir.X) > 0.99)
             {
                 direction  = "Y";

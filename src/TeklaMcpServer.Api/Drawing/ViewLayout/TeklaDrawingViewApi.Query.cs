@@ -42,7 +42,8 @@ public sealed partial class TeklaDrawingViewApi
             Margin      = effectiveMargin,
             SheetMargin = sheetMargin,
             Tables      = tables,
-            MergedAreas = merged
+            MergedAreas = merged,
+            TablesWarning = DrawingReservedAreaReader.LastReadError
         };
     }
 

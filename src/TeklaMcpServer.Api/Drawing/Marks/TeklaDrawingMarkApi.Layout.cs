@@ -24,11 +24,11 @@ public sealed partial class TeklaDrawingMarkApi
             var totalIterations = 0;
             var totalRemainingOverlaps = 0;
 
-            foreach (var view in EnumerateViews(activeDrawing))
+            foreach (var view in DrawingViewLookup.Enumerate(activeDrawing))
             {
                 var viewTotal = Stopwatch.StartNew();
                 var collect = Stopwatch.StartNew();
-                var viewContext = BuildDrawingViewContext(view);
+                var viewContext = DrawingViewContextBuilder.BuildWithDimensionTextBoxes(_model, view);
                 var marksViewContext = new MarksViewContextBuilder().Build(view, _model);
                 var markEntries = TeklaDrawingMarkLayoutAdapter.CollectEntries(view, marksViewContext, viewContext);
                 collect.Stop();
@@ -39,22 +39,7 @@ public sealed partial class TeklaDrawingMarkApi
                     continue;
                 }
 
-                var placements = markEntries.Select(e => new MarkLayoutPlacement
-                {
-                    Id = e.Mark.GetIdentifier().ID,
-                    X = e.CenterX,
-                    Y = e.CenterY,
-                    Width = e.Item.Width,
-                    Height = e.Item.Height,
-                    AnchorX = e.Item.AnchorX,
-                    AnchorY = e.Item.AnchorY,
-                    HasLeaderLine = e.Item.HasLeaderLine,
-                    HasAxis = e.Item.HasAxis,
-                    AxisDx = e.Item.AxisDx,
-                    AxisDy = e.Item.AxisDy,
-                    CanMove = true,
-                    LocalCorners = e.Item.LocalCorners.Select(c => new[] { c[0], c[1] }).ToList()
-                }).ToList();
+                var placements = markEntries.Select(static e => e.CreatePlacement(e.CenterX, e.CenterY)).ToList();
 
                 var fixedBlockers = MarkLayoutFixedBlockerBuilder.BuildDimensionTextBoxPolygons(viewContext);
                 WriteBlockerTrace("resolve_mark_overlaps", view.GetIdentifier().ID, viewContext, fixedBlockers.Count, markEntries.Count);
@@ -65,9 +50,10 @@ public sealed partial class TeklaDrawingMarkApi
                     placements,
                     new MarkLayoutOptions
                     {
-                        Gap = margin,
+                        // Input and limits are paper mm; layout works in view units (paper mm * scale).
+                        Gap = margin * marksViewContext.ViewScale,
                         MaxResolverIterations = 24,
-                        MaxDistanceFromAnchor = 40.0,
+                        MaxDistanceFromAnchor = 40.0 * marksViewContext.ViewScale,
                         FixedTextBoxPolygons = fixedBlockers
                     },
                     out var iterations);
@@ -120,11 +106,11 @@ public sealed partial class TeklaDrawingMarkApi
             var totalIterations = 0;
             var totalRemainingOverlaps = 0;
 
-            foreach (var view in EnumerateViews(activeDrawing))
+            foreach (var view in DrawingViewLookup.Enumerate(activeDrawing))
             {
                 var viewTotal = Stopwatch.StartNew();
                 var collect = Stopwatch.StartNew();
-                var viewContext = BuildDrawingViewContext(view);
+                var viewContext = DrawingViewContextBuilder.BuildWithDimensionTextBoxes(_model, view);
                 var marksViewContext = new MarksViewContextBuilder().Build(view, _model);
                 var markEntries = TeklaDrawingMarkLayoutAdapter.CollectEntries(view, marksViewContext, viewContext);
                 var partPolygonsByModelId = MarkSourceResolver.BuildPartPolygons(viewContext.Parts);
@@ -143,17 +129,19 @@ public sealed partial class TeklaDrawingMarkApi
                     markEntries.Select(x => x.Item),
                     new MarkLayoutOptions
                     {
-                        Gap = gap,
+                        // Gap and offset are paper mm; layout works in view units (paper mm * scale).
+                        Gap = gap * marksViewContext.ViewScale,
+                        CandidateOffset = 4.0 * marksViewContext.ViewScale,
                         CurrentPositionWeight = 1.2,
                         AnchorDistanceWeight = 2.5,
                         SourceDistanceWeight = 1.25,
                         SourceOutsideOwnPartPenalty = 150.0,
                         ForeignPartOverlapPenalty = 250.0,
-                        MaxDistanceFromAnchor = 600.0,
+                        // The gap and candidate offsets grow with the view scale, so the limit has to as well.
+                        MaxDistanceFromAnchor = Math.Max(600.0, 40.0 * marksViewContext.ViewScale),
                         CandidateDistanceMultipliers = new[] { 1.0, 2.0, 4.0, 8.0, 16.0 },
                         LeaderLengthWeight = 15.0,
                         LeaderCrossingPenalty = 500.0,
-                        ViewContext = viewContext,
                         PartPolygonsByModelId = partPolygonsByModelId,
                         FixedTextBoxPolygons = fixedBlockers
                     });
@@ -213,7 +201,7 @@ public sealed partial class TeklaDrawingMarkApi
         DrawingEnumeratorBase.AutoFetch = false;
         try
         {
-            var views = EnumerateViews(activeDrawing).ToList();
+            var views = DrawingViewLookup.Enumerate(activeDrawing).ToList();
             var orchestrator = new ForceMarkLayoutOrchestrator(_model);
             return orchestrator.Arrange(activeDrawing, views);
         }
@@ -222,29 +210,6 @@ public sealed partial class TeklaDrawingMarkApi
             DrawingEnumeratorBase.AutoFetch = previousAutoFetch;
             PerfTrace.Write("api-mark", "arrange_marks_force_total", total.ElapsedMilliseconds, $"gap={gap.ToString(CultureInfo.InvariantCulture)}");
         }
-    }
-
-    private DrawingViewContext BuildDrawingViewContext(View view)
-    {
-        var viewId = view.GetIdentifier().ID;
-        var viewScale = MarksViewContextBuilder.ResolveViewScale(view);
-        var builder = new DrawingViewContextBuilder(
-            new TeklaDrawingPartGeometryApi(_model),
-            new TeklaDrawingBoltGeometryApi(_model),
-            new TeklaDrawingGridApi());
-
-        var dimensionContext = new DrawingViewContext
-        {
-            ViewId = viewId,
-            ViewScale = viewScale
-        };
-        var presentationConnection = DimensionTextBoxContextLoader.TryCreatePresentationConnection();
-        DimensionTextBoxContextLoader.PopulateDimensionTextBoxes(dimensionContext, view, presentationConnection);
-
-        var context = builder.Build(viewId, viewScale, view.ViewType.ToString());
-        context.DimensionTextBoxes.AddRange(dimensionContext.DimensionTextBoxes);
-        context.AppliedDimensionTextBoxShorteningMode = dimensionContext.AppliedDimensionTextBoxShorteningMode;
-        return context;
     }
 
     private static void WriteBlockerTrace(

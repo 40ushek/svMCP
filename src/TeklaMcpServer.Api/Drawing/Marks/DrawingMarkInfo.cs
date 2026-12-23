@@ -97,6 +97,8 @@ public sealed class GetMarksResult
     public int                    Total    { get; set; }
     public List<DrawingMarkInfo>  Marks    { get; set; } = new();
     public List<MarkOverlap>      Overlaps { get; set; } = new();
+    /// <summary>Marks left out of the result, as "mark:id:reason".</summary>
+    public List<string>           Warnings { get; set; } = new();
 }
 
 public sealed class ResolveMarksResult

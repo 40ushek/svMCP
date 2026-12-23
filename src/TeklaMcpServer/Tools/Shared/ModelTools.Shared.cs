@@ -1,6 +1,8 @@
 using ModelContextProtocol.Server;
 using System.Diagnostics;
 using System.Linq;
+using System.Reflection;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using SvMcp.Bridge;
 
@@ -36,6 +38,7 @@ public static partial class ModelTools
             if (isDimensionAction)
                 WriteDimensionAction("error", command, $"{actionScope} reason=bridge_missing".Trim());
             return $"Error: TeklaBridge.exe not found at {BridgePath}";
+            return JsonSerializer.Serialize(new { error = $"TeklaBridge.exe not found at {BridgePath}" });
         }
 
         try
@@ -58,6 +61,63 @@ public static partial class ModelTools
             });
         }
     }
+
+    // Relaxed escaping keeps Cyrillic marks/names readable for the MCP client instead of \uXXXX sequences.
+    private static readonly JsonSerializerOptions IndentedJsonOptions = new()
+    {
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
+    private static string ToIndentedJson(JsonElement element)
+        => JsonSerializer.Serialize(element, IndentedJsonOptions);
+
+    /// <summary>
+    /// Converts a raw bridge payload to tool output: bridge errors become "Error: ...",
+    /// payloads that cannot be read become "Bridge error: ...".
+    /// </summary>
+    internal static string FormatBridgeResponse(
+        string json,
+        Func<JsonElement, string>? format = null,
+        string? emptyArrayMessage = null)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+
+            if (TryGetBridgeError(root, out var error))
+                return HasErrorDetails(root) ? $"Error: {error}\n{ToIndentedJson(root)}" : $"Error: {error}";
+
+            if (emptyArrayMessage != null && root.ValueKind == JsonValueKind.Array && root.GetArrayLength() == 0)
+                return emptyArrayMessage;
+
+            return format == null ? ToIndentedJson(root) : format(root);
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+        {
+            return $"Bridge error: {json}";
+        }
+    }
+
+    private static bool TryGetBridgeError(JsonElement root, out string error)
+    {
+        error = string.Empty;
+        if (root.ValueKind != JsonValueKind.Object ||
+            !root.TryGetProperty("error", out var element) ||
+            element.ValueKind != JsonValueKind.String)
+        {
+            return false;
+        }
+
+        error = element.GetString() ?? string.Empty;
+        return error.Length > 0;
+    }
+
+    // Unhandled bridge exceptions carry a stack trace that is only useful in the bridge log;
+    // everything else (layout conflicts, GUIDs, xs_system) helps the client react to the failure.
+    private static bool HasErrorDetails(JsonElement root)
+        => !root.TryGetProperty("stack", out _) && root.EnumerateObject().Skip(1).Any();
 
     private static string FormatBridgeError(Exception ex)
     {

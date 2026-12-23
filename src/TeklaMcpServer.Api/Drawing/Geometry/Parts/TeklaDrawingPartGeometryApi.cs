@@ -28,16 +28,7 @@ public sealed class TeklaDrawingPartGeometryApi : IDrawingPartGeometryApi
         if (activeDrawing == null)
             return new();
 
-        View? view = null;
-        var viewEnum = activeDrawing.GetSheet().GetViews();
-        while (viewEnum.MoveNext())
-        {
-            if (viewEnum.Current is View v && v.GetIdentifier().ID == viewId)
-            {
-                view = v;
-                break;
-            }
-        }
+        var view = DrawingViewLookup.Find(activeDrawing, viewId);
         if (view == null)
             return new();
 
@@ -69,7 +60,6 @@ public sealed class TeklaDrawingPartGeometryApi : IDrawingPartGeometryApi
         var originalPlane = workPlaneHandler.GetCurrentTransformationPlane();
         var viewPlane = new TransformationPlane(view.ViewCoordinateSystem);
         workPlaneHandler.SetCurrentTransformationPlane(viewPlane);
-        //_model.CommitChanges();
 
         try
         {
@@ -217,17 +207,7 @@ public sealed class TeklaDrawingPartGeometryApi : IDrawingPartGeometryApi
         if (activeDrawing == null)
             return Fail(viewId, modelId, "No drawing is currently open.");
 
-        // Find the view
-        View? view = null;
-        var viewEnum = activeDrawing.GetSheet().GetViews();
-        while (viewEnum.MoveNext())
-        {
-            if (viewEnum.Current is View v && v.GetIdentifier().ID == viewId)
-            {
-                view = v;
-                break;
-            }
-        }
+        var view = DrawingViewLookup.Find(activeDrawing, viewId);
         if (view == null)
             return Fail(viewId, modelId, $"View {viewId} not found in active drawing.");
 
@@ -236,7 +216,7 @@ public sealed class TeklaDrawingPartGeometryApi : IDrawingPartGeometryApi
             return cachedResult;
 
         // Pattern from ObjectDimensioningCreator:
-        // Set work plane to view's DisplayCoordinateSystem so that all model
+        // Set work plane to view's ViewCoordinateSystem so that all model
         // coordinates are returned in view-local space.
         var viewCS = view.ViewCoordinateSystem;
         if (DrawingViewPlane.IsModelPlane(viewCS))
@@ -245,7 +225,6 @@ public sealed class TeklaDrawingPartGeometryApi : IDrawingPartGeometryApi
         var workPlaneHandler = _model.GetWorkPlaneHandler();
         var originalPlane = workPlaneHandler.GetCurrentTransformationPlane();
         workPlaneHandler.SetCurrentTransformationPlane(new TransformationPlane(viewCS));
-        //_model.CommitChanges();
 
         try
         {
@@ -324,7 +303,6 @@ public sealed class TeklaDrawingPartGeometryApi : IDrawingPartGeometryApi
         finally
         {
             workPlaneHandler.SetCurrentTransformationPlane(originalPlane);
-            //_model.CommitChanges();
         }
     }
 

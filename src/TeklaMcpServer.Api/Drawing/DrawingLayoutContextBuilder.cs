@@ -38,7 +38,8 @@ internal sealed class DrawingLayoutContextBuilder
             Margin = effectiveMargin,
             SheetMargin = sheetMargin,
             Tables = tables,
-            MergedAreas = mergedAreas
+            MergedAreas = mergedAreas,
+            TablesWarning = DrawingReservedAreaReader.LastReadError
         };
 
         return new DrawingContextBuilder().Build(CreateDrawingInfo(drawing), viewResult, reservedAreas);

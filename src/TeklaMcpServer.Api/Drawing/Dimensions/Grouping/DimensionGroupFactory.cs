@@ -12,7 +12,7 @@ internal static class DimensionGroupFactory
                 ViewId = item.ViewId, ViewType = item.ViewType, DomainDimensionType = item.DomainDimensionType,
                 TeklaDimensionType = item.TeklaDimensionType, SourceKind = item.SourceKind, GeometryKind = item.GeometryKind,
                 Orientation = item.Orientation, TopDirection = item.TopDirection,
-                Direction = (item.DirectionX, item.DirectionY), ReferenceLine = CopyLine(item.ReferenceLine), RawItemCount = 1
+                Direction = (item.DirectionX, item.DirectionY), ReferenceLine = TeklaDrawingDimensionsApi.CopyLine(item.ReferenceLine), RawItemCount = 1
             };
             group.DimensionList.Add(item);
             group.RefreshMetrics();
@@ -149,7 +149,8 @@ internal static class DimensionGroupFactory
         IReadOnlyList<DimensionItem> rawItems,
         DimensionGroupingPolicy groupingPolicy)
     {
-        if (rawItems.Count <= 1 || dimension.MeasuredPoints.Count == 0)
+        // Single segments go through CreateChainItem too, so lead lines follow the point order in every item.
+        if (rawItems.Count == 0 || dimension.MeasuredPoints.Count == 0)
             return rawItems.ToList();
 
         var chains = BuildItemChains(rawItems, groupingPolicy);
@@ -256,6 +257,10 @@ internal static class DimensionGroupFactory
             ];
         }
 
+        // Lead lines are bound to the segment's own start/end, which may run against the point order.
+        var outerStart = FindLeadLineAt(first, pointList[0]);
+        var outerEnd = FindLeadLineAt(last, pointList[pointList.Count - 1]);
+
         var item = new DimensionItem
         {
             DimensionId = dimension.Id,
@@ -271,9 +276,9 @@ internal static class DimensionGroupFactory
             DirectionY = first.DirectionY,
             TopDirection = first.TopDirection,
             Bounds = CombineItemBounds(orderedChain),
-            ReferenceLine = dimension.ReferenceLine != null ? CopyLine(dimension.ReferenceLine) : CopyLine(first.ReferenceLine),
-            LeadLineMain = CopyLine(first.LeadLineMain),
-            LeadLineSecond = CopyLine(last.LeadLineSecond)
+            ReferenceLine = dimension.ReferenceLine != null ? TeklaDrawingDimensionsApi.CopyLine(dimension.ReferenceLine) : TeklaDrawingDimensionsApi.CopyLine(first.ReferenceLine),
+            LeadLineMain = TeklaDrawingDimensionsApi.CopyLine(outerStart ?? first.LeadLineMain),
+            LeadLineSecond = TeklaDrawingDimensionsApi.CopyLine(outerEnd ?? last.LeadLineSecond)
         };
 
         PopulateDimensionSnapshot(item, dimension);
@@ -282,6 +287,13 @@ internal static class DimensionGroupFactory
 
         item.ReplacePointList(pointList);
         return item;
+    }
+
+    private static DrawingLineInfo? FindLeadLineAt(DimensionItem item, DrawingPointInfo point)
+    {
+        var policy = DimensionGroupingPolicy.Default;
+        return new[] { item.LeadLineMain, item.LeadLineSecond }
+            .FirstOrDefault(line => line != null && PointsEqual(line.StartX, line.StartY, point.X, point.Y, policy));
     }
 
     private static DrawingBoundsInfo? CombineItemBounds(IEnumerable<DimensionItem> items)
@@ -303,7 +315,7 @@ internal static class DimensionGroupFactory
             Orientation = DetermineGroupOrientation(item),
             TopDirection = item.TopDirection,
             Direction = TryGetItemDirection(item),
-            ReferenceLine = CopyLine(item.ReferenceLine)
+            ReferenceLine = TeklaDrawingDimensionsApi.CopyLine(item.ReferenceLine)
         };
 
         foreach (var groupItem in items)
@@ -321,7 +333,7 @@ internal static class DimensionGroupFactory
             group.Direction = TryGetItemDirection(item);
 
         if (group.ReferenceLine == null && item.ReferenceLine != null)
-            group.ReferenceLine = CopyLine(item.ReferenceLine);
+            group.ReferenceLine = TeklaDrawingDimensionsApi.CopyLine(item.ReferenceLine);
     }
 
     private static bool CanGroupItemsTogether(
@@ -430,22 +442,31 @@ internal static class DimensionGroupFactory
         DimensionItem right,
         DimensionGroupingPolicy groupingPolicy)
     {
-        return (left.StartPointOrder >= 0 && (left.StartPointOrder == right.StartPointOrder || left.StartPointOrder == right.EndPointOrder)) ||
-               (left.EndPointOrder >= 0 && (left.EndPointOrder == right.StartPointOrder || left.EndPointOrder == right.EndPointOrder)) ||
+        return HaveEqualMeasuredPointOrder(left, right) ||
                PointsEqual(left.StartX, left.StartY, right.StartX, right.StartY, groupingPolicy) ||
                PointsEqual(left.StartX, left.StartY, right.EndX, right.EndY, groupingPolicy) ||
                PointsEqual(left.EndX, left.EndY, right.StartX, right.StartY, groupingPolicy) ||
                PointsEqual(left.EndX, left.EndY, right.EndX, right.EndY, groupingPolicy);
     }
 
-    private static bool HaveAdjacentMeasuredPointOrders(DimensionItem left, DimensionItem right)
+    // Point orders are indexes inside one dimension set, so they say nothing about points of another set.
+    internal static bool HaveEqualMeasuredPointOrder(DimensionItem left, DimensionItem right)
+        => HaveMeasuredPointOrdersWithin(left, right, 0);
+
+    internal static bool HaveAdjacentMeasuredPointOrders(DimensionItem left, DimensionItem right)
+        => HaveMeasuredPointOrdersWithin(left, right, 1);
+
+    private static bool HaveMeasuredPointOrdersWithin(DimensionItem left, DimensionItem right, int maxDifference)
     {
+        if (left.DimensionId != right.DimensionId)
+            return false;
+
         if (left.StartPointOrder < 0 || left.EndPointOrder < 0 || right.StartPointOrder < 0 || right.EndPointOrder < 0)
             return false;
 
         var leftOrders = new[] { left.StartPointOrder, left.EndPointOrder };
         var rightOrders = new[] { right.StartPointOrder, right.EndPointOrder };
-        return leftOrders.Any(leftOrder => rightOrders.Any(rightOrder => System.Math.Abs(leftOrder - rightOrder) <= 1));
+        return leftOrders.Any(leftOrder => rightOrders.Any(rightOrder => System.Math.Abs(leftOrder - rightOrder) <= maxDifference));
     }
 
     private static bool HaveCompatibleLeadLines(
@@ -490,8 +511,8 @@ internal static class DimensionGroupFactory
             .Cast<DrawingLineInfo>()
             .SelectMany(line => new[]
             {
-                Project(line.StartX, line.StartY, direction.X, direction.Y),
-                Project(line.EndX, line.EndY, direction.X, direction.Y)
+                DimensionProjectionHelper.Project(line.StartX, line.StartY, direction.X, direction.Y),
+                DimensionProjectionHelper.Project(line.EndX, line.EndY, direction.X, direction.Y)
             })
             .ToList();
 
@@ -505,10 +526,10 @@ internal static class DimensionGroupFactory
             .Cast<DrawingBoundsInfo>()
             .SelectMany(bounds => new[]
             {
-                Project(bounds.MinX, bounds.MinY, direction.X, direction.Y),
-                Project(bounds.MinX, bounds.MaxY, direction.X, direction.Y),
-                Project(bounds.MaxX, bounds.MinY, direction.X, direction.Y),
-                Project(bounds.MaxX, bounds.MaxY, direction.X, direction.Y)
+                DimensionProjectionHelper.Project(bounds.MinX, bounds.MinY, direction.X, direction.Y),
+                DimensionProjectionHelper.Project(bounds.MinX, bounds.MaxY, direction.X, direction.Y),
+                DimensionProjectionHelper.Project(bounds.MaxX, bounds.MinY, direction.X, direction.Y),
+                DimensionProjectionHelper.Project(bounds.MaxX, bounds.MaxY, direction.X, direction.Y)
             })
             .ToList();
 
@@ -519,21 +540,14 @@ internal static class DimensionGroupFactory
     {
         if (!direction.HasValue)
             return item.ReferenceLine != null
-                ? Project(item.ReferenceLine.StartX, item.ReferenceLine.StartY, 1, 1)
+                ? DimensionProjectionHelper.Project(item.ReferenceLine.StartX, item.ReferenceLine.StartY, 1, 1)
                 : item.StartX + item.StartY;
 
         var normal = (-direction.Value.Y, direction.Value.X);
         if (item.ReferenceLine != null)
-            return Project(item.ReferenceLine.StartX, item.ReferenceLine.StartY, normal.Item1, normal.Item2);
+            return DimensionProjectionHelper.Project(item.ReferenceLine.StartX, item.ReferenceLine.StartY, normal.Item1, normal.Item2);
 
-        return Project(item.StartX, item.StartY, normal.Item1, normal.Item2);
-    }
-
-    private static DrawingLineInfo? CopyLine(DrawingLineInfo? line)
-    {
-        return line == null
-            ? null
-            : TeklaDrawingDimensionsApi.CreateLineInfo(line.StartX, line.StartY, line.EndX, line.EndY);
+        return DimensionProjectionHelper.Project(item.StartX, item.StartY, normal.Item1, normal.Item2);
     }
 
     private static (double X, double Y)? TryGetItemDirection(DimensionItem item)
@@ -585,7 +599,7 @@ internal static class DimensionGroupFactory
             return null;
 
         var normal = (-direction.Y, direction.X);
-        return Project(line.StartX, line.StartY, normal.Item1, normal.Item2);
+        return DimensionProjectionHelper.Project(line.StartX, line.StartY, normal.Item1, normal.Item2);
     }
 
     private static double DistancePointToInfiniteLine(double pointX, double pointY, DrawingLineInfo line)
@@ -648,11 +662,7 @@ internal static class DimensionGroupFactory
         return types.Count == 1 ? types[0] : string.Empty;
     }
 
-    private static double Project(double x, double y, double axisX, double axisY) => (x * axisX) + (y * axisY);
-
-    internal static DimensionType MapDomainDimensionType(
-        DimensionSourceKind sourceKind,
-        DimensionGeometryKind geometryKind)
+    internal static DimensionType MapDomainDimensionType(DimensionSourceKind sourceKind, DimensionGeometryKind geometryKind)
     {
         return geometryKind switch
         {
@@ -667,7 +677,7 @@ internal static class DimensionGroupFactory
     private static DimensionItem CreateFallbackItem(TeklaDimensionSetSnapshot dimension)
     {
         var domainType = ResolveDomainDimensionType(dimension);
-        var referenceLine = CopyLine(dimension.ReferenceLine);
+        var referenceLine = TeklaDrawingDimensionsApi.CopyLine(dimension.ReferenceLine);
         var direction = referenceLine != null &&
                         TeklaDrawingDimensionsApi.TryNormalizeDirection(referenceLine.EndX - referenceLine.StartX, referenceLine.EndY - referenceLine.StartY, out var lineDirection)
             ? lineDirection
@@ -706,8 +716,8 @@ internal static class DimensionGroupFactory
             TopDirection = dimension.TopDirection,
             Bounds = dimension.Bounds ?? TeklaDrawingDimensionsApi.CombineBounds(dimension.Segments.Select(static s => s.Bounds)),
             ReferenceLine = referenceLine,
-            LeadLineMain = CopyLine(dimension.Segments.FirstOrDefault(static s => s.LeadLineMain != null)?.LeadLineMain),
-            LeadLineSecond = CopyLine(dimension.Segments.FirstOrDefault(static s => s.LeadLineSecond != null)?.LeadLineSecond)
+            LeadLineMain = TeklaDrawingDimensionsApi.CopyLine(dimension.Segments.FirstOrDefault(static s => s.LeadLineMain != null)?.LeadLineMain),
+            LeadLineSecond = TeklaDrawingDimensionsApi.CopyLine(dimension.Segments.FirstOrDefault(static s => s.LeadLineSecond != null)?.LeadLineSecond)
         };
 
         PopulateDimensionSnapshot(item, dimension);
@@ -734,9 +744,9 @@ internal static class DimensionGroupFactory
             DirectionY = segment.DirectionX != 0 || segment.DirectionY != 0 ? segment.DirectionY : dimension.DirectionY,
             TopDirection = segment.TopDirection != 0 ? segment.TopDirection : dimension.TopDirection,
             Bounds = segment.Bounds ?? (segment.DimensionLine != null ? TeklaDrawingDimensionsApi.CreateBoundsFromLine(segment.DimensionLine) : null),
-            ReferenceLine = CopyLine(segment.DimensionLine ?? dimension.ReferenceLine),
-            LeadLineMain = CopyLine(segment.LeadLineMain),
-            LeadLineSecond = CopyLine(segment.LeadLineSecond)
+            ReferenceLine = TeklaDrawingDimensionsApi.CopyLine(segment.DimensionLine ?? dimension.ReferenceLine),
+            LeadLineMain = TeklaDrawingDimensionsApi.CopyLine(segment.LeadLineMain),
+            LeadLineSecond = TeklaDrawingDimensionsApi.CopyLine(segment.LeadLineSecond)
         };
 
         PopulateDimensionSnapshot(item, dimension);
@@ -778,11 +788,11 @@ internal static class DimensionGroupFactory
             DirectionX = segment.DirectionX,
             DirectionY = segment.DirectionY,
             TopDirection = segment.TopDirection,
-            Bounds = CopyBounds(segment.Bounds),
-            TextBounds = CopyBounds(segment.TextBounds),
-            DimensionLine = CopyLine(segment.DimensionLine),
-            LeadLineMain = CopyLine(segment.LeadLineMain),
-            LeadLineSecond = CopyLine(segment.LeadLineSecond)
+            Bounds = TeklaDrawingDimensionsApi.CopyBounds(segment.Bounds),
+            TextBounds = TeklaDrawingDimensionsApi.CopyBounds(segment.TextBounds),
+            DimensionLine = TeklaDrawingDimensionsApi.CopyLine(segment.DimensionLine),
+            LeadLineMain = TeklaDrawingDimensionsApi.CopyLine(segment.LeadLineMain),
+            LeadLineSecond = TeklaDrawingDimensionsApi.CopyLine(segment.LeadLineSecond)
         }));
 
         item.SourceReferences.Clear();

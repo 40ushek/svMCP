@@ -91,9 +91,7 @@ internal static class Program
         Environment.SetEnvironmentVariable("XS_SYSTEM", teklaRoot);
         var ntDir = Path.Combine(teklaRoot, "nt");
         Environment.SetEnvironmentVariable("XS_DIR", Directory.Exists(ntDir) ? ntDir : teklaRoot);
-        var teklaPath = Directory.Exists(Path.Combine(teklaRoot, "nt", "bin"))
-            ? Path.Combine(teklaRoot, "nt", "bin")
-            : Path.Combine(teklaRoot, "bin");
+        var teklaPath = GetTeklaBinDirectory(teklaRoot!);
         if (!Directory.Exists(teklaPath))
             return;
 
@@ -233,7 +231,7 @@ internal static class Program
                 if (!dispatcher.Dispatch(command, args))
                 {
                     status = "unknown_command";
-                    payloadWriter.Write($"{{\"error\":\"Unknown command: {command}\"}}");
+                    payloadWriter.Write(JsonSerializer.Serialize(new { error = $"Unknown command: {command}" }));
                 }
             }
         }
@@ -248,6 +246,8 @@ internal static class Program
                 xs_system = Environment.GetEnvironmentVariable("XS_SYSTEM"),
                 teklaLog = teklaLog.ToString().Trim()
             });
+            // Drop anything a handler wrote before failing: the payload must stay a single JSON document.
+            payloadWriter.GetStringBuilder().Clear();
             payloadWriter.Write(result);
             LogBridgeDiagnostic("command_exception", result);
         }
@@ -285,32 +285,14 @@ internal static class Program
     private static void LogBridgeDiagnostic(string operation, string payload)
         => PerfTrace.Write("bridge-diagnostic", operation, 0, $"payload={payload}");
 
-    private static string? DetectTeklaRoot()
-    {
-        var baseDir = @"C:\TeklaStructures";
-        if (!Directory.Exists(baseDir)) return null;
-
-        Version? bestVersion = null;
-        string? bestPath = null;
-
-        foreach (var dir in Directory.GetDirectories(baseDir))
-        {
-            var name = Path.GetFileName(dir);
-            if (!Version.TryParse(name, out var ver)) continue;
-            if (!Directory.Exists(Path.Combine(dir, "nt", "bin")) &&
-                !Directory.Exists(Path.Combine(dir, "bin"))) continue;
-            if (bestVersion == null || ver > bestVersion) { bestVersion = ver; bestPath = dir; }
-        }
-
-        return bestPath;
-    }
+    private static void LogChannelFix(string details)
+        => PerfTrace.Write("bridge-startup", "channel_fix", 0, details);
 
     private static string? ResolveTeklaRoot()
     {
         // Always prefer the installation whose version matches the compiled API version.
         var apiMajor = typeof(Model).Assembly.GetName().Version?.Major;
-        var matching = DetectTeklaRootForMajor(apiMajor);
-        if (!string.IsNullOrWhiteSpace(matching))
+        if (apiMajor.HasValue && DetectTeklaRoot(apiMajor) is { } matching)
             return matching;
 
         // Fall back to XS_SYSTEM env var (may point to a different version — accepted as last resort).
@@ -318,14 +300,12 @@ internal static class Program
         if (!string.IsNullOrWhiteSpace(fromEnv) && Directory.Exists(fromEnv))
             return fromEnv;
 
-        return DetectTeklaRoot();
+        return DetectTeklaRoot(major: null);
     }
 
-    private static string? DetectTeklaRootForMajor(int? major)
+    /// <summary>Finds the newest installed Tekla version, optionally restricted to one major version.</summary>
+    private static string? DetectTeklaRoot(int? major)
     {
-        if (!major.HasValue)
-            return null;
-
         var baseDir = @"C:\TeklaStructures";
         if (!Directory.Exists(baseDir))
             return null;
@@ -335,18 +315,16 @@ internal static class Program
 
         foreach (var dir in Directory.GetDirectories(baseDir))
         {
-            var name = Path.GetFileName(dir);
-            if (!Version.TryParse(name, out var ver))
+            if (!Version.TryParse(Path.GetFileName(dir), out var version))
                 continue;
-            if (ver.Major != major.Value)
+            if (major.HasValue && version.Major != major.Value)
                 continue;
-            if (!Directory.Exists(Path.Combine(dir, "nt", "bin")) &&
-                !Directory.Exists(Path.Combine(dir, "bin")))
+            if (!Directory.Exists(GetTeklaBinDirectory(dir)))
                 continue;
 
-            if (bestVersion == null || ver > bestVersion)
+            if (bestVersion == null || version > bestVersion)
             {
-                bestVersion = ver;
+                bestVersion = version;
                 bestPath = dir;
             }
         }
@@ -354,105 +332,70 @@ internal static class Program
         return bestPath;
     }
 
+    // TS2021 keeps binaries in nt\bin, TS2025 in bin.
+    private static string GetTeklaBinDirectory(string teklaRoot)
+    {
+        var ntBin = Path.Combine(teklaRoot, "nt", "bin");
+        return Directory.Exists(ntBin) ? ntBin : Path.Combine(teklaRoot, "bin");
+    }
+
     /// <summary>
     /// TS2025+: NuGet DLLs have channel names like "Tekla.Structures.Model-TeklaStructures-Console:2025.0.0.0"
     /// but the actual installed Tekla builds them as "...2025.0.52577.0" (build-specific patch).
-    /// Scan the installed DLL for the real version string and patch our loaded assemblies.
+    /// Read the installed DLL's FileVersion and patch our loaded assemblies.
     /// </summary>
     private static void ApplyTs2025ChannelVersionFix(string? teklaRoot)
     {
+        if (string.IsNullOrEmpty(teklaRoot))
+            return;
+
         try
         {
-            if (string.IsNullOrEmpty(teklaRoot)) return;
-            var binDir = Directory.Exists(Path.Combine(teklaRoot, "nt", "bin"))
-                ? Path.Combine(teklaRoot, "nt", "bin")
-                : Path.Combine(teklaRoot, "bin");
-
-            // Find the real channel name from the installed Model DLL binary
-            var installedVersion = ReadChannelVersionFromDll(
-                Path.Combine(binDir, "Tekla.Structures.Model.dll"),
-                "Tekla.Structures.Model-TeklaStructures-Console:");
-
+            var installedVersion = ReadInstalledFileVersion(
+                Path.Combine(GetTeklaBinDirectory(teklaRoot!), "Tekla.Structures.Model.dll"));
             if (installedVersion == null)
             {
-                PerfTrace.Write("bridge-startup", "channel_fix", 0,
-                    "ok=false reason=installed_version_not_found");
+                LogChannelFix("ok=false reason=installed_version_not_found");
                 return;
             }
-
-            // Patch all Tekla static string fields: replace "...Console:2025.X.0.0" → "...Console:installedVersion"
-            var log = new System.Text.StringBuilder();
-            var fixedCount = 0;
-            var flags = System.Reflection.BindingFlags.Static |
-                        System.Reflection.BindingFlags.Public |
-                        System.Reflection.BindingFlags.NonPublic;
 
             _ = typeof(Model);
             _ = typeof(DrawingHandler);
 
             // Force static constructors on all Tekla types so ChannelName fields are initialized
-            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
-            {
-                if (!asm.GetName().Name.StartsWith("Tekla.Structures")) continue;
-                Type[] initTypes;
-                try { initTypes = asm.GetTypes(); } catch { continue; }
-                foreach (var t in initTypes)
-                    try { System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(t.TypeHandle); } catch { }
-            }
+            foreach (var type in GetLoadedTeklaTypes())
+                try { System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(type.TypeHandle); } catch { }
 
-            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+            PatchChannelNames(value =>
             {
-                if (!asm.GetName().Name.StartsWith("Tekla.Structures")) continue;
-                Type[] types;
-                try { types = asm.GetTypes(); } catch { continue; }
-                foreach (var t in types)
-                    foreach (var f in t.GetFields(flags))
-                    {
-                        if (f.FieldType != typeof(string)) continue;
-                        try
-                        {
-                            var val = f.GetValue(null)?.ToString() ?? string.Empty;
-                            if (!val.StartsWith("Tekla.Structures.") || !val.Contains("-Console:")) continue;
-                            var colonIdx = val.LastIndexOf(':');
-                            if (colonIdx < 0) continue;
-                            var currentVer = val.Substring(colonIdx + 1);
-                            if (currentVer == installedVersion) continue;
-                            var corrected = val.Substring(0, colonIdx + 1) + installedVersion;
-                            f.SetValue(null, corrected);
-                            log.AppendLine($"FIXED {t.FullName}.{f.Name}: {val} -> {corrected}");
-                            fixedCount++;
-                        }
-                        catch { }
-                    }
-            }
+                if (!value.Contains("-Console:"))
+                    return value;
 
-            PerfTrace.Write("bridge-startup", "channel_fix", 0,
-                $"ok=true version={installedVersion} fixedCount={fixedCount} changes={log.ToString().Trim()}");
+                return value.Substring(0, value.LastIndexOf(':') + 1) + installedVersion;
+            });
         }
         catch (Exception ex)
         {
-            PerfTrace.Write("bridge-startup", "channel_fix", 0,
-                $"ok=false errorType={ex.GetType().Name} message={ex.Message}");
+            LogChannelFix($"ok=false errorType={ex.GetType().Name} message={ex.Message}");
         }
     }
 
     /// <summary>
-    /// Reads the channel version suffix from a Tekla DLL's FileVersion resource.
+    /// Reads a Tekla DLL's FileVersion resource without loading the assembly.
     /// The channel name embeds the FileVersion (e.g. "2025.0.52577.0"), not the AssemblyVersion.
-    /// Uses FileVersionInfo which reads the PE VERSIONINFO resource without loading the assembly.
     /// </summary>
-    private static string? ReadChannelVersionFromDll(string dllPath, string _channelPrefix)
+    private static string? ReadInstalledFileVersion(string dllPath)
     {
         if (!File.Exists(dllPath)) return null;
         try
         {
-            var fvi = System.Diagnostics.FileVersionInfo.GetVersionInfo(dllPath);
-            var ver = fvi.FileVersion?.Trim();
-            if (!string.IsNullOrEmpty(ver) && ver.Contains('.'))
-                return ver;
+            var version = FileVersionInfo.GetVersionInfo(dllPath).FileVersion?.Trim();
+            return !string.IsNullOrEmpty(version) && version!.Contains(".") ? version : null;
         }
-        catch { }
-        return null;
+        catch
+        {
+            return null;
+        }
     }
 
     private static void ApplyIpcChannelFix()
@@ -460,8 +403,8 @@ internal static class Program
         try
         {
             _ = typeof(Model);
-            _ = typeof(DrawingHandler);
 
+            // Internal assemblies hold the channel names but are not loaded automatically.
             try
             {
                 var dir = Path.GetDirectoryName(typeof(DrawingHandler).Assembly.Location) ?? string.Empty;
@@ -470,43 +413,61 @@ internal static class Program
             }
             catch { }
 
-            var log = new System.Text.StringBuilder();
-            var fixedCount = 0;
-            var flags = System.Reflection.BindingFlags.Static |
-                        System.Reflection.BindingFlags.Public |
-                        System.Reflection.BindingFlags.NonPublic;
-
-            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
-            {
-                if (!asm.GetName().Name.StartsWith("Tekla.Structures")) continue;
-                Type[] types;
-                try { types = asm.GetTypes(); } catch { continue; }
-                foreach (var t in types)
-                    foreach (var f in t.GetFields(flags))
-                    {
-                        if (f.FieldType != typeof(string)) continue;
-                        try
-                        {
-                            var val = f.GetValue(null)?.ToString() ?? string.Empty;
-                            if (val.StartsWith("Tekla.Structures.") && val.Contains("-:"))
-                            {
-                                var corrected = val.Replace("-:", "-Console:");
-                                f.SetValue(null, corrected);
-                                log.AppendLine($"FIXED {t.FullName}.{f.Name}: {val} -> {corrected}");
-                                fixedCount++;
-                            }
-                        }
-                        catch { }
-                    }
-            }
-
-            PerfTrace.Write("bridge-startup", "channel_fix", 0,
-                $"ok=true fixedCount={fixedCount} changes={log.ToString().Trim()}");
+            PatchChannelNames(static value => value.Replace("-:", "-Console:"));
         }
         catch (Exception ex)
         {
-            PerfTrace.Write("bridge-startup", "channel_fix", 0,
-                $"ok=false errorType={ex.GetType().Name} message={ex.Message}");
+            LogChannelFix($"ok=false errorType={ex.GetType().Name} message={ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Rewrites every static string field of the loaded Tekla assemblies that holds a channel name
+    /// and logs what was changed.
+    /// </summary>
+    private static void PatchChannelNames(Func<string, string> correct)
+    {
+        const System.Reflection.BindingFlags flags =
+            System.Reflection.BindingFlags.Static |
+            System.Reflection.BindingFlags.Public |
+            System.Reflection.BindingFlags.NonPublic;
+
+        var log = new System.Text.StringBuilder();
+        var fixedCount = 0;
+
+        foreach (var type in GetLoadedTeklaTypes())
+            foreach (var field in type.GetFields(flags))
+            {
+                if (field.FieldType != typeof(string)) continue;
+                try
+                {
+                    var value = field.GetValue(null)?.ToString() ?? string.Empty;
+                    if (!value.StartsWith("Tekla.Structures.")) continue;
+
+                    var corrected = correct(value);
+                    if (corrected == value) continue;
+
+                    field.SetValue(null, corrected);
+                    log.AppendLine($"FIXED {type.FullName}.{field.Name}: {value} -> {corrected}");
+                    fixedCount++;
+                }
+                catch { }
+            }
+
+        LogChannelFix($"ok=true fixedCount={fixedCount} changes={log.ToString().Trim()}");
+    }
+
+    private static IEnumerable<Type> GetLoadedTeklaTypes()
+    {
+        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            if (!assembly.GetName().Name.StartsWith("Tekla.Structures")) continue;
+
+            Type[] types;
+            try { types = assembly.GetTypes(); } catch { continue; }
+
+            foreach (var type in types)
+                yield return type;
         }
     }
 

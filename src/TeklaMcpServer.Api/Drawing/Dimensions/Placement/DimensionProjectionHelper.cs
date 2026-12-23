@@ -97,5 +97,5 @@ internal static class DimensionProjectionHelper
         return new Vector(-dy / len, dx / len, 0);
     }
 
-    private static double Project(double x, double y, double axisX, double axisY) => (x * axisX) + (y * axisY);
+    internal static double Project(double x, double y, double axisX, double axisY) => (x * axisX) + (y * axisY);
 }

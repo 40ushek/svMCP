@@ -194,4 +194,57 @@ public sealed class MarkOverlapResolverBlockerTests
         Assert.True(resolvedB.X + 10.0 <= 20.0 + 0.01,
             $"Axis mark B was pushed into blocker via TryResolveAlongAxis: X={resolvedB.X}");
     }
+
+    [Fact]
+    public void Resolve_DoesNotPullDistantLeaderMarkTowardsItsAnchor()
+    {
+        var fixedMark = CreateSquare(1, 200, 0, canMove: false);
+        var leaderMark = CreateSquare(2, 205, 0, canMove: true);
+        leaderMark.HasLeaderLine = true;
+        leaderMark.AnchorX = 0;
+        leaderMark.AnchorY = 0;
+
+        var resolved = new MarkOverlapResolver().Resolve(
+            [fixedMark, leaderMark],
+            new MarkLayoutOptions { Gap = 1.0, MaxDistanceFromAnchor = 40.0 },
+            out _);
+
+        Assert.True(resolved[1].X >= 205 - 0.001);
+    }
+
+    [Fact]
+    public void AxisSeparation_SingleMovableMark_ClearsOverlapInOneStep()
+    {
+        var length = System.Math.Sqrt((0.9 * 0.9) + (0.436 * 0.436));
+        var movable = CreateSquare(1, 0, 0, canMove: true);
+        movable.HasAxis = true;
+        movable.AxisDx = 0.9 / length;
+        movable.AxisDy = -0.436 / length;
+        var blocked = CreateSquare(2, 6, 8, canMove: false);
+        blocked.HasAxis = true;
+        blocked.AxisDx = 1;
+
+        Assert.True(AxisMarkPairSeparation.TryCompute(
+            AxisMarkPairSeparationMark.FromPlacement(movable),
+            AxisMarkPairSeparationMark.FromPlacement(blocked),
+            1.0,
+            out var separation));
+
+        movable.X += separation.DeltaAx;
+        movable.Y += separation.DeltaAy;
+        Assert.False(MarkOverlapResolver.Overlaps(movable, blocked));
+    }
+
+    private static MarkLayoutPlacement CreateSquare(int id, double x, double y, bool canMove) => new()
+    {
+        Id = id,
+        X = x,
+        Y = y,
+        Width = 10,
+        Height = 10,
+        AnchorX = x,
+        AnchorY = y,
+        CanMove = canMove,
+        LocalCorners = { new[] { -5.0, -5.0 }, new[] { 5.0, -5.0 }, new[] { 5.0, 5.0 }, new[] { -5.0, 5.0 } }
+    };
 }

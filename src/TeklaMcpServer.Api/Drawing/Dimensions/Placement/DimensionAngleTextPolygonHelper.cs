@@ -36,7 +36,7 @@ internal static class DimensionAngleTextPolygonHelper
                 out var measurement))
         {
             diagnostics?.Add(
-                $"angleTextMeasurement dimension={dimensionId}, text=\"{measurement.Text}\", font=\"{measurement.Font}\", glyphMeasured={measurement.GlyphMeasured}, width={measurement.Width:0.###}, height={measurement.Height:0.###}, widthFromProportion={measurement.WidthFromProportion:0.###}");
+                System.FormattableString.Invariant($"angleTextMeasurement dimension={dimensionId}, text=\"{measurement.Text}\", font=\"{measurement.Font}\", glyphMeasured={measurement.GlyphMeasured}, width={measurement.Width:0.###}, height={measurement.Height:0.###}, widthFromProportion={measurement.WidthFromProportion:0.###}"));
             return DimensionPresentationTextGeometryHelper.CreateOrientedPolygon(center, widthAxis, heightAxis, measurement.Width, measurement.Height);
         }
 
@@ -131,7 +131,7 @@ internal static class DimensionAngleTextPolygonHelper
         return degreeFallback ?? fallback;
     }
 
-    private static bool IsExpectedAngleText(string? candidate, string expectedText)
+    internal static bool IsExpectedAngleText(string? candidate, string expectedText)
     {
         var normalizedCandidate = NormalizeAngleText(candidate);
         var normalizedExpected = NormalizeAngleText(expectedText);
@@ -140,7 +140,7 @@ internal static class DimensionAngleTextPolygonHelper
 
         return normalizedCandidate == normalizedExpected
             || normalizedCandidate.Contains(normalizedExpected)
-            || normalizedExpected.Contains(normalizedCandidate);
+            || normalizedCandidate == normalizedExpected.TrimEnd('°');
     }
 
     private static bool ContainsDegreeText(string? value) =>

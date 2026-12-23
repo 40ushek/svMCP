@@ -89,7 +89,7 @@ public sealed class TeklaDrawingBoltPointApi : IDrawingBoltPointApi
         var maxY = geometry.BboxMax[1];
         var centerX = (minX + maxX) / 2.0;
         var centerY = (minY + maxY) / 2.0;
-        var centerZ = GetMidpointCoordinate(geometry.BboxMin, geometry.BboxMax, 2);
+        var centerZ = DrawingPointMath.GetMidpointCoordinate(geometry.BboxMin, geometry.BboxMax, 2);
 
         AddPoint(points, DrawingBoltPointKind.Left, DrawingBoltPointSourceKind.BoltGroup, modelId, [minX, centerY, centerZ]);
         AddPoint(points, DrawingBoltPointKind.Right, DrawingBoltPointSourceKind.BoltGroup, modelId, [maxX, centerY, centerZ]);
@@ -154,12 +154,7 @@ public sealed class TeklaDrawingBoltPointApi : IDrawingBoltPointApi
     {
         if (geometry.BboxMin.Length >= 2 && geometry.BboxMax.Length >= 2)
         {
-            return
-            [
-                GetMidpointCoordinate(geometry.BboxMin, geometry.BboxMax, 0),
-                GetMidpointCoordinate(geometry.BboxMin, geometry.BboxMax, 1),
-                GetMidpointCoordinate(geometry.BboxMin, geometry.BboxMax, 2)
-            ];
+            return DrawingPointMath.CreateCenterPoint(geometry.BboxMin, geometry.BboxMax);
         }
 
         if (geometry.Positions.Count > 0)
@@ -186,22 +181,10 @@ public sealed class TeklaDrawingBoltPointApi : IDrawingBoltPointApi
 
         if (geometry.FirstPosition.Length >= 2 && geometry.SecondPosition.Length >= 2)
         {
-            return
-            [
-                GetMidpointCoordinate(geometry.FirstPosition, geometry.SecondPosition, 0),
-                GetMidpointCoordinate(geometry.FirstPosition, geometry.SecondPosition, 1),
-                GetMidpointCoordinate(geometry.FirstPosition, geometry.SecondPosition, 2)
-            ];
+            return DrawingPointMath.CreateCenterPoint(geometry.FirstPosition, geometry.SecondPosition);
         }
 
         return [];
-    }
-
-    private static double GetMidpointCoordinate(double[] first, double[] second, int index)
-    {
-        var firstValue = first.Length > index ? first[index] : 0.0;
-        var secondValue = second.Length > index ? second[index] : firstValue;
-        return (firstValue + secondValue) / 2.0;
     }
 
     private static void AddPoint(

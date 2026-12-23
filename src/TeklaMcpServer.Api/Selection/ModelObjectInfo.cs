@@ -20,6 +20,4 @@ public sealed class ModelObjectInfo
     // Bolt properties
     public string? BoltStandard { get; set; }
     public double? BoltSize { get; set; }
-    public string? BoltGrade { get; set; }
-    public int? BoltCount { get; set; }
 }

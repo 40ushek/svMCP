@@ -332,7 +332,8 @@ The current `v1` baseline already includes:
 - `RecommendedAction`
 - deterministic layout-policy evaluation through `DimensionDecisionContext`
 - validated `combine` success path
-- validated rollback/failure reporting path
+- rollback/failure reporting path; `rollbackSucceeded` is `false` when source
+  dimensions were already deleted and could not be restored
 - local post-combine arrange handoff
 - arrangement planning using `DimensionDecisionContext` for view-scale-aware
   gap translation
@@ -443,8 +444,13 @@ Exposed through `TeklaMcpServer/Tools`:
 - `move_angle_dimension`
 - `create_dimension`
 - `delete_dimension`
+- `get_dimension_contexts`
 - `place_control_diagonals`
+- `place_contour_angle_dimensions`
+- `place_contour_radius_dimensions`
 - `draw_dimension_text_boxes`
+- `get_angle_dimension_debug`
+- `draw_angle_dimension_debug_geometry`
 
 These are the supported public tool-surface operations for dimensions.
 `combine_dimensions` is a separate controlled merge action layered on top of

@@ -1,4 +1,5 @@
 using Tekla.Structures.Drawing;
+using TeklaMcpServer.Api.Algorithms.Geometry;
 
 namespace TeklaMcpServer.Api.Drawing;
 
@@ -20,7 +21,7 @@ internal static class MarkGeometryFactory
 
     public static MarkGeometryInfo BuildFromPolygon(IReadOnlyList<double[]> polygon, string source, bool isReliable)
     {
-        MarkGeometryMath.GetPolygonBounds(polygon, out var minX, out var minY, out var maxX, out var maxY);
+        PolygonGeometry.GetBounds(polygon, out var minX, out var minY, out var maxX, out var maxY);
         var corners = polygon.Select(static point => new[] { point[0], point[1] }).ToList();
 
         return new MarkGeometryInfo
@@ -60,12 +61,13 @@ internal static class MarkGeometryFactory
             HasAxis = false,
             IsReliable = isReliable,
             Source = source,
+            // Counter-clockwise from the lower-left corner: the first edge is the text direction.
             Corners = new List<double[]>
             {
                 new[] { box.LowerLeft.X, box.LowerLeft.Y },
-                new[] { box.UpperLeft.X, box.UpperLeft.Y },
+                new[] { box.LowerRight.X, box.LowerRight.Y },
                 new[] { box.UpperRight.X, box.UpperRight.Y },
-                new[] { box.LowerRight.X, box.LowerRight.Y }
+                new[] { box.UpperLeft.X, box.UpperLeft.Y }
             }
         };
     }

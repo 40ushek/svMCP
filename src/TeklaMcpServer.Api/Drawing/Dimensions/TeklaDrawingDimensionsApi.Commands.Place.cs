@@ -178,7 +178,7 @@ public sealed partial class TeklaDrawingDimensionsApi
         result.ViewType = targetView.ViewType.ToString();
 
         // Make the command idempotent: a re-run must not duplicate angle dimensions.
-        // Delete any existing AngleDimension objects in the target view before placing new ones.
+        // The existing ones are deleted only after new ones were inserted, so a failed run keeps them.
         var existingAngleDims = targetView.GetAllObjects(typeof(AngleDimension));
         var toDelete = new List<AngleDimension>();
         while (existingAngleDims.MoveNext())
@@ -186,8 +186,6 @@ public sealed partial class TeklaDrawingDimensionsApi
             if (existingAngleDims.Current is AngleDimension existing)
                 toDelete.Add(existing);
         }
-        foreach (var dim in toDelete)
-            dim.Delete();
 
         // Find the first model Part in the view (ContourPlate, Beam, etc.).
         // The contour is taken from the solid section (below), so any part type works.
@@ -357,6 +355,9 @@ public sealed partial class TeklaDrawingDimensionsApi
                 : "AngleDimension.Insert returned false for all contour vertices.";
             return result;
         }
+
+        foreach (var dim in toDelete)
+            dim.Delete();
 
         activeDrawing.CommitChanges("(MCP) PlaceContourAngleDimensions");
 

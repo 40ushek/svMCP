@@ -92,6 +92,25 @@ public sealed class DimensionGroupSpacingAnalyzerTests
     }
 
     [Fact]
+    public void BuildStacks_UsesTheExtentOfAllGroupMembers()
+    {
+        var wide = CreateGroup(
+        [
+            CreateMember(1, 0, 10, 100, 20, 0, 10, 100, 10),
+            CreateMember(2, 100, 10, 200, 20, 100, 10, 200, 10)
+        ], "horizontal", DimensionType.Horizontal, (1, 0), -1);
+        wide.ReferenceLine = wide.Members[0].ReferenceLine;
+        var other = CreateGroup(
+            [CreateMember(3, 150, 300, 180, 310, 150, 300, 180, 300)],
+            "horizontal", DimensionType.Horizontal, (1, 0), -1);
+        other.ReferenceLine = other.Members[0].ReferenceLine;
+
+        var stack = Assert.Single(DimensionGroupSpacingAnalyzer.BuildStacks([wide, other]));
+
+        Assert.Equal(2, stack.Groups.Count);
+    }
+
+    [Fact]
     public void Analyze_UsesReferenceLineSpacingForHorizontalGroup()
     {
         var group = CreateGroup(

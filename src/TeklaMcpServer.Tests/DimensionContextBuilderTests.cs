@@ -66,7 +66,7 @@ public sealed class DimensionContextBuilderTests
 
         Assert.Equal(DimensionContextRole.Grid, context.Role);
         Assert.False(context.HasSourceGeometry);
-        Assert.Contains("source_geometry_unavailable", context.GeometryWarnings);
+        Assert.DoesNotContain("source_geometry_unavailable", context.GeometryWarnings);
     }
 
     [Fact]

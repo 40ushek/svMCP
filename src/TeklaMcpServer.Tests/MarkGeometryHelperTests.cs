@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using TeklaMcpServer.Api.Algorithms.Geometry;
 using TeklaMcpServer.Api.Drawing;
 using Xunit;
 
@@ -25,8 +26,8 @@ public sealed class MarkGeometryHelperTests
             new[] { 1216.14, 3888.9 }
         };
 
-        Assert.False(MarkGeometryMath.PolygonsIntersect(vertical, horizontal));
-        Assert.False(MarkGeometryMath.RectanglesOverlap(
+        Assert.False(PolygonGeometry.Intersects(vertical, horizontal));
+        Assert.False(PolygonGeometry.RectanglesOverlap(
             1397.3, 4019.37, 1508.3, 4402.69,
             1216.14, 3777.9, 1599.46, 3888.9));
     }
@@ -50,7 +51,7 @@ public sealed class MarkGeometryHelperTests
             new[] { 700.0, 4350.0 }
         };
 
-        Assert.True(MarkGeometryMath.PolygonsIntersect(first, second));
+        Assert.True(PolygonGeometry.Intersects(first, second));
     }
 
     [Fact]
@@ -72,7 +73,7 @@ public sealed class MarkGeometryHelperTests
             new[] { 3.0, 3.0 }
         };
 
-        Assert.True(MarkGeometryMath.TryGetMinimumTranslationVector(first, second, out var axisX, out var axisY, out var depth));
+        Assert.True(PolygonGeometry.TryGetMinimumTranslationVector(first, second, out var axisX, out var axisY, out var depth));
         Assert.True(depth > 0);
         Assert.True(System.Math.Abs(axisX) > 0 || System.Math.Abs(axisY) > 0);
     }

@@ -122,7 +122,7 @@ public sealed partial class TeklaDrawingDimensionsApi
         if (activeDrawing == null)
             throw new DrawingNotOpenException();
 
-        var view = EnumerateViews(activeDrawing).FirstOrDefault(v => v.GetIdentifier().ID == viewId)
+        var view = DrawingViewLookup.Enumerate(activeDrawing).FirstOrDefault(v => v.GetIdentifier().ID == viewId)
             ?? throw new ViewNotFoundException(viewId);
 
         var attr = DimensionCreatePlacementHelper.CreateAttributes(attributesFile);
@@ -165,12 +165,13 @@ public sealed partial class TeklaDrawingDimensionsApi
         // never match — so try the set type first and only then fall back to the base type
         // for dimension kinds that are not straight sets.
         var deleted = TryDeleteById(activeDrawing, typeof(StraightDimensionSet), dimensionId)
-                   || TryDeleteById(activeDrawing, typeof(DimensionBase), dimensionId);
+                   ?? TryDeleteById(activeDrawing, typeof(DimensionBase), dimensionId);
 
         return new DeleteDimensionResult
         {
             HasActiveDrawing = true,
-            Deleted = deleted,
+            Found = deleted.HasValue,
+            Deleted = deleted == true,
             DimensionId = dimensionId
         };
     }
@@ -188,6 +189,7 @@ public sealed partial class TeklaDrawingDimensionsApi
         var timer = System.Diagnostics.Stopwatch.StartNew();
         var remaining = new HashSet<int>(dimensionIds);
         var deleted = new HashSet<int>();
+        var foundIds = new HashSet<int>();
         // Sets first: a set's segments carry ids of their own (set id + 1, + 2, ...), so the
         // base type is searched only for what is not a straight set.
         foreach (var type in new[] { typeof(StraightDimensionSet), typeof(DimensionBase) })
@@ -201,8 +203,8 @@ public sealed partial class TeklaDrawingDimensionsApi
             foreach (var drawingObject in found)
             {
                 var id = drawingObject.GetIdentifier().ID;
-                drawingObject.Delete();
-                deleted.Add(id);
+                foundIds.Add(id);
+                if (drawingObject.Delete()) deleted.Add(id);
                 remaining.Remove(id);
             }
         }
@@ -210,7 +212,7 @@ public sealed partial class TeklaDrawingDimensionsApi
         Diagnostics.PerfTrace.Write("api-dimensions", "delete_batch", timer.ElapsedMilliseconds,
             $"requested={dimensionIds.Count} deleted={deleted.Count}");
         return dimensionIds.Select(id => new DeleteDimensionResult {
-            HasActiveDrawing = true, Deleted = deleted.Contains(id), DimensionId = id
+            HasActiveDrawing = true, Found = foundIds.Contains(id), Deleted = deleted.Contains(id), DimensionId = id
         }).ToArray();
     }
 
@@ -741,7 +743,8 @@ public sealed partial class TeklaDrawingDimensionsApi
         return matches == 1 ? (found, 1) : (null, matches);
     }
 
-    private static bool TryDeleteById(Tekla.Structures.Drawing.Drawing activeDrawing, Type objectType, int dimensionId)
+    /// <summary>Null when there is no such object, false when Tekla refused to delete it.</summary>
+    private static bool? TryDeleteById(Tekla.Structures.Drawing.Drawing activeDrawing, Type objectType, int dimensionId)
     {
         var dimEnum = activeDrawing.GetSheet().GetAllObjects(objectType);
         while (dimEnum.MoveNext())
@@ -751,11 +754,12 @@ public sealed partial class TeklaDrawingDimensionsApi
             if (drawingObject.GetIdentifier().ID != dimensionId)
                 continue;
 
-            drawingObject.Delete();
-            activeDrawing.CommitChanges();
-            return true;
+            var deleted = drawingObject.Delete();
+            if (deleted)
+                activeDrawing.CommitChanges();
+            return deleted;
         }
 
-        return false;
+        return null;
     }
 }

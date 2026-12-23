@@ -421,6 +421,11 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
     private static double ScoreTextPolygonAgainstDimensionLine(
         IReadOnlyList<double[]> polygon,
         DrawingLineInfo dimensionLine)
+        => ScoreTextCenterAgainstDimensionLine(GetPolygonCenter(polygon), dimensionLine);
+
+    private static double ScoreTextCenterAgainstDimensionLine(
+        (double X, double Y) center,
+        DrawingLineInfo dimensionLine)
     {
         if (!TryNormalizeDirection(
                 dimensionLine.EndX - dimensionLine.StartX,
@@ -430,7 +435,6 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
             return double.MaxValue;
         }
 
-        var center = GetPolygonCenter(polygon);
         var lineCenterX = (dimensionLine.StartX + dimensionLine.EndX) / 2.0;
         var lineCenterY = (dimensionLine.StartY + dimensionLine.EndY) / 2.0;
         var normalX = -axis.Y;
@@ -537,7 +541,7 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
         ], frameType);
     }
 
-    private static bool TryGetUpDirection(StraightDimension segment, out (double X, double Y) direction)
+    internal static bool TryGetUpDirection(StraightDimension segment, out (double X, double Y) direction)
     {
         direction = default;
         try
@@ -603,27 +607,12 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
         double distance,
         out (double X, double Y) direction) => DimensionProjectionHelper.TryCreateCommonReferenceLine(points, upDirection, distance, out direction);
 
-    internal static DrawingLineInfo? TryCreateReferenceLine(DimensionSegmentInfo segment)
-    {
-        return segment.DimensionLine == null
-            ? null
-            : CreateLineInfo(
-                segment.DimensionLine.StartX,
-                segment.DimensionLine.StartY,
-                segment.DimensionLine.EndX,
-                segment.DimensionLine.EndY);
-    }
+    /// <summary>Copy with coordinates and length rounded the way all line infos are.</summary>
+    internal static DrawingLineInfo? CopyLine(DrawingLineInfo? line)
+        => line == null ? null : CreateLineInfo(line.StartX, line.StartY, line.EndX, line.EndY);
 
-    internal static DrawingLineInfo? TryCreateReferenceLineFromSnapshot(TeklaDimensionSegmentSnapshot segment)
-    {
-        return segment.DimensionLine == null
-            ? null
-            : CreateLineInfo(
-                segment.DimensionLine.StartX,
-                segment.DimensionLine.StartY,
-                segment.DimensionLine.EndX,
-                segment.DimensionLine.EndY);
-    }
+    internal static DrawingBoundsInfo? CopyBounds(DrawingBoundsInfo? bounds)
+        => bounds == null ? null : CreateBoundsInfo(bounds.MinX, bounds.MinY, bounds.MaxX, bounds.MaxY);
 
     internal static (double X, double Y) CreateReferencePoint(
         double pointX,
@@ -742,7 +731,7 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
 
         var source = endpoints.Count > 0 ? endpoints : candidates.ToList();
         return source
-            .OrderByDescending(point => Project(point.X, point.Y, direction.X, direction.Y))
+            .OrderByDescending(point => DimensionProjectionHelper.Project(point.X, point.Y, direction.X, direction.Y))
             .ThenBy(point => point.X)
             .ThenBy(point => point.Y)
             .First();
@@ -769,7 +758,7 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
 
             var nextCandidates = neighbours
                 .Where(candidate => !visitedEdges.Contains(NormalizeEdge(current, candidate)))
-                .OrderByDescending(candidate => Project(candidate.X, candidate.Y, direction.X, direction.Y))
+                .OrderByDescending(candidate => DimensionProjectionHelper.Project(candidate.X, candidate.Y, direction.X, direction.Y))
                 .ThenBy(candidate => previous.HasValue && candidate.Equals(previous.Value) ? 1 : 0)
                 .ThenBy(candidate => candidate.X)
                 .ThenBy(candidate => candidate.Y)
@@ -798,21 +787,9 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
             : (second, first);
     }
 
-    private static double Project(double x, double y, double axisX, double axisY) => (x * axisX) + (y * axisY);
-
-    private static Vector? TryParseVector(string? s) => DimensionCreatePlacementHelper.TryParseVector(s);
-
-    private static IEnumerable<View> EnumerateViews(Tekla.Structures.Drawing.Drawing drawing)
-    {
-        var enumerator = drawing.GetSheet().GetViews();
-        while (enumerator.MoveNext())
-            if (enumerator.Current is View v)
-                yield return v;
-    }
-
     private static View ResolveTargetView(Tekla.Structures.Drawing.Drawing drawing, int? viewId)
     {
-        var views = EnumerateViews(drawing).ToList();
+        var views = DrawingViewLookup.Enumerate(drawing).ToList();
         if (views.Count == 0)
             throw new System.InvalidOperationException("No views found in active drawing.");
 
@@ -905,49 +882,6 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
 
         // Never return fewer than 2 points — fall back to original if over-filtered.
         return filtered.Count >= 2 ? filtered : points;
-    }
-
-    private static List<Point> CollectDimensionSegmentPoints(View targetView, out int dimensionsScanned)
-    {
-        var points = new List<Point>();
-        dimensionsScanned = 0;
-
-        var segmentObjects = targetView.GetAllObjects(typeof(StraightDimension));
-        while (segmentObjects.MoveNext())
-        {
-            if (segmentObjects.Current is not StraightDimension segment)
-                continue;
-
-            dimensionsScanned++;
-            points.Add(new Point(segment.StartPoint.X, segment.StartPoint.Y, segment.StartPoint.Z));
-            points.Add(new Point(segment.EndPoint.X, segment.EndPoint.Y, segment.EndPoint.Z));
-        }
-
-        if (points.Count >= 2)
-            return points;
-
-        points.Clear();
-        dimensionsScanned = 0;
-
-        var dimObjects = targetView.GetAllObjects(typeof(StraightDimensionSet));
-        while (dimObjects.MoveNext())
-        {
-            if (dimObjects.Current is not StraightDimensionSet dimSet)
-                continue;
-
-            dimensionsScanned++;
-            var segEnum = dimSet.GetObjects();
-            while (segEnum.MoveNext())
-            {
-                if (segEnum.Current is not StraightDimension segment)
-                    continue;
-
-                points.Add(new Point(segment.StartPoint.X, segment.StartPoint.Y, segment.StartPoint.Z));
-                points.Add(new Point(segment.EndPoint.X, segment.EndPoint.Y, segment.EndPoint.Z));
-            }
-        }
-
-        return points;
     }
 
     private static bool TryFindSecondaryDiagonal(

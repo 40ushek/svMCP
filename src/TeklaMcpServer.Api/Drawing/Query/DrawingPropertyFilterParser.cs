@@ -23,16 +23,16 @@ public static class DrawingPropertyFilterParser
                     continue;
 
                 var property = item.TryGetProperty("property", out var p)
-                    ? (p.GetString() ?? string.Empty)
+                    ? ReadScalar(p)
                     : string.Empty;
                 var value = item.TryGetProperty("value", out var v)
-                    ? (v.GetString() ?? string.Empty)
+                    ? ReadScalar(v)
                     : string.Empty;
                 var operatorName = item.TryGetProperty("operator", out var op)
-                    ? (op.GetString() ?? string.Empty)
+                    ? ReadScalar(op)
                     : string.Empty;
                 if (string.IsNullOrWhiteSpace(operatorName) && item.TryGetProperty("op", out op))
-                    operatorName = op.GetString() ?? string.Empty;
+                    operatorName = ReadScalar(op);
 
                 if (!string.IsNullOrWhiteSpace(property))
                 {
@@ -45,10 +45,18 @@ public static class DrawingPropertyFilterParser
                 }
             }
         }
-        catch
+        catch (JsonException)
         {
+            result.Clear();
         }
 
         return result;
     }
+
+    private static string ReadScalar(JsonElement element) => element.ValueKind switch
+    {
+        JsonValueKind.String => element.GetString() ?? string.Empty,
+        JsonValueKind.Null => string.Empty,
+        _ => element.ToString()
+    };
 }

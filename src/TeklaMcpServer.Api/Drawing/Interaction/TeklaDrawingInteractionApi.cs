@@ -105,15 +105,7 @@ public sealed class TeklaDrawingInteractionApi : IDrawingInteractionApi
 
         var result = new DrawingContextResult
         {
-            Drawing = new DrawingContextDrawingInfo
-            {
-                Guid = activeDrawing.GetIdentifier().GUID.ToString(),
-                Name = activeDrawing.Name ?? string.Empty,
-                Mark = activeDrawing.Mark ?? string.Empty,
-                Type = activeDrawing.GetType().Name,
-                Status = activeDrawing.UpToDateStatus.ToString(),
-                MainPartMaterial = activeDrawing is AssemblyDrawing assembly ? MainPartMaterial(assembly) : null
-            }
+            Drawing = CreateDrawingInfo(activeDrawing)
         };
 
         var selector = drawingHandler.GetDrawingObjectSelector();
@@ -168,6 +160,16 @@ public sealed class TeklaDrawingInteractionApi : IDrawingInteractionApi
         1 => "steel", 2 => "concrete", 5 => "timber", 6 => "misc", _ => "unknown"
     };
 
+    private DrawingContextDrawingInfo CreateDrawingInfo(Tekla.Structures.Drawing.Drawing drawing) => new()
+    {
+        Guid = drawing.GetIdentifier().GUID.ToString(),
+        Name = drawing.Name ?? string.Empty,
+        Mark = drawing.Mark ?? string.Empty,
+        Type = drawing.GetType().Name,
+        Status = drawing.UpToDateStatus.ToString(),
+        MainPartMaterial = drawing is AssemblyDrawing assembly ? MainPartMaterial(assembly) : null
+    };
+
     public SheetObjectsDebugResult GetSheetObjectsDebug()
     {
         var activeDrawing = new DrawingHandler().GetActiveDrawing();
@@ -188,14 +190,7 @@ public sealed class TeklaDrawingInteractionApi : IDrawingInteractionApi
 
         var result = new SheetObjectsDebugResult
         {
-            Drawing = new DrawingContextDrawingInfo
-            {
-                Guid = activeDrawing.GetIdentifier().GUID.ToString(),
-                Name = activeDrawing.Name ?? string.Empty,
-                Mark = activeDrawing.Mark ?? string.Empty,
-                Type = activeDrawing.GetType().Name,
-                Status = activeDrawing.UpToDateStatus.ToString()
-            },
+            Drawing = CreateDrawingInfo(activeDrawing),
             SheetWidth = sheetWidth,
             SheetHeight = sheetHeight
         };

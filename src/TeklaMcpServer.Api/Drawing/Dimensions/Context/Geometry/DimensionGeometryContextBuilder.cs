@@ -9,7 +9,7 @@ internal sealed class DimensionGeometryContextBuilder
     {
         var context = new DimensionGeometryContext
         {
-            ReferenceLine = CopyLine(item.ReferenceLine),
+            ReferenceLine = TeklaDrawingDimensionsApi.CopyLine(item.ReferenceLine),
             Distance = item.Distance
         };
 
@@ -56,9 +56,6 @@ internal sealed class DimensionGeometryContextBuilder
             };
         }
 
-        if (context.ReferenceLine == null)
-            context.Warnings.Add("reference_line_unavailable");
-
         context.TextBounds = TeklaDrawingDimensionsApi.CombineBounds(
             context.SegmentGeometries.Select(static segment => segment.TextBounds));
         if (!context.HasTextBounds)
@@ -82,7 +79,7 @@ internal sealed class DimensionGeometryContextBuilder
         if (context.MeasuredPoints.Count > 0)
         {
             var alongValues = context.MeasuredPoints
-                .Select(point => Round(Project(point.X - originX, point.Y - originY, lineDirection.X, lineDirection.Y)))
+                .Select(point => Round(DimensionProjectionHelper.Project(point.X - originX, point.Y - originY, lineDirection.X, lineDirection.Y)))
                 .OrderBy(static value => value)
                 .ToList();
             context.StartAlong = alongValues[0];
@@ -123,10 +120,10 @@ internal sealed class DimensionGeometryContextBuilder
             return item.Segments.Select(static segment => new DimensionSegmentGeometry
             {
                 SegmentId = segment.Id,
-                DimensionLine = CopyLine(segment.DimensionLine),
-                LeadLineMain = CopyLine(segment.LeadLineMain),
-                LeadLineSecond = CopyLine(segment.LeadLineSecond),
-                TextBounds = CopyBounds(segment.TextBounds),
+                DimensionLine = TeklaDrawingDimensionsApi.CopyLine(segment.DimensionLine),
+                LeadLineMain = TeklaDrawingDimensionsApi.CopyLine(segment.LeadLineMain),
+                LeadLineSecond = TeklaDrawingDimensionsApi.CopyLine(segment.LeadLineSecond),
+                TextBounds = TeklaDrawingDimensionsApi.CopyBounds(segment.TextBounds),
                 StartPoint = new DrawingPointInfo
                 {
                     X = segment.StartX,
@@ -150,9 +147,9 @@ internal sealed class DimensionGeometryContextBuilder
             new DimensionSegmentGeometry
             {
                 SegmentId = item.SegmentId,
-                DimensionLine = CopyLine(item.ReferenceLine),
-                LeadLineMain = CopyLine(item.LeadLineMain),
-                LeadLineSecond = CopyLine(item.LeadLineSecond),
+                DimensionLine = TeklaDrawingDimensionsApi.CopyLine(item.ReferenceLine),
+                LeadLineMain = TeklaDrawingDimensionsApi.CopyLine(item.LeadLineMain),
+                LeadLineSecond = TeklaDrawingDimensionsApi.CopyLine(item.LeadLineSecond),
                 StartPoint = new DrawingPointInfo
                 {
                     X = item.StartX,
@@ -180,6 +177,8 @@ internal sealed class DimensionGeometryContextBuilder
                 referenceLine.EndY - referenceLine.StartY,
                 out direction))
         {
+            // TopDirection is relative to the canonical direction, not to the way the segment was drawn.
+            direction = TeklaDrawingDimensionsApi.CanonicalizeDirection(direction.X, direction.Y);
             return true;
         }
 
@@ -235,10 +234,10 @@ internal sealed class DimensionGeometryContextBuilder
             return null;
 
         var alongValues = samples
-            .Select(sample => Project(sample.X - originX, sample.Y - originY, lineDirection.X, lineDirection.Y))
+            .Select(sample => DimensionProjectionHelper.Project(sample.X - originX, sample.Y - originY, lineDirection.X, lineDirection.Y))
             .ToList();
         var offsetValues = samples
-            .Select(sample => Project(sample.X - originX, sample.Y - originY, normalDirection.X, normalDirection.Y))
+            .Select(sample => DimensionProjectionHelper.Project(sample.X - originX, sample.Y - originY, normalDirection.X, normalDirection.Y))
             .ToList();
 
         return new DimensionGeometryBand
@@ -277,22 +276,6 @@ internal sealed class DimensionGeometryContextBuilder
         samples.Add((bounds.MaxX, bounds.MinY));
         samples.Add((bounds.MaxX, bounds.MaxY));
     }
-
-    private static DrawingLineInfo? CopyLine(DrawingLineInfo? line)
-    {
-        return line == null
-            ? null
-            : TeklaDrawingDimensionsApi.CreateLineInfo(line.StartX, line.StartY, line.EndX, line.EndY);
-    }
-
-    private static DrawingBoundsInfo? CopyBounds(DrawingBoundsInfo? bounds)
-    {
-        return bounds == null
-            ? null
-            : TeklaDrawingDimensionsApi.CreateBoundsInfo(bounds.MinX, bounds.MinY, bounds.MaxX, bounds.MaxY);
-    }
-
-    private static double Project(double x, double y, double axisX, double axisY) => (x * axisX) + (y * axisY);
 
     private static double Round(double value) => System.Math.Round(value, 3);
 }

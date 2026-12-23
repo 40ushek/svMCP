@@ -116,13 +116,7 @@ internal sealed partial class DrawingCommandHandler
                 detailViewType = mark.DetailViewType,
                 detailViewName = mark.DetailViewName,
                 detailViewScale = mark.DetailViewScale,
-                relatedObjects = mark.RelatedObjects.Select(related => new
-                {
-                    id = related.Id,
-                    objectType = related.ObjectType,
-                    viewType = related.ViewType,
-                    viewName = related.ViewName
-                }),
+                relatedObjects = mark.RelatedObjects.Select(SerializeRelatedObject),
                 centerPoint = mark.CenterPoint,
                 boundaryPoint = mark.BoundaryPoint,
                 labelPoint = mark.LabelPoint
@@ -144,13 +138,7 @@ internal sealed partial class DrawingCommandHandler
                 ownerViewId = mark.OwnerViewId,
                 ownerViewType = mark.OwnerViewType,
                 ownerViewName = mark.OwnerViewName,
-                relatedObjects = mark.RelatedObjects.Select(related => new
-                {
-                    id = related.Id,
-                    objectType = related.ObjectType,
-                    viewType = related.ViewType,
-                    viewName = related.ViewName
-                })
+                relatedObjects = mark.RelatedObjects.Select(SerializeRelatedObject)
             })
         });
         return true;
@@ -191,35 +179,13 @@ internal sealed partial class DrawingCommandHandler
                 DrawingScalePolicy.PreserveExistingScales,
                 request.ApplyMode,
                 plannerMode: request.PlannerMode);
-            WriteFitViewsToSheetResult(result, result.ReservedAreas);
+            WriteFitViewsToSheetResult(result);
         }
         catch (DrawingFitFailedException ex)
         {
-            WriteJson(new
-            {
-                error = ex.Message,
-                type = ex.GetType().Name,
-                conflicts = ex.Conflicts.Select(conflict => new
-                {
-                    viewId = conflict.ViewId,
-                    viewType = conflict.ViewType,
-                    attemptedZone = conflict.AttemptedZone,
-                    bbox = new
-                    {
-                        minX = conflict.BBoxMinX,
-                        minY = conflict.BBoxMinY,
-                        maxX = conflict.BBoxMaxX,
-                        maxY = conflict.BBoxMaxY
-                    },
-                    conflicts = conflict.Conflicts.Select(item => new
-                    {
-                        type = item.Type,
-                        otherViewId = item.OtherViewId,
-                        target = item.Target
-                    })
-                })
-            });
+            WriteFitFailure(ex);
         }
+
         return true;
     }
 
@@ -256,36 +222,42 @@ internal sealed partial class DrawingCommandHandler
                 request.SecondaryScalePolicy,
                 request.PlannerMode,
                 request.PlannerVariant);
-            WriteFitViewsToSheetResult(result, result.ReservedAreas);
+            WriteFitViewsToSheetResult(result);
         }
         catch (DrawingFitFailedException ex)
         {
-            WriteJson(new
-            {
-                error = ex.Message,
-                type = ex.GetType().Name,
-                conflicts = ex.Conflicts.Select(conflict => new
-                {
-                    viewId = conflict.ViewId,
-                    viewType = conflict.ViewType,
-                    attemptedZone = conflict.AttemptedZone,
-                    bbox = new
-                    {
-                        minX = conflict.BBoxMinX,
-                        minY = conflict.BBoxMinY,
-                        maxX = conflict.BBoxMaxX,
-                        maxY = conflict.BBoxMaxY
-                    },
-                    conflicts = conflict.Conflicts.Select(item => new
-                    {
-                        type = item.Type,
-                        otherViewId = item.OtherViewId,
-                        target = item.Target
-                    })
-                })
-            });
+            WriteFitFailure(ex);
         }
+
         return true;
+    }
+
+    private void WriteFitFailure(DrawingFitFailedException ex)
+    {
+        WriteJson(new
+        {
+            error = ex.Message,
+            type = ex.GetType().Name,
+            conflicts = ex.Conflicts.Select(conflict => new
+            {
+                viewId = conflict.ViewId,
+                viewType = conflict.ViewType,
+                attemptedZone = conflict.AttemptedZone,
+                bbox = new
+                {
+                    minX = conflict.BBoxMinX,
+                    minY = conflict.BBoxMinY,
+                    maxX = conflict.BBoxMaxX,
+                    maxY = conflict.BBoxMaxY
+                },
+                conflicts = conflict.Conflicts.Select(item => new
+                {
+                    type = item.Type,
+                    otherViewId = item.OtherViewId,
+                    target = item.Target
+                })
+            })
+        });
     }
 
     private bool HandleGetDrawingReservedAreas()
@@ -298,22 +270,10 @@ internal sealed partial class DrawingCommandHandler
             margin      = result.Margin,
             sheetMargin = result.SheetMargin,
             tableCount  = result.Tables.Count,
-            tables = result.Tables.Select(t => new
-            {
-                tableId          = t.TableId,
-                name             = t.Name,
-                overlapWithViews = t.OverlapWithViews,
-                hasGeometry      = t.HasGeometry,
-                minX = t.Bounds?.MinX,
-                minY = t.Bounds?.MinY,
-                maxX = t.Bounds?.MaxX,
-                maxY = t.Bounds?.MaxY
-            }),
+            tables = result.Tables.Select(SerializeReservedTable),
+            tablesWarning = result.TablesWarning,
             mergedCount = result.MergedAreas.Count,
-            mergedAreas = result.MergedAreas.Select(r => new
-            {
-                minX = r.MinX, minY = r.MinY, maxX = r.MaxX, maxY = r.MaxY
-            })
+            mergedAreas = result.MergedAreas.Select(SerializeReservedRect)
         });
         return true;
     }
@@ -366,8 +326,9 @@ internal sealed partial class DrawingCommandHandler
         });
     }
 
-    private void WriteFitViewsToSheetResult(FitViewsResult result, DrawingReservedAreasResult? reserved = null)
+    private void WriteFitViewsToSheetResult(FitViewsResult result)
     {
+        var reserved = result.ReservedAreas;
         WriteJson(new
         {
             optimalScale = result.OptimalScale,
@@ -400,23 +361,39 @@ internal sealed partial class DrawingCommandHandler
             {
                 sheetMargin = reserved.SheetMargin,
                 tableCount  = reserved.Tables.Count,
-                tables = reserved.Tables.Select(t => new
-                {
-                    tableId          = t.TableId,
-                    name             = t.Name,
-                    overlapWithViews = t.OverlapWithViews,
-                    hasGeometry      = t.HasGeometry,
-                    minX = t.Bounds?.MinX,
-                    minY = t.Bounds?.MinY,
-                    maxX = t.Bounds?.MaxX,
-                    maxY = t.Bounds?.MaxY
-                }),
+                tables = reserved.Tables.Select(SerializeReservedTable),
+                tablesWarning = reserved.TablesWarning,
                 mergedCount = reserved.MergedAreas.Count,
-                mergedAreas = reserved.MergedAreas.Select(r => new
-                {
-                    minX = r.MinX, minY = r.MinY, maxX = r.MaxX, maxY = r.MaxY
-                })
+                mergedAreas = reserved.MergedAreas.Select(SerializeReservedRect)
             }
         });
     }
+
+    private static object SerializeReservedTable(LayoutTableGeometryInfo table) => new
+    {
+        tableId = table.TableId,
+        name = table.Name,
+        overlapWithViews = table.OverlapWithViews,
+        hasGeometry = table.HasGeometry,
+        minX = table.Bounds?.MinX,
+        minY = table.Bounds?.MinY,
+        maxX = table.Bounds?.MaxX,
+        maxY = table.Bounds?.MaxY
+    };
+
+    private static object SerializeReservedRect(ReservedRect rect) => new
+    {
+        minX = rect.MinX,
+        minY = rect.MinY,
+        maxX = rect.MaxX,
+        maxY = rect.MaxY
+    };
+
+    private static object SerializeRelatedObject(RelatedDrawingObjectInfo related) => new
+    {
+        id = related.Id,
+        objectType = related.ObjectType,
+        viewType = related.ViewType,
+        viewName = related.ViewName
+    };
 }

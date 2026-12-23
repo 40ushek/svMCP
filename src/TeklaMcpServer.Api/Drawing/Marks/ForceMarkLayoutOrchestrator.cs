@@ -5,7 +5,6 @@ using Tekla.Structures.Model;
 using TeklaMcpServer.Api.Algorithms.Geometry;
 using TeklaMcpServer.Api.Algorithms.Marks;
 using TeklaMcpServer.Api.Diagnostics;
-using PresentationConnection = Tekla.Structures.DrawingPresentationModelInterface.Connection;
 
 namespace TeklaMcpServer.Api.Drawing;
 
@@ -25,7 +24,7 @@ internal sealed class ForceMarkLayoutOrchestrator
         {
             var viewTotal = Stopwatch.StartNew();
             var collect = Stopwatch.StartNew();
-            var viewContext = BuildDrawingViewContext(view);
+            var viewContext = DrawingViewContextBuilder.BuildWithDimensionTextBoxes(_model, view);
             var marksViewContext = new MarksViewContextBuilder().Build(view, _model);
             var markEntries = TeklaDrawingMarkLayoutAdapter.CollectEntries(view, marksViewContext, viewContext);
             var partPolygonsByModelId = MarkSourceResolver.BuildPartPolygons(viewContext.Parts);
@@ -332,29 +331,6 @@ internal sealed class ForceMarkLayoutOrchestrator
         };
     }
 
-    private DrawingViewContext BuildDrawingViewContext(View view)
-    {
-        var viewId = view.GetIdentifier().ID;
-        var viewScale = MarksViewContextBuilder.ResolveViewScale(view);
-        var builder = new DrawingViewContextBuilder(
-            new TeklaDrawingPartGeometryApi(_model),
-            new TeklaDrawingBoltGeometryApi(_model),
-            new TeklaDrawingGridApi());
-
-        var dimensionContext = new DrawingViewContext
-        {
-            ViewId = viewId,
-            ViewScale = viewScale
-        };
-        var presentationConnection = DimensionTextBoxContextLoader.TryCreatePresentationConnection();
-        DimensionTextBoxContextLoader.PopulateDimensionTextBoxes(dimensionContext, view, presentationConnection);
-
-        var context = builder.Build(viewId, viewScale, view.ViewType.ToString());
-        context.DimensionTextBoxes.AddRange(dimensionContext.DimensionTextBoxes);
-        context.AppliedDimensionTextBoxShorteningMode = dimensionContext.AppliedDimensionTextBoxShorteningMode;
-        return context;
-    }
-
     private static void WriteDimensionBlockerTrace(
         int viewId,
         IReadOnlyList<DrawingTextBox> dimensionTextBoxes,
@@ -425,28 +401,10 @@ internal sealed class ForceMarkLayoutOrchestrator
             {
                 MarkId = entry.Mark.GetIdentifier().ID,
                 TextPolygon = textPolygon,
-                LeaderPolyline = BuildPrimaryLeaderPolyline(entry.MarkContext.LeaderSnapshot)
+                LeaderPolyline = MarkLeaderLineReader.BuildPrimaryPolyline(entry.MarkContext.LeaderSnapshot?.LeaderLines ?? [])
             });
         }
 
-        return result;
-    }
-
-    private static List<double[]> BuildPrimaryLeaderPolyline(LeaderSnapshot? snapshot)
-    {
-        var result = new List<double[]>();
-        var leaderLine = snapshot?.LeaderLines
-            .FirstOrDefault(static line => string.Equals(line.Type, "NormalLeaderLine", StringComparison.Ordinal))
-            ?? snapshot?.LeaderLines.FirstOrDefault();
-
-        if (leaderLine?.StartPoint == null || leaderLine.EndPoint == null)
-            return result;
-
-        result.Add([leaderLine.StartPoint.X, leaderLine.StartPoint.Y]);
-        result.AddRange(leaderLine.ElbowPoints
-            .OrderBy(static point => point.Order)
-            .Select(static point => new[] { point.X, point.Y }));
-        result.Add([leaderLine.EndPoint.X, leaderLine.EndPoint.Y]);
         return result;
     }
 
@@ -458,48 +416,14 @@ internal sealed class ForceMarkLayoutOrchestrator
             .Select(entry =>
             {
                 var forceItem = forceItems[entry.Mark.GetIdentifier().ID];
-                return new MarkLayoutPlacement
-                {
-                    Id = forceItem.Id,
-                    X = forceItem.Cx,
-                    Y = forceItem.Cy,
-                    Width = entry.Item.Width,
-                    Height = entry.Item.Height,
-                    AnchorX = entry.Item.AnchorX,
-                    AnchorY = entry.Item.AnchorY,
-                    HasLeaderLine = entry.Item.HasLeaderLine,
-                    HasAxis = entry.Item.HasAxis,
-                    AxisDx = entry.Item.AxisDx,
-                    AxisDy = entry.Item.AxisDy,
-                    CanMove = entry.Item.CanMove,
-                    LocalCorners = entry.Item.LocalCorners.Select(c => new[] { c[0], c[1] }).ToList()
-                };
+                return entry.CreatePlacement(forceItem.Cx, forceItem.Cy);
             })
             .ToList();
     }
 
     private static List<MarkLayoutPlacement> BuildPlacementsFromEntries(
         IReadOnlyList<TeklaDrawingMarkLayoutEntry> markEntries)
-    {
-        return markEntries
-            .Select(entry => new MarkLayoutPlacement
-            {
-                Id = entry.Mark.GetIdentifier().ID,
-                X = entry.CenterX,
-                Y = entry.CenterY,
-                Width = entry.Item.Width,
-                Height = entry.Item.Height,
-                AnchorX = entry.Item.AnchorX,
-                AnchorY = entry.Item.AnchorY,
-                HasLeaderLine = entry.Item.HasLeaderLine,
-                HasAxis = entry.Item.HasAxis,
-                AxisDx = entry.Item.AxisDx,
-                AxisDy = entry.Item.AxisDy,
-                CanMove = entry.Item.CanMove,
-                LocalCorners = entry.Item.LocalCorners.Select(c => new[] { c[0], c[1] }).ToList()
-            })
-            .ToList();
-    }
+        => markEntries.Select(static entry => entry.CreatePlacement(entry.CenterX, entry.CenterY)).ToList();
 
     private static HashSet<int> GetOverlappingMarkIds(IReadOnlyList<MarkLayoutPlacement> placements)
     {
@@ -507,7 +431,7 @@ internal sealed class ForceMarkLayoutOrchestrator
         for (var i = 0; i < placements.Count; i++)
         for (var j = i + 1; j < placements.Count; j++)
         {
-            if (!PlacementsOverlap(placements[i], placements[j]))
+            if (!MarkOverlapResolver.Overlaps(placements[i], placements[j]))
                 continue;
 
             result.Add(placements[i].Id);
@@ -517,19 +441,4 @@ internal sealed class ForceMarkLayoutOrchestrator
         return result;
     }
 
-    private static bool PlacementsOverlap(MarkLayoutPlacement a, MarkLayoutPlacement b)
-    {
-        if (a.LocalCorners.Count >= 3 && b.LocalCorners.Count >= 3)
-        {
-            var aPolygon = PolygonGeometry.Translate(a.LocalCorners, a.X, a.Y);
-            var bPolygon = PolygonGeometry.Translate(b.LocalCorners, b.X, b.Y);
-            return PolygonGeometry.Intersects(aPolygon, bPolygon);
-        }
-
-        var overlapX = Math.Min(a.X + (a.Width / 2.0), b.X + (b.Width / 2.0))
-            - Math.Max(a.X - (a.Width / 2.0), b.X - (b.Width / 2.0));
-        var overlapY = Math.Min(a.Y + (a.Height / 2.0), b.Y + (b.Height / 2.0))
-            - Math.Max(a.Y - (a.Height / 2.0), b.Y - (b.Height / 2.0));
-        return overlapX > 0 && overlapY > 0;
-    }
 }

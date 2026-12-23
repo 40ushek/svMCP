@@ -62,7 +62,7 @@ public sealed partial class TeklaDrawingDimensionsApi
     {
         if (viewId.HasValue)
         {
-            var view = EnumerateViews(activeDrawing).FirstOrDefault(v => v.GetIdentifier().ID == viewId.Value)
+            var view = DrawingViewLookup.Enumerate(activeDrawing).FirstOrDefault(v => v.GetIdentifier().ID == viewId.Value)
                 ?? throw new ViewNotFoundException(viewId.Value);
             return view.GetAllObjects(typeof(StraightDimensionSet));
         }
@@ -505,7 +505,7 @@ public sealed partial class TeklaDrawingDimensionsApi
                 snapshot.DirectionX = representative.DirectionX;
                 snapshot.DirectionY = representative.DirectionY;
                 snapshot.TopDirection = representative.TopDirection;
-                snapshot.ReferenceLine = TryCreateReferenceLineFromSnapshot(representative);
+                snapshot.ReferenceLine = CopyLine(representative.DimensionLine);
             }
         }
 
@@ -755,10 +755,10 @@ public sealed partial class TeklaDrawingDimensionsApi
         return new TeklaDimensionSegmentSnapshot
         {
             Id = segment.GetIdentifier().ID,
-            StartX = System.Math.Round(start.X, 1),
-            StartY = System.Math.Round(start.Y, 1),
-            EndX = System.Math.Round(end.X, 1),
-            EndY = System.Math.Round(end.Y, 1),
+            StartX = System.Math.Round(start.X, 3),
+            StartY = System.Math.Round(start.Y, 3),
+            EndX = System.Math.Round(end.X, 3),
+            EndY = System.Math.Round(end.Y, 3),
             Distance = System.Math.Round(distance, 3),
             DirectionX = segmentDirection.X,
             DirectionY = segmentDirection.Y,

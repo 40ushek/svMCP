@@ -68,19 +68,26 @@ public sealed partial class TeklaDrawingMarkApi
             .Where(x => !string.IsNullOrEmpty(x))
             .ToList();
 
-        bool contentExplicit = contentAttrs.Count > 0;
-        if (!contentExplicit && string.IsNullOrWhiteSpace(markAttributesFile))
+        if (contentAttrs.Count == 0 && string.IsNullOrWhiteSpace(markAttributesFile))
             contentAttrs.Add("ASSEMBLY_POS");
+
+        var unsupported = contentAttrs.Where(static attr => CreatePropertyElement(attr) == null).ToList();
+        contentAttrs.RemoveAll(unsupported.Contains);
+        if (unsupported.Count > 0 && contentAttrs.Count == 0)
+            throw new ArgumentException($"Unsupported content attributes: {string.Join(", ", unsupported)}");
+
+        var contentExplicit = contentAttrs.Count > 0;
 
         var previousAutoFetch = DrawingEnumeratorBase.AutoFetch;
         DrawingEnumeratorBase.AutoFetch = false;
         try
         {
             var createdIds = new List<int>();
+            var modifyFailedIds = new List<int>();
             var skipped = 0;
             bool? attributesLoaded = null;
 
-            foreach (var view in EnumerateViews(activeDrawing))
+            foreach (var view in DrawingViewLookup.Enumerate(activeDrawing))
             {
                 var seenModelIds = new HashSet<int>();
                 var partEnum = view.GetAllObjects(typeof(Tekla.Structures.Drawing.Part));
@@ -101,16 +108,7 @@ public sealed partial class TeklaDrawingMarkApi
                     mark.Placing = new LeaderLinePlacing(new Point(0, 0, 0));
 
                     if (contentExplicit)
-                    {
-                        var content = mark.Attributes.Content;
-                        content.Clear();
-                        foreach (var attr in contentAttrs)
-                        {
-                            var element = CreatePropertyElement(attr);
-                            if (element != null)
-                                content.Add(element);
-                        }
-                    }
+                        SetContent(mark, contentAttrs);
 
                     if (mark.Insert())
                     {
@@ -121,17 +119,9 @@ public sealed partial class TeklaDrawingMarkApi
                                 attributesLoaded = loaded;
                         }
 
+                        // Loading an attribute file replaces the content, so apply it again.
                         if (contentExplicit)
-                        {
-                            var content2 = mark.Attributes.Content;
-                            content2.Clear();
-                            foreach (var attr in contentAttrs)
-                            {
-                                var element = CreatePropertyElement(attr);
-                                if (element != null)
-                                    content2.Add(element);
-                            }
-                        }
+                            SetContent(mark, contentAttrs);
 
                         if (!string.IsNullOrWhiteSpace(frameType) &&
                             Enum.TryParse<FrameTypes>(frameType, ignoreCase: true, out var parsedFrame))
@@ -148,8 +138,10 @@ public sealed partial class TeklaDrawingMarkApi
                         if (mark.Placing is LeaderLinePlacing lp)
                             mark.InsertionPoint = new Point(lp.StartPoint.X, lp.StartPoint.Y, 0);
 
-                        mark.Modify();
-                        createdIds.Add(mark.GetIdentifier().ID);
+                        var createdId = mark.GetIdentifier().ID;
+                        createdIds.Add(createdId);
+                        if (!mark.Modify())
+                            modifyFailedIds.Add(createdId);
                     }
                     else
                     {
@@ -163,9 +155,11 @@ public sealed partial class TeklaDrawingMarkApi
 
             return new CreateMarksResult
             {
+                UnsupportedAttributes = unsupported,
                 CreatedCount = createdIds.Count,
                 SkippedCount = skipped,
                 CreatedMarkIds = createdIds,
+                ModifyFailedMarkIds = modifyFailedIds,
                 AttributesLoaded = attributesLoaded
             };
         }
@@ -173,6 +167,14 @@ public sealed partial class TeklaDrawingMarkApi
         {
             DrawingEnumeratorBase.AutoFetch = previousAutoFetch;
         }
+    }
+
+    private static void SetContent(Mark mark, IEnumerable<string> contentAttributes)
+    {
+        var content = mark.Attributes.Content;
+        content.Clear();
+        foreach (var attribute in contentAttributes)
+            content.Add(CreatePropertyElement(attribute));
     }
 
     public DeleteAllMarksResult DeleteAllMarks()
@@ -194,8 +196,8 @@ public sealed partial class TeklaDrawingMarkApi
                 if (markEnum.Current is not Mark mark)
                     continue;
 
-                mark.Delete();
-                deletedCount++;
+                if (mark.Delete())
+                    deletedCount++;
             }
         }
 
@@ -217,7 +219,7 @@ public sealed partial class TeklaDrawingMarkApi
         var result = new SetMarkContentResult();
         var targetIds = new HashSet<int>(request.TargetIds ?? Array.Empty<int>());
         var requestedContentElements = request.RequestedContentElements ?? Array.Empty<string>();
-        if (!Enum.IsDefined(typeof(DrawingColors), request.FontColorValue))
+        if (request.UpdateFontColor && !Enum.IsDefined(typeof(DrawingColors), request.FontColorValue))
         {
             return new SetMarkContentResult
             {
@@ -258,56 +260,18 @@ public sealed partial class TeklaDrawingMarkApi
 
                 try
                 {
-                    var content = mark.Attributes.Content;
-                    var existingFont = default(FontAttributes);
-                    var contentEnumerator = content.GetEnumerator();
-                    if (contentEnumerator.MoveNext() && contentEnumerator.Current is PropertyElement existingProperty && existingProperty.Font != null)
-                        existingFont = (FontAttributes)existingProperty.Font.Clone();
-
-                    var newFont = existingFont != null ? (FontAttributes)existingFont.Clone() : new FontAttributes();
-                    var fontChanged = false;
-
-                    if (request.UpdateFontName && !string.Equals(newFont.Name, request.FontName, StringComparison.Ordinal))
-                    {
-                        newFont.Name = request.FontName;
-                        fontChanged = true;
-                    }
-
-                    if (request.UpdateFontHeight && Math.Abs(newFont.Height - request.FontHeight) > 0.01)
-                    {
-                        newFont.Height = request.FontHeight;
-                        fontChanged = true;
-                    }
-
-                    if (request.UpdateFontColor && newFont.Color != parsedColor)
-                    {
-                        newFont.Color = parsedColor;
-                        fontChanged = true;
-                    }
-
                     if (request.UpdateContent)
                     {
-                        content.Clear();
-                        foreach (var attribute in requestedContentElements)
-                        {
-                            var element = CreateSetMarkContentPropertyElement(attribute);
-                            if (element == null)
-                            {
-                                result.Errors.Add($"Object {drawingId}: unsupported content attribute '{attribute}'.");
-                                continue;
-                            }
-
-                            element.Font = (FontAttributes)newFont.Clone();
-                            content.Add(element);
-                        }
+                        if (!TryReplaceContent(mark, drawingId, requestedContentElements, request, parsedColor, result))
+                            continue;
                     }
-                    else if (fontChanged)
+                    else
                     {
-                        var existingElements = content.GetEnumerator();
+                        var existingElements = mark.Attributes.Content.GetEnumerator();
                         while (existingElements.MoveNext())
                         {
-                            if (existingElements.Current is PropertyElement propElement)
-                                propElement.Font = (FontAttributes)newFont.Clone();
+                            if (existingElements.Current is PropertyElement element)
+                                element.Font = CreateRequestedFont(element.Font, request, parsedColor);
                         }
                     }
 
@@ -332,5 +296,61 @@ public sealed partial class TeklaDrawingMarkApi
         {
             DrawingEnumeratorBase.AutoFetch = previousAutoFetch;
         }
+    }
+
+    private static bool TryReplaceContent(
+        Mark mark,
+        int drawingId,
+        IReadOnlyCollection<string> requestedContentElements,
+        SetMarkContentRequest request,
+        DrawingColors color,
+        SetMarkContentResult result)
+    {
+        var elements = new List<PropertyElement>();
+        foreach (var attribute in requestedContentElements)
+        {
+            var element = CreatePropertyElement(attribute);
+            if (element == null)
+                result.Errors.Add($"Object {drawingId}: unsupported content attribute '{attribute}'.");
+            else
+                elements.Add(element);
+        }
+
+        // Keep the existing content when nothing valid was requested.
+        if (elements.Count == 0)
+        {
+            result.FailedObjectIds.Add(drawingId);
+            return false;
+        }
+
+        var content = mark.Attributes.Content;
+        var contentEnumerator = content.GetEnumerator();
+        var existingFont = contentEnumerator.MoveNext() && contentEnumerator.Current is PropertyElement existing
+            ? existing.Font
+            : null;
+
+        content.Clear();
+        foreach (var element in elements)
+        {
+            element.Font = CreateRequestedFont(existingFont, request, color);
+            content.Add(element);
+        }
+
+        return true;
+    }
+
+    private static FontAttributes CreateRequestedFont(
+        FontAttributes? existingFont,
+        SetMarkContentRequest request,
+        DrawingColors color)
+    {
+        var font = existingFont != null ? (FontAttributes)existingFont.Clone() : new FontAttributes();
+        if (request.UpdateFontName)
+            font.Name = request.FontName;
+        if (request.UpdateFontHeight)
+            font.Height = request.FontHeight;
+        if (request.UpdateFontColor)
+            font.Color = color;
+        return font;
     }
 }

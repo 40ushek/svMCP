@@ -126,7 +126,7 @@ internal sealed class DimensionSourceAssociationResolver
             Order = point.Order
         }));
 
-        CollectSnapshotSourceCandidates(result, dimensionInfo);
+        CollectSnapshotSourceCandidates(result, dimensionInfo.SourceReferences, dimensionInfo.ViewId);
         result.PointMappings.AddRange(_mapper.Map(
             result.MeasuredPoints,
             result.Candidates,
@@ -325,11 +325,6 @@ internal sealed class DimensionSourceAssociationResolver
     {
         return System.Math.Abs(point.X - x) <= tolerance
                && System.Math.Abs(point.Y - y) <= tolerance;
-    }
-
-    private void CollectSnapshotSourceCandidates(DimensionSourceAssociationResult result, DrawingDimensionInfo dimensionInfo)
-    {
-        CollectSnapshotSourceCandidates(result, dimensionInfo.SourceReferences, dimensionInfo.ViewId);
     }
 
     private void CollectSnapshotSourceCandidates(

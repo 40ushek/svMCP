@@ -133,12 +133,12 @@ internal static class AxisMarkPairSeparation
 
         var aAxisDx = a.AxisDx;
         var aAxisDy = a.AxisDy;
-        if (!TryNormalize(ref aAxisDx, ref aAxisDy))
+        if (!PolygonGeometry.TryNormalize(ref aAxisDx, ref aAxisDy))
             return false;
 
         var bAxisDx = b.AxisDx;
         var bAxisDy = b.AxisDy;
-        if (!TryNormalize(ref bAxisDx, ref bAxisDy))
+        if (!PolygonGeometry.TryNormalize(ref bAxisDx, ref bAxisDy))
             return false;
 
         if (!TryGetSeparation(a, b, out var separationAxisX, out var separationAxisY, out var separationDepth))
@@ -171,13 +171,13 @@ internal static class AxisMarkPairSeparation
         bAxisDy = dot < 0.0 ? -bAxisDy : bAxisDy;
         var axisDx = aAxisDx + bAxisDx;
         var axisDy = aAxisDy + bAxisDy;
-        if (!TryNormalize(ref axisDx, ref axisDy))
+        if (!PolygonGeometry.TryNormalize(ref axisDx, ref axisDy))
             return false;
 
         var projectedHalfA = ProjectHalfExtent(a, axisDx, axisDy);
         var projectedHalfB = ProjectHalfExtent(b, axisDx, axisDy);
-        var centerA = Dot(a.X, a.Y, axisDx, axisDy);
-        var centerB = Dot(b.X, b.Y, axisDx, axisDy);
+        var centerA = PolygonGeometry.Dot(a.X, a.Y, axisDx, axisDy);
+        var centerB = PolygonGeometry.Dot(b.X, b.Y, axisDx, axisDy);
         var axisOverlap = (projectedHalfA + projectedHalfB) - Math.Abs(centerA - centerB);
 
         if (axisOverlap <= 0.0)
@@ -284,19 +284,9 @@ internal static class AxisMarkPairSeparation
         double separationDepth,
         double gap)
     {
-        var targetDx = separationAxisX * (separationDepth + gap);
-        var targetDy = separationAxisY * (separationDepth + gap);
-
-        var alongX = Math.Abs(axisDx) >= AxisEpsilon ? targetDx / axisDx : 0.0;
-        var alongY = Math.Abs(axisDy) >= AxisEpsilon ? targetDy / axisDy : 0.0;
-
-        if (Math.Abs(axisDx) < AxisEpsilon)
-            return alongY;
-
-        if (Math.Abs(axisDy) < AxisEpsilon)
-            return alongX;
-
-        return Math.Abs(alongX) >= Math.Abs(alongY) ? alongX : alongY;
+        // Moving by m along the axis separates the marks by m * dot.
+        var dot = PolygonGeometry.Dot(axisDx, axisDy, separationAxisX, separationAxisY);
+        return Math.Abs(dot) < AxisEpsilon ? 0.0 : (separationDepth + gap) / dot;
     }
 
     private static (double MoveA, double MoveB, double Total) GetSplit(
@@ -315,7 +305,7 @@ internal static class AxisMarkPairSeparation
         return (0.0, 0.0, 0.0);
     }
 
-    private static bool TryGetSeparation(
+    internal static bool TryGetSeparation(
         AxisMarkPairSeparationMark a,
         AxisMarkPairSeparationMark b,
         out double separationAxisX,
@@ -354,7 +344,7 @@ internal static class AxisMarkPairSeparation
             return (Math.Abs(axisDx) * (mark.Width / 2.0)) + (Math.Abs(axisDy) * (mark.Height / 2.0));
 
         return mark.LocalCorners
-            .Select(c => Math.Abs(Dot(c[0], c[1], axisDx, axisDy)))
+            .Select(c => Math.Abs(PolygonGeometry.Dot(c[0], c[1], axisDx, axisDy)))
             .DefaultIfEmpty(0.0)
             .Max();
     }
@@ -362,17 +352,4 @@ internal static class AxisMarkPairSeparation
     private static List<double[]> TranslateCorners(AxisMarkPairSeparationMark mark) =>
         PolygonGeometry.Translate(mark.LocalCorners, mark.X, mark.Y);
 
-    private static double Dot(double x, double y, double axisDx, double axisDy) =>
-        (x * axisDx) + (y * axisDy);
-
-    private static bool TryNormalize(ref double dx, ref double dy)
-    {
-        var length = Math.Sqrt((dx * dx) + (dy * dy));
-        if (length < AxisEpsilon)
-            return false;
-
-        dx /= length;
-        dy /= length;
-        return true;
-    }
 }

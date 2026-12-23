@@ -23,8 +23,8 @@ public sealed class SimpleMarkCostEvaluator : IMarkCostEvaluator
         }
 
         score += candidate.Priority * options.CandidatePriorityWeight;
-        score += Distance(candidate.X, candidate.Y, item.CurrentX, item.CurrentY) * options.CurrentPositionWeight;
-        score += Distance(candidate.X, candidate.Y, item.AnchorX, item.AnchorY) * options.AnchorDistanceWeight;
+        score += PolygonGeometry.Distance(candidate.X, candidate.Y, item.CurrentX, item.CurrentY) * options.CurrentPositionWeight;
+        score += PolygonGeometry.Distance(candidate.X, candidate.Y, item.AnchorX, item.AnchorY) * options.AnchorDistanceWeight;
         score += CalculateSourceDistancePenalty(candidate, item, options);
         score += CalculateOwnPartContainmentPenalty(candidate, item, options);
         score += CalculateForeignPartOverlapPenalty(item, options, candidatePolygon);
@@ -33,7 +33,7 @@ public sealed class SimpleMarkCostEvaluator : IMarkCostEvaluator
         score += CalculateLeaderCrossingPenalty(candidate, item, placements, options);
 
         if (item.HasLeaderLine)
-            score += Distance(candidate.X, candidate.Y, item.AnchorX, item.AnchorY) * options.LeaderLengthWeight;
+            score += PolygonGeometry.Distance(candidate.X, candidate.Y, item.AnchorX, item.AnchorY) * options.LeaderLengthWeight;
 
         return score;
     }
@@ -125,7 +125,7 @@ public sealed class SimpleMarkCostEvaluator : IMarkCostEvaluator
         if (item.HasLeaderLine || !item.HasSourceCenter || options.SourceDistanceWeight <= 0)
             return 0;
 
-        return Distance(
+        return PolygonGeometry.Distance(
                    candidate.X,
                    candidate.Y,
                    item.SourceCenterX!.Value,
@@ -200,13 +200,7 @@ public sealed class SimpleMarkCostEvaluator : IMarkCostEvaluator
         {
             var hw = item.Width / 2.0;
             var hh = item.Height / 2.0;
-            markPolygon = new[]
-            {
-                new[] { candidate.X - hw, candidate.Y - hh },
-                new[] { candidate.X + hw, candidate.Y - hh },
-                new[] { candidate.X + hw, candidate.Y + hh },
-                new[] { candidate.X - hw, candidate.Y + hh }
-            };
+            markPolygon = PolygonGeometry.CreateRectangle(candidate.X - hw, candidate.Y - hh, candidate.X + hw, candidate.Y + hh);
         }
 
         var count = 0;
@@ -293,13 +287,6 @@ public sealed class SimpleMarkCostEvaluator : IMarkCostEvaluator
         if (value > 0.01) return 1;
         if (value < -0.01) return -1;
         return 0;
-    }
-
-    private static double Distance(double x1, double y1, double x2, double y2)
-    {
-        var dx = x1 - x2;
-        var dy = y1 - y2;
-        return Math.Sqrt((dx * dx) + (dy * dy));
     }
 
     private static IReadOnlyList<double[]>? GetCandidatePolygon(MarkLayoutItem item, MarkCandidate candidate)

@@ -136,7 +136,6 @@ public sealed class DrawDimensionTextBoxesResult
     public List<int> CreatedIds { get; set; } = new();
     public int DimensionCount { get; set; }
     public int SegmentCount { get; set; }
-    public List<string> DebugChildTypes { get; set; } = new();
     public List<DimensionPresentationTextBoxDebugInfo> PresentationTextBoxes { get; set; } = new();
     public List<string> PresentationDiagnostics { get; set; } = new();
 }
@@ -250,6 +249,7 @@ public sealed class RelatedTextCandidateDebugInfo
 public sealed class DeleteDimensionResult
 {
     public bool HasActiveDrawing { get; set; }
+    public bool Found { get; set; }
     public bool Deleted { get; set; }
     public int DimensionId { get; set; }
 }

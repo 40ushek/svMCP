@@ -47,17 +47,7 @@ public sealed class TeklaDrawingPartSolidGeometryApi : IDrawingPartSolidGeometry
         if (activeDrawing == null)
             return Fail(viewId, modelId, "No drawing is currently open.");
 
-        View? view = null;
-        var viewEnumerator = activeDrawing.GetSheet().GetViews();
-        while (viewEnumerator.MoveNext())
-        {
-            if (viewEnumerator.Current is View candidate && candidate.GetIdentifier().ID == viewId)
-            {
-                view = candidate;
-                break;
-            }
-        }
-
+        var view = DrawingViewLookup.Find(activeDrawing, viewId);
         if (view == null)
             return Fail(viewId, modelId, $"View {viewId} not found in active drawing.");
 

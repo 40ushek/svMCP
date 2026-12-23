@@ -7,7 +7,7 @@ namespace TeklaMcpServer.Api.Drawing;
 
 public static partial class DrawingCommandParsers
 {
-    public static SetMarkContentParseResult ParseSetMarkContentRequest(
+    public static CommandParseResult<SetMarkContentRequest> ParseSetMarkContentRequest(
         string? targetIdsCsv,
         string? contentElementsCsv,
         string? fontName,
@@ -15,11 +15,11 @@ public static partial class DrawingCommandParsers
         string? fontHeightRaw)
     {
         if (string.IsNullOrWhiteSpace(targetIdsCsv))
-            return SetMarkContentParseResult.Fail("Missing element IDs (drawing IDs or model IDs)");
+            return CommandParseResult<SetMarkContentRequest>.Fail("Missing element IDs (drawing IDs or model IDs)");
 
         var targetIds = ParseIntList(targetIdsCsv).ToHashSet();
         if (targetIds.Count == 0)
-            return SetMarkContentParseResult.Fail("No valid IDs provided");
+            return CommandParseResult<SetMarkContentRequest>.Fail("No valid IDs provided");
 
         var requestedContentElements = string.IsNullOrWhiteSpace(contentElementsCsv)
             ? new List<string>()
@@ -35,22 +35,22 @@ public static partial class DrawingCommandParsers
         var updateFontHeight = !string.IsNullOrWhiteSpace(fontHeightRaw);
 
         if (!updateContent && !updateFontName && !updateFontColor && !updateFontHeight)
-            return SetMarkContentParseResult.Fail("No changes requested. Provide content elements and/or font attributes.");
+            return CommandParseResult<SetMarkContentRequest>.Fail("No changes requested. Provide content elements and/or font attributes.");
 
         var parsedFontHeight = 0.0;
         if (updateFontHeight &&
-            (!double.TryParse(fontHeightRaw, out parsedFontHeight) || parsedFontHeight <= 0))
+            (!double.TryParse(fontHeightRaw, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out parsedFontHeight) || parsedFontHeight <= 0))
         {
-            return SetMarkContentParseResult.Fail("fontHeight must be a positive number");
+            return CommandParseResult<SetMarkContentRequest>.Fail("fontHeight must be a positive number");
         }
 
         var parsedColor = DrawingColors.Black;
         if (updateFontColor && !Enum.TryParse(fontColorRaw, true, out parsedColor))
         {
-            return SetMarkContentParseResult.Fail("Invalid fontColor. Use DrawingColors enum values, e.g. Black, Red, Blue");
+            return CommandParseResult<SetMarkContentRequest>.Fail("Invalid fontColor. Use DrawingColors enum values, e.g. Black, Red, Blue");
         }
 
-        return SetMarkContentParseResult.Success(new SetMarkContentRequest
+        return CommandParseResult<SetMarkContentRequest>.Success(new SetMarkContentRequest
         {
             TargetIds = targetIds.ToList(),
             RequestedContentElements = requestedContentElements,
@@ -64,7 +64,7 @@ public static partial class DrawingCommandParsers
         });
     }
 
-    public static SetMarkContentParseResult ParseSetMarkContentRequest(string[] args)
+    public static CommandParseResult<SetMarkContentRequest> ParseSetMarkContentRequest(string[] args)
     {
         return ParseSetMarkContentRequest(
             args.Length > 1 ? args[1] : string.Empty,
@@ -91,18 +91,18 @@ public static partial class DrawingCommandParsers
     public static NonNegativeDoubleParseResult ParseResolveMarkOverlapsMargin(string[] args) =>
         ParseOptionalNonNegativeDoubleArg(args, 1, 2.0, "margin");
 
-    public static MoveMarkParseResult ParseMoveMarkRequest(string[] args)
+    public static CommandParseResult<MoveMarkRequest> ParseMoveMarkRequest(string[] args)
     {
         if (args.Length < 4 || !int.TryParse(args[1], out var markId))
-            return MoveMarkParseResult.Fail("Usage: move_mark <markId> <insertionX> <insertionY>");
+            return CommandParseResult<MoveMarkRequest>.Fail("Usage: move_mark <markId> <insertionX> <insertionY>");
 
         if (!double.TryParse(args[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var insertionX))
-            return MoveMarkParseResult.Fail("insertionX must be a number");
+            return CommandParseResult<MoveMarkRequest>.Fail("insertionX must be a number");
 
         if (!double.TryParse(args[3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var insertionY))
-            return MoveMarkParseResult.Fail("insertionY must be a number");
+            return CommandParseResult<MoveMarkRequest>.Fail("insertionY must be a number");
 
-        return MoveMarkParseResult.Success(new MoveMarkRequest
+        return CommandParseResult<MoveMarkRequest>.Success(new MoveMarkRequest
         {
             MarkId = markId,
             InsertionX = insertionX,

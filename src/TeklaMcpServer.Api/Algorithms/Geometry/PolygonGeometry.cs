@@ -112,6 +112,37 @@ public static class PolygonGeometry
             .ToList();
     }
 
+    internal static List<double[]> CreateRectangle(double minX, double minY, double maxX, double maxY)
+        => new()
+        {
+            new[] { minX, minY },
+            new[] { maxX, minY },
+            new[] { maxX, maxY },
+            new[] { minX, maxY }
+        };
+
+    internal static double Distance(double x1, double y1, double x2, double y2)
+    {
+        var dx = x1 - x2;
+        var dy = y1 - y2;
+        return Math.Sqrt((dx * dx) + (dy * dy));
+    }
+
+    internal static double Cross(double ax, double ay, double bx, double by) => (ax * by) - (ay * bx);
+
+    internal static double Dot(double x, double y, double axisX, double axisY) => (x * axisX) + (y * axisY);
+
+    internal static bool TryNormalize(ref double dx, ref double dy)
+    {
+        var length = Math.Sqrt((dx * dx) + (dy * dy));
+        if (length < 0.001)
+            return false;
+
+        dx /= length;
+        dy /= length;
+        return true;
+    }
+
     public static void GetBounds(
         IReadOnlyList<double[]> polygon,
         out double minX,
@@ -339,5 +370,4 @@ public static class PolygonGeometry
 
     private static double Clamp01(double value) => Math.Max(0.0, Math.Min(1.0, value));
 
-    private static double Dot(double x, double y, double axisX, double axisY) => (x * axisX) + (y * axisY);
 }

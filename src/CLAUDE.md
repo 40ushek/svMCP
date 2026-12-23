@@ -9,11 +9,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Build & Run
 
 ```bash
-# Build and deploy everything (TeklaBridge + TeklaMcpServer.Api + TeklaMcpServer)
-dotnet build src/TeklaMcpServer.Host/TeklaMcpServer.Host.csproj -c Release
+# MCP server + bridge (bridge is copied to TeklaMcpServer/bin/<cfg>/net8.0-windows/bridge/)
+dotnet build src/TeklaMcpServer/TeklaMcpServer.csproj -c Release
 
 # Bridge-only rebuild
 dotnet build src/TeklaBridge/TeklaBridge.csproj -c Release
+
+# Tests
+dotnet test src/TeklaMcpServer.Tests/TeklaMcpServer.Tests.csproj
 ```
 
 - Requires .NET 8 SDK, .NET Framework 4.8, and Tekla Structures 2025 (Windows only)
@@ -37,11 +40,11 @@ dotnet build src/TeklaBridge/TeklaBridge.csproj -c Release
 ### Two-process design
 
 ```
-Claude Desktop
+MCP client
     │  stdio (JSON-RPC / MCP)
     ▼
 TeklaMcpServer.exe  (net8.0-windows)
-    │  Process.Start → stdout pipe
+    │  PersistentBridge: one long-lived process, JSON lines over stdin/stdout
     ▼
 TeklaBridge.exe  (net48)
     │  .NET Remoting IPC (TS2021) / Trimble.Remoting MMF (TS2025)
@@ -58,7 +61,7 @@ Tekla Structures 2021 / 2025
 | TS2021 | .NET Remoting, named pipes | `bridge/` next to TeklaMcpServer |
 | TS2025 | Trimble.Remoting, MMF | `C:\TeklaStructures\2025.0\Environments\common\extensions\svMCP\` |
 
-TeklaBridge accepts a command as the first CLI argument, calls Tekla API, and returns JSON to stdout.
+The server starts TeklaBridge once with `--loop` and sends it commands as JSON lines (30 s response timeout; the process is restarted after a failure). For manual checks a command can also be passed as the first CLI argument.
 
 ### Projects
 
@@ -94,11 +97,11 @@ New Tekla logic goes entirely into `TeklaMcpServer.Api/`. TeklaBridge stays as a
 ```
 src/
 ├── TeklaMcpServer.Api/       # ALL Tekla API code (net48) — interfaces, DTOs, implementations
-│   ├── Connection/           # ITeklaConnectionApi, ConnectionInfo
 │   ├── Selection/            # IModelSelectionApi, ModelObjectInfo, TeklaModelSelectionApi
 │   │                         # ISelectionCacheManager, SelectionCacheManager
 │   │                         # SelectionResult, ToolInputSelectionHandler
-│   ├── Drawing/              # IDrawingQueryApi, DrawingInfo
+│   ├── Drawing/              # Views, marks, dimensions, geometry, contexts, command parsers
+│   ├── Algorithms/           # Geometry, mark layout, bin packing (no Tekla drawing calls)
 │   └── Filtering/
 │       ├── Common/           # FilterExpressionParser, FilterTokenizer, FilterAstBuilder, FilterHelper
 │       │                     # FilterNode, GroupNode, SimpleExpressionNode, Token, TokenType, exceptions
@@ -207,7 +210,7 @@ direction = `"-dy,dx,0"` (перпендикуляр к диагонали)
 - `get_drawing_dimensions` сейчас отдаёт line-based read model:
   - set-level: `dimensionType`, `viewId`, `viewType`, `viewScale`, `orientation`, `direction`, `topDirection`, `referenceLine`, `bounds`
   - segment-level: `bounds`, `textBounds`, `dimensionLine`, `leadLineMain`, `leadLineSecond`
-- `TextBounds` пока intentionally conservative: `null`, без fake geometry
+- `textBounds` — оценка по полигону текста; `null`, если построить его не удалось
 - measured value пока не торчит в публичный JSON; compile-spike подтверждён через `StraightDimension.Value.GetUnformattedString()`
 - dimensions arrangement сейчас перепроектируется по эталону `E:\repos\svMCP\dim`
 - `arrange_dimensions` — публичный MCP-инструмент; `get_dimension_arrangement_debug` есть только как команда моста
@@ -337,9 +340,9 @@ Tekla layout table bounds are read from the Presentation Model (`DrawingPresenta
 |---------|---------|---------|
 | `ModelContextProtocol` | 1.0.0 | MCP server SDK |
 | `Microsoft.Extensions.Hosting` | 8.0.0 | DI / hosting |
-| `Tekla.Structures` | 2021.0.0 | Core Tekla API |
-| `Tekla.Structures.Model` | 2021.0.0 | Model manipulation |
-| `Tekla.Structures.Drawing` | 2021.0.0 | Drawing API |
+| `Tekla.Structures` | 2025.0.0 | Core Tekla API |
+| `Tekla.Structures.Model` | 2025.0.0 | Model manipulation |
+| `Tekla.Structures.Drawing` | 2025.0.0 | Drawing API |
 
 ## Diagnostics
 

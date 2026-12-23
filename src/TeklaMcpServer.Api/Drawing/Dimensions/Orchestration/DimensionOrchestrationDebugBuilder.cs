@@ -73,7 +73,7 @@ internal static class DimensionOrchestrationDebugBuilder
         {
             var eligibleCandidates = group.CombineCandidates
                 .Where(static candidate => candidate.IsCombineCandidate && candidate.DimensionIds.Count > 1)
-                .GroupBy(CreateCandidateKey)
+                .GroupBy(DimensionCombineActionPlanner.CreateCandidateKey)
                 .Select(static grouping => grouping.First())
                 .Where(candidate => IsInformationPreservingCombineCandidate(candidate, itemsById))
                 .ToList();
@@ -417,9 +417,4 @@ internal static class DimensionOrchestrationDebugBuilder
         };
     }
 
-    private static string CreateCandidateKey(DimensionCombineCandidateDebugInfo candidate)
-    {
-        var dimensionIds = string.Join(",", candidate.DimensionIds.Distinct().OrderBy(static id => id));
-        return $"{candidate.CombineConnectivityMode}|{dimensionIds}";
-    }
 }

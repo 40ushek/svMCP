@@ -185,18 +185,10 @@ internal static class ForeignPartOverlapAnalyzer
         if (mark.LocalCorners.Count >= 3)
             return PolygonGeometry.Translate(mark.LocalCorners, mark.Cx, mark.Cy);
 
-        var halfWidth = Math.Max(mark.Width, 0.0) * 0.5;
-        var halfHeight = Math.Max(mark.Height, 0.0) * 0.5;
-        if (halfWidth <= 0.0 || halfHeight <= 0.0)
-            return new List<double[]>();
-
-        return new List<double[]>
-        {
-            new[] { mark.Cx - halfWidth, mark.Cy - halfHeight },
-            new[] { mark.Cx + halfWidth, mark.Cy - halfHeight },
-            new[] { mark.Cx + halfWidth, mark.Cy + halfHeight },
-            new[] { mark.Cx - halfWidth, mark.Cy + halfHeight }
-        };
+        // A zero-size mark has no area to overlap.
+        return mark.Width <= 0.0 || mark.Height <= 0.0
+            ? new List<double[]>()
+            : ForceDirectedMarkPlacer.BuildMarkPolygon(mark, mark.Cx, mark.Cy);
     }
 
     private static List<double[]> BuildPartPolygon(PartBbox part)
@@ -207,12 +199,6 @@ internal static class ForeignPartOverlapAnalyzer
         if (part.MaxX <= part.MinX || part.MaxY <= part.MinY)
             return new List<double[]>();
 
-        return new List<double[]>
-        {
-            new[] { part.MinX, part.MinY },
-            new[] { part.MaxX, part.MinY },
-            new[] { part.MaxX, part.MaxY },
-            new[] { part.MinX, part.MaxY }
-        };
+        return PolygonGeometry.CreateRectangle(part.MinX, part.MinY, part.MaxX, part.MaxY);
     }
 }
