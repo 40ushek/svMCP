@@ -10,351 +10,98 @@ public sealed class SimpleMarkCostEvaluatorTests
     [Fact]
     public void EvaluateCandidate_PrefersCandidateCloserToSourceCenter_ForNonLeaderMark()
     {
-        var evaluator = new SimpleMarkCostEvaluator();
-        var item = new MarkLayoutItem
-        {
-            Id = 1,
-            CurrentX = 100,
-            CurrentY = 100,
-            AnchorX = 100,
-            AnchorY = 100,
-            Width = 20,
-            Height = 10,
-            SourceCenterX = 200,
-            SourceCenterY = 100,
-            CanMove = true
-        };
-        var options = new MarkLayoutOptions
-        {
-            CurrentPositionWeight = 0,
-            AnchorDistanceWeight = 0,
-            SourceDistanceWeight = 1.0,
-            CandidatePriorityWeight = 0,
-            CrowdingPenaltyWeight = 0,
-            PreferredSidePenaltyWeight = 0,
-            LeaderLengthWeight = 0,
-            OverlapPenalty = 0
-        };
+        var item = Item(100, 100, 20, 10, sourceCenter: (200, 100));
+        var options = OnlyCost(o => o.SourceDistanceWeight = 1.0);
 
-        var near = evaluator.EvaluateCandidate(item, new MarkCandidate { X = 180, Y = 100 }, new List<MarkLayoutPlacement>(), options);
-        var far = evaluator.EvaluateCandidate(item, new MarkCandidate { X = 120, Y = 100 }, new List<MarkLayoutPlacement>(), options);
-
-        Assert.True(near < far);
+        Assert.True(Cost(item, 180, 100, options) < Cost(item, 120, 100, options));
     }
 
     [Fact]
     public void EvaluateCandidate_IgnoresSourceCenter_ForLeaderLineMark()
     {
-        var evaluator = new SimpleMarkCostEvaluator();
-        var item = new MarkLayoutItem
+        var item = Item(100, 100, 20, 10, sourceCenter: (1000, 1000), leader: true);
+        var options = OnlyCost(o => o.SourceDistanceWeight = 10.0);
+
+        Assert.Equal(Cost(item, 80, 100, options), Cost(item, 120, 100, options), 6);
+    }
+
+    [Fact]
+    public void EvaluateCandidate_PrefersCandidateInsideOwnPartGeometry_ForNonLeaderPartMark()
+    {
+        var item = Item(100, 100, 20, 10, sourceCenter: (100, 100), sourcePartId: 42);
+        var options = OnlyCost(o =>
         {
-            Id = 1,
-            CurrentX = 100,
-            CurrentY = 100,
-            AnchorX = 100,
-            AnchorY = 100,
-            Width = 20,
-            Height = 10,
-            HasLeaderLine = true,
-            SourceCenterX = 1000,
-            SourceCenterY = 1000,
-            CanMove = true
-        };
+            o.SourceOutsideOwnPartPenalty = 100.0;
+            o.PartPolygonsByModelId = MarkSourceResolver.BuildPartPolygons([Part(42, 80, 80, 120, 120)]);
+        });
+
+        Assert.True(Cost(item, 100, 100, options) < Cost(item, 140, 100, options));
+    }
+
+    [Fact]
+    public void EvaluateCandidate_PenalizesCandidateOverlappingForeignPart()
+    {
+        var item = Item(100, 100, 20, 10, sourceCenter: (100, 100), sourcePartId: 42, withCorners: true);
+        var options = OnlyCost(o =>
+        {
+            o.ForeignPartOverlapPenalty = 100.0;
+            o.PartPolygonsByModelId = MarkSourceResolver.BuildPartPolygons(
+                [Part(42, 80, 80, 120, 120), Part(99, 140, 90, 180, 110)]);
+        });
+
+        Assert.True(Cost(item, 100, 100, options) < Cost(item, 150, 100, options));
+    }
+
+    [Fact]
+    public void EvaluateCandidate_PenalizesCandidateWhoseLeaderCrossesAnotherLeader()
+    {
+        var item = Item(100, 100, 10, 10, anchor: (0, 0), leader: true);
+        // The placed mark's leader goes from (0,100) to (100,0).
+        var placed = Placement(2, 0, 100, 10, 10, anchor: (100, 0), leader: true, canMove: false);
+        var options = OnlyCost(o => o.LeaderCrossingPenalty = 500.0);
+
+        var noCross = Cost(item, 100, 0, options, placed);
+        var withCross = Cost(item, 100, 100, options, placed);
+
+        Assert.Equal(500.0, withCross - noCross, 6);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)] // no corners: the plain width and height are used
+    public void EvaluateCandidate_PenalizesCandidateOverlappingFixedBlocker(bool withCorners)
+    {
+        var item = Item(0, 0, 20, 10, withCorners: withCorners);
+        var options = OnlyCost(o =>
+        {
+            o.OverlapPenalty = 1_000_000.0;
+            o.FixedTextBoxPolygons = [Rectangle(80, 45, 120, 55)];
+        });
+
+        Assert.Equal(1_000_000.0, Cost(item, 100, 50, options) - Cost(item, 0, 0, options), 1);
+    }
+
+    private static double Cost(
+        MarkLayoutItem item, double x, double y, MarkLayoutOptions options, params MarkLayoutPlacement[] placed) =>
+        new SimpleMarkCostEvaluator().EvaluateCandidate(
+            item, new MarkCandidate { X = x, Y = y }, new List<MarkLayoutPlacement>(placed), options);
+
+    /// <summary>Options with every cost switched off except the ones <paramref name="enable"/> turns on.</summary>
+    private static MarkLayoutOptions OnlyCost(System.Action<MarkLayoutOptions> enable)
+    {
         var options = new MarkLayoutOptions
         {
             CurrentPositionWeight = 0,
-            AnchorDistanceWeight = 0,
-            SourceDistanceWeight = 10.0,
             CandidatePriorityWeight = 0,
             CrowdingPenaltyWeight = 0,
             PreferredSidePenaltyWeight = 0,
             LeaderLengthWeight = 0,
             OverlapPenalty = 0
         };
-
-        var left = evaluator.EvaluateCandidate(item, new MarkCandidate { X = 80, Y = 100 }, new List<MarkLayoutPlacement>(), options);
-        var right = evaluator.EvaluateCandidate(item, new MarkCandidate { X = 120, Y = 100 }, new List<MarkLayoutPlacement>(), options);
-
-        Assert.Equal(left, right, 6);
+        enable(options);
+        return options;
     }
 
-    [Fact]
-    public void EvaluateCandidate_PrefersCandidateInsideOwnPartGeometry_ForNonLeaderPartMark()
-    {
-        var evaluator = new SimpleMarkCostEvaluator();
-        var item = new MarkLayoutItem
-        {
-            Id = 1,
-            CurrentX = 100,
-            CurrentY = 100,
-            AnchorX = 100,
-            AnchorY = 100,
-            Width = 20,
-            Height = 10,
-            SourceKind = MarkLayoutSourceKind.Part,
-            SourceModelId = 42,
-            SourceCenterX = 100,
-            SourceCenterY = 100,
-            CanMove = true
-        };
-        var viewContext = new DrawingViewContext();
-        viewContext.Parts.Add(new PartInView
-        {
-            Success = true,
-            ModelId = 42,
-            BboxMin = [80.0, 80.0],
-            BboxMax = [120.0, 120.0]
-        });
-
-        var options = new MarkLayoutOptions
-        {
-            CurrentPositionWeight = 0,
-            AnchorDistanceWeight = 0,
-            SourceDistanceWeight = 0,
-            SourceOutsideOwnPartPenalty = 100.0,
-            CandidatePriorityWeight = 0,
-            CrowdingPenaltyWeight = 0,
-            PreferredSidePenaltyWeight = 0,
-            LeaderLengthWeight = 0,
-            OverlapPenalty = 0,
-            PartPolygonsByModelId = MarkSourceResolver.BuildPartPolygons(viewContext.Parts)
-        };
-
-        var inside = evaluator.EvaluateCandidate(item, new MarkCandidate { X = 100, Y = 100 }, new List<MarkLayoutPlacement>(), options);
-        var outside = evaluator.EvaluateCandidate(item, new MarkCandidate { X = 140, Y = 100 }, new List<MarkLayoutPlacement>(), options);
-
-        Assert.True(inside < outside);
-    }
-
-    [Fact]
-    public void EvaluateCandidate_PenalizesCandidateOverlappingForeignPart()
-    {
-        var evaluator = new SimpleMarkCostEvaluator();
-        var item = new MarkLayoutItem
-        {
-            Id = 1,
-            CurrentX = 100,
-            CurrentY = 100,
-            AnchorX = 100,
-            AnchorY = 100,
-            Width = 20,
-            Height = 10,
-            SourceKind = MarkLayoutSourceKind.Part,
-            SourceModelId = 42,
-            SourceCenterX = 100,
-            SourceCenterY = 100,
-            CanMove = true,
-            LocalCorners =
-            {
-                new[] { -10.0, -5.0 },
-                new[] { 10.0, -5.0 },
-                new[] { 10.0, 5.0 },
-                new[] { -10.0, 5.0 }
-            }
-        };
-        var viewContext = new DrawingViewContext();
-        viewContext.Parts.Add(new PartInView
-        {
-            Success = true,
-            ModelId = 42,
-            BboxMin = [80.0, 80.0],
-            BboxMax = [120.0, 120.0]
-        });
-        viewContext.Parts.Add(new PartInView
-        {
-            Success = true,
-            ModelId = 99,
-            BboxMin = [140.0, 90.0],
-            BboxMax = [180.0, 110.0]
-        });
-
-        var options = new MarkLayoutOptions
-        {
-            CurrentPositionWeight = 0,
-            AnchorDistanceWeight = 0,
-            SourceDistanceWeight = 0,
-            SourceOutsideOwnPartPenalty = 0,
-            ForeignPartOverlapPenalty = 100.0,
-            CandidatePriorityWeight = 0,
-            CrowdingPenaltyWeight = 0,
-            PreferredSidePenaltyWeight = 0,
-            LeaderLengthWeight = 0,
-            OverlapPenalty = 0,
-            PartPolygonsByModelId = MarkSourceResolver.BuildPartPolygons(viewContext.Parts)
-        };
-
-        var clear = evaluator.EvaluateCandidate(item, new MarkCandidate { X = 100, Y = 100 }, new List<MarkLayoutPlacement>(), options);
-        var overlappingForeign = evaluator.EvaluateCandidate(item, new MarkCandidate { X = 150, Y = 100 }, new List<MarkLayoutPlacement>(), options);
-
-        Assert.True(clear < overlappingForeign);
-    }
-
-    [Fact]
-    public void EvaluateCandidate_PenalizesCandidateWhoseLeaderCrossesAnotherLeader()
-    {
-        var evaluator = new SimpleMarkCostEvaluator();
-        var item = new MarkLayoutItem
-        {
-            Id = 1,
-            CurrentX = 100,
-            CurrentY = 100,
-            AnchorX = 0,
-            AnchorY = 0,
-            Width = 10,
-            Height = 10,
-            HasLeaderLine = true,
-            CanMove = true
-        };
-
-        // Placed mark: body at (0,100), anchor at (100,0) — its leader goes from (0,100)→(100,0)
-        var crossingPlacement = new MarkLayoutPlacement
-        {
-            Id = 2,
-            X = 0,
-            Y = 100,
-            Width = 10,
-            Height = 10,
-            AnchorX = 100,
-            AnchorY = 0,
-            HasLeaderLine = true,
-            CanMove = false
-        };
-
-        var options = new MarkLayoutOptions
-        {
-            CurrentPositionWeight = 0,
-            AnchorDistanceWeight = 0,
-            SourceDistanceWeight = 0,
-            CandidatePriorityWeight = 0,
-            CrowdingPenaltyWeight = 0,
-            PreferredSidePenaltyWeight = 0,
-            LeaderLengthWeight = 0,
-            OverlapPenalty = 0,
-            LeaderCrossingPenalty = 500.0
-        };
-
-        // Candidate at (100,0): leader goes (100,0)→(0,0) — does NOT cross (0,100)→(100,0)
-        var noCross = evaluator.EvaluateCandidate(
-            item,
-            new MarkCandidate { X = 100, Y = 0 },
-            new List<MarkLayoutPlacement> { crossingPlacement },
-            options);
-
-        // Candidate at (100,100): leader goes (100,100)→(0,0) — CROSSES (0,100)→(100,0)
-        var withCross = evaluator.EvaluateCandidate(
-            item,
-            new MarkCandidate { X = 100, Y = 100 },
-            new List<MarkLayoutPlacement> { crossingPlacement },
-            options);
-
-        Assert.True(noCross < withCross);
-        Assert.Equal(500.0, withCross - noCross, 6);
-    }
-
-    [Fact]
-    public void EvaluateCandidate_PenalizesCandidateOverlappingFixedBlocker()
-    {
-        var evaluator = new SimpleMarkCostEvaluator();
-        var item = new MarkLayoutItem
-        {
-            Id = 1,
-            CurrentX = 0,
-            CurrentY = 0,
-            AnchorX = 0,
-            AnchorY = 0,
-            Width = 20,
-            Height = 10,
-            CanMove = true,
-            LocalCorners =
-            {
-                new[] { -10.0, -5.0 },
-                new[] {  10.0, -5.0 },
-                new[] {  10.0,  5.0 },
-                new[] { -10.0,  5.0 }
-            }
-        };
-
-        // Blocker at x=[80,120], y=[45,55]
-        var blockerPolygon = new List<double[]>
-        {
-            new[] { 80.0,  45.0 },
-            new[] { 120.0, 45.0 },
-            new[] { 120.0, 55.0 },
-            new[] { 80.0,  55.0 }
-        };
-
-        var options = new MarkLayoutOptions
-        {
-            CurrentPositionWeight = 0,
-            AnchorDistanceWeight = 0,
-            SourceDistanceWeight = 0,
-            CandidatePriorityWeight = 0,
-            CrowdingPenaltyWeight = 0,
-            PreferredSidePenaltyWeight = 0,
-            LeaderLengthWeight = 0,
-            OverlapPenalty = 1_000_000.0,
-            FixedTextBoxPolygons = [blockerPolygon]
-        };
-
-        // Candidate at (100, 50) — mark polygon [90,45]..[110,55] overlaps blocker
-        var overlapping = evaluator.EvaluateCandidate(
-            item, new MarkCandidate { X = 100, Y = 50 }, new List<MarkLayoutPlacement>(), options);
-
-        // Candidate at (0, 0) — mark polygon [-10,-5]..[10,5] — no overlap
-        var clear = evaluator.EvaluateCandidate(
-            item, new MarkCandidate { X = 0, Y = 0 }, new List<MarkLayoutPlacement>(), options);
-
-        Assert.True(clear < overlapping);
-        Assert.Equal(1_000_000.0, overlapping - clear, 1);
-    }
-
-    [Fact]
-    public void EvaluateCandidate_PenalizesCandidateOverlappingFixedBlocker_WithoutLocalCorners()
-    {
-        var evaluator = new SimpleMarkCostEvaluator();
-        var item = new MarkLayoutItem
-        {
-            Id = 1,
-            CurrentX = 0,
-            CurrentY = 0,
-            AnchorX = 0,
-            AnchorY = 0,
-            Width = 20,
-            Height = 10,
-            CanMove = true
-            // LocalCorners intentionally empty — AABB fallback path
-        };
-
-        var blockerPolygon = new List<double[]>
-        {
-            new[] { 80.0, 45.0 },
-            new[] { 120.0, 45.0 },
-            new[] { 120.0, 55.0 },
-            new[] { 80.0,  55.0 }
-        };
-
-        var options = new MarkLayoutOptions
-        {
-            CurrentPositionWeight = 0,
-            AnchorDistanceWeight = 0,
-            SourceDistanceWeight = 0,
-            CandidatePriorityWeight = 0,
-            CrowdingPenaltyWeight = 0,
-            PreferredSidePenaltyWeight = 0,
-            LeaderLengthWeight = 0,
-            OverlapPenalty = 1_000_000.0,
-            FixedTextBoxPolygons = [blockerPolygon]
-        };
-
-        // Candidate at (100, 50) — AABB [90,45]..[110,55] overlaps blocker
-        var overlapping = evaluator.EvaluateCandidate(
-            item, new MarkCandidate { X = 100, Y = 50 }, new List<MarkLayoutPlacement>(), options);
-
-        // Candidate at (0, 0) — AABB [-10,-5]..[10,5] — no overlap
-        var clear = evaluator.EvaluateCandidate(
-            item, new MarkCandidate { X = 0, Y = 0 }, new List<MarkLayoutPlacement>(), options);
-
-        Assert.True(clear < overlapping);
-        Assert.Equal(1_000_000.0, overlapping - clear, 1);
-    }
+    private static PartInView Part(int modelId, double minX, double minY, double maxX, double maxY) =>
+        new() { Success = true, ModelId = modelId, BboxMin = [minX, minY], BboxMax = [maxX, maxY] };
 }

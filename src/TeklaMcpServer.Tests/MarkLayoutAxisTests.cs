@@ -1,5 +1,5 @@
-using System.Linq;
 using System.Collections.Generic;
+using System.Linq;
 using TeklaMcpServer.Api.Algorithms.Marks;
 using Xunit;
 
@@ -7,23 +7,14 @@ namespace TeklaMcpServer.Tests;
 
 public sealed class MarkLayoutAxisTests
 {
+    private static readonly SimpleMarkCandidateGenerator Generator = new();
+    private static readonly MarkOverlapResolver Resolver = new();
+
     [Fact]
     public void GenerateCandidates_ForAxisBoundMark_KeepsCandidatesOnAxis()
     {
-        var generator = new SimpleMarkCandidateGenerator();
-        var item = new MarkLayoutItem
-        {
-            Id = 1,
-            CurrentX = 100,
-            CurrentY = 200,
-            Width = 40,
-            Height = 20,
-            HasAxis = true,
-            AxisDx = 0,
-            AxisDy = 1
-        };
-
-        var candidates = generator.GenerateCandidates(item, new MarkLayoutOptions());
+        var candidates = Generator.GenerateCandidates(
+            Item(100, 200, 40, 20, anchor: (0, 0), axis: (0, 1)), new MarkLayoutOptions());
 
         Assert.All(candidates, candidate => Assert.Equal(100, candidate.X, 6));
         Assert.Contains(candidates, candidate => candidate.Y > 200);
@@ -33,22 +24,8 @@ public sealed class MarkLayoutAxisTests
     [Fact]
     public void GenerateCandidates_ForAxisBoundMarkWithDifferentAnchor_UsesCurrentPositionAxis()
     {
-        var generator = new SimpleMarkCandidateGenerator();
-        var item = new MarkLayoutItem
-        {
-            Id = 1,
-            AnchorX = 70,
-            AnchorY = 180,
-            CurrentX = 100,
-            CurrentY = 200,
-            Width = 40,
-            Height = 20,
-            HasAxis = true,
-            AxisDx = 1,
-            AxisDy = 0
-        };
-
-        var candidates = generator.GenerateCandidates(item, new MarkLayoutOptions());
+        var candidates = Generator.GenerateCandidates(
+            Item(100, 200, 40, 20, anchor: (70, 180), axis: (1, 0)), new MarkLayoutOptions());
 
         Assert.All(candidates, candidate => Assert.Equal(200, candidate.Y, 6));
         Assert.Contains(candidates, candidate => candidate.X > 100);
@@ -58,25 +35,9 @@ public sealed class MarkLayoutAxisTests
     [Fact]
     public void GenerateCandidates_ForAxisBoundMark_RespectsAnchorDistanceLimit()
     {
-        var generator = new SimpleMarkCandidateGenerator();
-        var item = new MarkLayoutItem
-        {
-            Id = 1,
-            AnchorX = 90,
-            AnchorY = 200,
-            CurrentX = 100,
-            CurrentY = 200,
-            Width = 40,
-            Height = 20,
-            HasAxis = true,
-            AxisDx = 1,
-            AxisDy = 0
-        };
-
-        var candidates = generator.GenerateCandidates(item, new MarkLayoutOptions
-        {
-            MaxDistanceFromAnchor = 25.0
-        });
+        var candidates = Generator.GenerateCandidates(
+            Item(100, 200, 40, 20, anchor: (90, 200), axis: (1, 0)),
+            new MarkLayoutOptions { MaxDistanceFromAnchor = 25.0 });
 
         Assert.All(candidates, candidate => Assert.Equal(200, candidate.Y, 6));
         Assert.DoesNotContain(candidates, candidate => candidate.X > 100);
@@ -84,39 +45,18 @@ public sealed class MarkLayoutAxisTests
         Assert.Contains(candidates, candidate => candidate.X == 100 && candidate.Y == 200);
     }
 
-    [Fact]
-    public void Resolve_ForParallelAxisMarks_MovesOnlyAlongAxis()
+    [Theory]
+    [InlineData(1, -1)]
+    [InlineData(10, -25)] // axes that are not unit vectors
+    public void Resolve_ForParallelAxisMarks_MovesOnlyAlongAxis(double firstAxisDy, double secondAxisDy)
     {
-        var resolver = new MarkOverlapResolver();
-        var placements = new[]
-        {
-            new MarkLayoutPlacement
-            {
-                Id = 1,
-                X = 100,
-                Y = 100,
-                Width = 40,
-                Height = 80,
-                HasAxis = true,
-                AxisDx = 0,
-                AxisDy = 1,
-                CanMove = true
-            },
-            new MarkLayoutPlacement
-            {
-                Id = 2,
-                X = 100,
-                Y = 130,
-                Width = 40,
-                Height = 80,
-                HasAxis = true,
-                AxisDx = 0,
-                AxisDy = -1,
-                CanMove = true
-            }
-        };
-
-        var resolved = resolver.Resolve(placements, new MarkLayoutOptions { Gap = 2.0 }, out _);
+        var resolved = Resolver.Resolve(
+            [
+                Placement(1, 100, 100, 40, 80, axis: (0, firstAxisDy)),
+                Placement(2, 100, 130, 40, 80, axis: (0, secondAxisDy))
+            ],
+            new MarkLayoutOptions { Gap = 2.0 },
+            out _);
         var a = resolved.Single(x => x.Id == 1);
         var b = resolved.Single(x => x.Id == 2);
 
@@ -124,341 +64,78 @@ public sealed class MarkLayoutAxisTests
         Assert.Equal(100, b.X, 6);
         Assert.True(a.Y < 100);
         Assert.True(b.Y > 130);
-        Assert.Equal(0, resolver.CountOverlaps(resolved));
-    }
-
-    [Fact]
-    public void Resolve_ForUnnormalizedAxisMarks_NormalizesAxesBeforeResolving()
-    {
-        var resolver = new MarkOverlapResolver();
-        var placements = new[]
-        {
-            new MarkLayoutPlacement
-            {
-                Id = 1,
-                X = 100,
-                Y = 100,
-                Width = 40,
-                Height = 80,
-                HasAxis = true,
-                AxisDx = 0,
-                AxisDy = 10,
-                CanMove = true
-            },
-            new MarkLayoutPlacement
-            {
-                Id = 2,
-                X = 100,
-                Y = 130,
-                Width = 40,
-                Height = 80,
-                HasAxis = true,
-                AxisDx = 0,
-                AxisDy = -25,
-                CanMove = true
-            }
-        };
-
-        var resolved = resolver.Resolve(placements, new MarkLayoutOptions { Gap = 2.0 }, out _);
-        var a = resolved.Single(x => x.Id == 1);
-        var b = resolved.Single(x => x.Id == 2);
-
-        Assert.Equal(100, a.X, 6);
-        Assert.Equal(100, b.X, 6);
-        Assert.True(a.Y < 100);
-        Assert.True(b.Y > 130);
-        Assert.Equal(0, resolver.CountOverlaps(resolved));
+        Assert.Equal(0, Resolver.CountOverlaps(resolved));
     }
 
     [Fact]
     public void Resolve_ForOrthogonalAxisMarks_MovesEachAlongOwnAxis()
     {
-        var resolver = new MarkOverlapResolver();
-        var placements = new[]
-        {
-            new MarkLayoutPlacement
-            {
-                Id = 1,
-                X = 100,
-                Y = 100,
-                Width = 120,
-                Height = 40,
-                HasAxis = true,
-                AxisDx = 1,
-                AxisDy = 0,
-                CanMove = true
-            },
-            new MarkLayoutPlacement
-            {
-                Id = 2,
-                X = 120,
-                Y = 120,
-                Width = 40,
-                Height = 120,
-                HasAxis = true,
-                AxisDx = 0,
-                AxisDy = 1,
-                CanMove = true
-            }
-        };
-
-        var resolved = resolver.Resolve(placements, new MarkLayoutOptions { Gap = 2.0 }, out _);
+        var resolved = Resolver.Resolve(OrthogonalAxisMarks(), new MarkLayoutOptions { Gap = 2.0 }, out _);
         var a = resolved.Single(x => x.Id == 1);
         var b = resolved.Single(x => x.Id == 2);
 
         Assert.Equal(100, a.Y, 6);
         Assert.Equal(120, b.X, 6);
         Assert.NotEqual(100, a.X);
-        Assert.Equal(0, resolver.CountOverlaps(resolved));
+        Assert.Equal(0, Resolver.CountOverlaps(resolved));
     }
 
     [Fact]
     public void Resolve_ForOrthogonalAxisMarks_RespectsAnchorDistanceLimit()
     {
-        var resolver = new MarkOverlapResolver();
-        var placements = new[]
-        {
-            new MarkLayoutPlacement
-            {
-                Id = 1,
-                X = 100,
-                Y = 100,
-                Width = 120,
-                Height = 40,
-                AnchorX = 100,
-                AnchorY = 100,
-                HasAxis = true,
-                AxisDx = 1,
-                AxisDy = 0,
-                CanMove = true
-            },
-            new MarkLayoutPlacement
-            {
-                Id = 2,
-                X = 120,
-                Y = 120,
-                Width = 40,
-                Height = 120,
-                AnchorX = 120,
-                AnchorY = 120,
-                HasAxis = true,
-                AxisDx = 0,
-                AxisDy = 1,
-                CanMove = true
-            }
-        };
+        var placements = OrthogonalAxisMarks();
 
-        var resolved = resolver.Resolve(
+        var resolved = Resolver.Resolve(
             placements,
-            new MarkLayoutOptions
-            {
-                Gap = 2.0,
-                MaxDistanceFromAnchor = 10.0,
-                MaxResolverIterations = 1
-            },
+            new MarkLayoutOptions { Gap = 2.0, MaxDistanceFromAnchor = 10.0, MaxResolverIterations = 1 },
             out _);
 
-        foreach (var mark in resolved)
-        {
-            var source = placements.Single(x => x.Id == mark.Id);
-            var dx = mark.X - source.AnchorX;
-            var dy = mark.Y - source.AnchorY;
-            var distance = System.Math.Sqrt((dx * dx) + (dy * dy));
-            Assert.True(distance <= 10.001);
-        }
+        AssertWithinAnchorDistance(placements, resolved, 10.0);
     }
 
-    [Fact]
-    public void Resolve_ForAxisBoundMarksWithDifferentAnchor_StaysOnAxisAndRespectsAnchorLimit()
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(-1, false)]
+    [InlineData(1, true)]
+    public void Resolve_ForAxisBoundMarksWithDifferentAnchor_StaysOnAxisAndRespectsAnchorLimit(
+        double secondAxisDx, bool placedMarks)
     {
-        var resolver = new MarkOverlapResolver();
-        var placements = new[]
-        {
-            new MarkLayoutPlacement
-            {
-                Id = 1,
-                X = 100,
-                Y = 200,
-                Width = 80,
-                Height = 20,
-                AnchorX = 90,
-                AnchorY = 200,
-                HasAxis = true,
-                AxisDx = 1,
-                AxisDy = 0,
-                CanMove = true
-            },
-            new MarkLayoutPlacement
-            {
-                Id = 2,
-                X = 120,
-                Y = 200,
-                Width = 80,
-                Height = 20,
-                AnchorX = 110,
-                AnchorY = 200,
-                HasAxis = true,
-                AxisDx = 1,
-                AxisDy = 0,
-                CanMove = true
-            }
-        };
+        MarkLayoutPlacement[] placements =
+        [
+            Placement(1, 100, 200, 80, 20, anchor: (90, 200), axis: (1, 0)),
+            Placement(2, 120, 200, 80, 20, anchor: (110, 200), axis: (secondAxisDx, 0))
+        ];
+        var options = new MarkLayoutOptions { Gap = 2.0, MaxResolverIterations = 24, MaxDistanceFromAnchor = 40.0 };
 
-        var resolved = resolver.Resolve(
-            placements,
-            new MarkLayoutOptions
-            {
-                Gap = 2.0,
-                MaxResolverIterations = 24,
-                MaxDistanceFromAnchor = 40.0
-            },
-            out _);
+        var resolved = placedMarks
+            ? Resolver.ResolvePlacedMarks(placements, options, out _)
+            : Resolver.Resolve(placements, options, out _);
 
         var first = resolved.Single(x => x.Id == 1);
         var second = resolved.Single(x => x.Id == 2);
-
-        Assert.Equal(0, resolver.CountOverlaps(resolved));
+        Assert.Equal(0, Resolver.CountOverlaps(resolved));
         Assert.Equal(200, first.Y, 6);
         Assert.Equal(200, second.Y, 6);
         Assert.True(first.X < 100);
         Assert.True(second.X > 120);
-
-        foreach (var mark in resolved)
-        {
-            var dx = mark.X - mark.AnchorX;
-            var dy = mark.Y - mark.AnchorY;
-            var distance = System.Math.Sqrt((dx * dx) + (dy * dy));
-            Assert.True(distance <= 40.001);
-        }
-    }
-
-    [Fact]
-    public void Resolve_ForOppositeAxisBoundMarksWithDifferentAnchor_StaysOnAxisAndRespectsAnchorLimit()
-    {
-        var resolver = new MarkOverlapResolver();
-        var placements = new[]
-        {
-            new MarkLayoutPlacement
-            {
-                Id = 1,
-                X = 100,
-                Y = 200,
-                Width = 80,
-                Height = 20,
-                AnchorX = 90,
-                AnchorY = 200,
-                HasAxis = true,
-                AxisDx = 1,
-                AxisDy = 0,
-                CanMove = true
-            },
-            new MarkLayoutPlacement
-            {
-                Id = 2,
-                X = 120,
-                Y = 200,
-                Width = 80,
-                Height = 20,
-                AnchorX = 110,
-                AnchorY = 200,
-                HasAxis = true,
-                AxisDx = -1,
-                AxisDy = 0,
-                CanMove = true
-            }
-        };
-
-        var resolved = resolver.Resolve(
-            placements,
-            new MarkLayoutOptions
-            {
-                Gap = 2.0,
-                MaxResolverIterations = 24,
-                MaxDistanceFromAnchor = 40.0
-            },
-            out _);
-
-        var first = resolved.Single(x => x.Id == 1);
-        var second = resolved.Single(x => x.Id == 2);
-
-        Assert.Equal(0, resolver.CountOverlaps(resolved));
-        Assert.Equal(200, first.Y, 6);
-        Assert.Equal(200, second.Y, 6);
-        Assert.True(first.X < 100);
-        Assert.True(second.X > 120);
-
-        foreach (var mark in resolved)
-        {
-            var dx = mark.X - mark.AnchorX;
-            var dy = mark.Y - mark.AnchorY;
-            var distance = System.Math.Sqrt((dx * dx) + (dy * dy));
-            Assert.True(distance <= 40.001);
-        }
+        AssertWithinAnchorDistance(placements, resolved, 40.0);
     }
 
     [Fact]
     public void CountOverlaps_ForPerpendicularFramesWithoutPolygonIntersection_ReturnsZero()
     {
-        var resolver = new MarkOverlapResolver();
-        var placements = new[]
-        {
-            new MarkLayoutPlacement
-            {
-                Id = 1,
-                X = 1452.8,
-                Y = 4211.03,
-                Width = 111.0,
-                Height = 383.32,
-                LocalCorners = new()
-                {
-                    new[] { -55.5, -191.66 },
-                    new[] { -55.5, 191.66 },
-                    new[] { 55.5, 191.66 },
-                    new[] { 55.5, -191.66 }
-                }
-            },
-            new MarkLayoutPlacement
-            {
-                Id = 2,
-                X = 1407.8,
-                Y = 3833.4,
-                Width = 383.32,
-                Height = 111.0,
-                LocalCorners = new()
-                {
-                    new[] { -191.66, -55.5 },
-                    new[] { 191.66, -55.5 },
-                    new[] { 191.66, 55.5 },
-                    new[] { -191.66, 55.5 }
-                }
-            }
-        };
-
-        Assert.Equal(0, resolver.CountOverlaps(placements));
+        Assert.Equal(0, Resolver.CountOverlaps(
+        [
+            Placement(1, 1452.8, 4211.03, 111.0, 383.32, withCorners: true),
+            Placement(2, 1407.8, 3833.4, 383.32, 111.0, withCorners: true)
+        ]));
     }
 
     [Fact]
     public void ResolvePlacedMarks_MovesOnlyConflictingComponent()
     {
-        var resolver = new MarkOverlapResolver();
-        var placements = new[]
-        {
-            new MarkLayoutPlacement
-            {
-                Id = 1, X = 0, Y = 0, Width = 80, Height = 40, AnchorX = 0, AnchorY = 0, CanMove = true
-            },
-            new MarkLayoutPlacement
-            {
-                Id = 2, X = 20, Y = 0, Width = 80, Height = 40, AnchorX = 20, AnchorY = 0, CanMove = true
-            },
-            new MarkLayoutPlacement
-            {
-                Id = 3, X = 300, Y = 300, Width = 80, Height = 40, AnchorX = 300, AnchorY = 300, CanMove = true
-            }
-        };
-
-        var resolved = resolver.ResolvePlacedMarks(
-            placements,
+        var resolved = Resolver.ResolvePlacedMarks(
+            [Placement(1, 0, 0, 80, 40), Placement(2, 20, 0, 80, 40), Placement(3, 300, 300, 80, 40)],
             new MarkLayoutOptions { Gap = 2.0, MaxResolverIterations = 20 },
             out _);
 
@@ -466,13 +143,9 @@ public sealed class MarkLayoutAxisTests
         var second = resolved.Single(x => x.Id == 2);
         var third = resolved.Single(x => x.Id == 3);
 
-        Assert.Equal(0, resolver.CountOverlaps(resolved));
-        Assert.True(
-            System.Math.Abs(first.X) > 0.01 ||
-            System.Math.Abs(first.Y) > 0.01);
-        Assert.True(
-            System.Math.Abs(second.X - 20) > 0.01 ||
-            System.Math.Abs(second.Y) > 0.01);
+        Assert.Equal(0, Resolver.CountOverlaps(resolved));
+        Assert.True(System.Math.Abs(first.X) > 0.01 || System.Math.Abs(first.Y) > 0.01);
+        Assert.True(System.Math.Abs(second.X - 20) > 0.01 || System.Math.Abs(second.Y) > 0.01);
         Assert.Equal(300, third.X, 6);
         Assert.Equal(300, third.Y, 6);
     }
@@ -480,190 +153,38 @@ public sealed class MarkLayoutAxisTests
     [Fact]
     public void ResolvePlacedMarks_RespectsMaxDistanceFromAnchor()
     {
-        var resolver = new MarkOverlapResolver();
-        var placements = new[]
-        {
-            new MarkLayoutPlacement
-            {
-                Id = 1, X = 0, Y = 0, Width = 120, Height = 40, AnchorX = 0, AnchorY = 0, CanMove = true
-            },
-            new MarkLayoutPlacement
-            {
-                Id = 2, X = 10, Y = 0, Width = 120, Height = 40, AnchorX = 10, AnchorY = 0, CanMove = true
-            }
-        };
+        MarkLayoutPlacement[] placements = [Placement(1, 0, 0, 120, 40), Placement(2, 10, 0, 120, 40)];
 
-        var resolved = resolver.ResolvePlacedMarks(
+        var resolved = Resolver.ResolvePlacedMarks(
             placements,
-            new MarkLayoutOptions
-            {
-                Gap = 2.0,
-                MaxResolverIterations = 20,
-                MaxDistanceFromAnchor = 18.0
-            },
+            new MarkLayoutOptions { Gap = 2.0, MaxResolverIterations = 20, MaxDistanceFromAnchor = 18.0 },
             out _);
 
-        foreach (var mark in resolved)
-        {
-            var dx = mark.X - mark.AnchorX;
-            var dy = mark.Y - mark.AnchorY;
-            var distance = System.Math.Sqrt((dx * dx) + (dy * dy));
-            Assert.True(distance <= 18.001);
-        }
-    }
-
-    [Fact]
-    public void ResolvePlacedMarks_ForAxisBoundMarksWithDifferentAnchor_StaysOnAxisAndRespectsAnchorLimit()
-    {
-        var resolver = new MarkOverlapResolver();
-        var placements = new[]
-        {
-            new MarkLayoutPlacement
-            {
-                Id = 1,
-                X = 100,
-                Y = 200,
-                Width = 80,
-                Height = 20,
-                AnchorX = 90,
-                AnchorY = 200,
-                HasAxis = true,
-                AxisDx = 1,
-                AxisDy = 0,
-                CanMove = true
-            },
-            new MarkLayoutPlacement
-            {
-                Id = 2,
-                X = 120,
-                Y = 200,
-                Width = 80,
-                Height = 20,
-                AnchorX = 110,
-                AnchorY = 200,
-                HasAxis = true,
-                AxisDx = 1,
-                AxisDy = 0,
-                CanMove = true
-            }
-        };
-
-        var resolved = resolver.ResolvePlacedMarks(
-            placements,
-            new MarkLayoutOptions
-            {
-                Gap = 2.0,
-                MaxResolverIterations = 24,
-                MaxDistanceFromAnchor = 40.0
-            },
-            out _);
-
-        var first = resolved.Single(x => x.Id == 1);
-        var second = resolved.Single(x => x.Id == 2);
-
-        Assert.Equal(0, resolver.CountOverlaps(resolved));
-        Assert.Equal(200, first.Y, 6);
-        Assert.Equal(200, second.Y, 6);
-        Assert.True(first.X < 100);
-        Assert.True(second.X > 120);
-
-        foreach (var mark in resolved)
-        {
-            var dx = mark.X - mark.AnchorX;
-            var dy = mark.Y - mark.AnchorY;
-            var distance = System.Math.Sqrt((dx * dx) + (dy * dy));
-            Assert.True(distance <= 40.001);
-        }
+        AssertWithinAnchorDistance(placements, resolved, 18.0);
     }
 
     [Fact]
     public void ResolvePlacedMarks_ForLeaderAndBaselineConflict_PrefersLeaderMovement()
     {
-        var resolver = new MarkOverlapResolver();
-        var placements = new[]
-        {
-            new MarkLayoutPlacement
-            {
-                Id = 1,
-                X = 0,
-                Y = 0,
-                Width = 40,
-                Height = 20,
-                AnchorX = 0,
-                AnchorY = 0,
-                HasLeaderLine = true,
-                CanMove = true
-            },
-            new MarkLayoutPlacement
-            {
-                Id = 2,
-                X = 10,
-                Y = 0,
-                Width = 40,
-                Height = 20,
-                AnchorX = 10,
-                AnchorY = 0,
-                HasLeaderLine = false,
-                HasAxis = true,
-                AxisDx = 0,
-                AxisDy = 1,
-                CanMove = true
-            }
-        };
-
-        var resolved = resolver.ResolvePlacedMarks(
-            placements,
-            new MarkLayoutOptions
-            {
-                Gap = 2.0,
-                MaxResolverIterations = 24,
-                MaxDistanceFromAnchor = 40.0
-            },
+        var resolved = Resolver.ResolvePlacedMarks(
+            [Placement(1, 0, 0, 40, 20, leader: true), Placement(2, 10, 0, 40, 20, axis: (0, 1))],
+            new MarkLayoutOptions { Gap = 2.0, MaxResolverIterations = 24, MaxDistanceFromAnchor = 40.0 },
             out _);
 
         var leader = resolved.Single(x => x.Id == 1);
         var baseline = resolved.Single(x => x.Id == 2);
 
-        var leaderDistance = System.Math.Sqrt(
-            ((leader.X - 0) * (leader.X - 0)) +
-            ((leader.Y - 0) * (leader.Y - 0)));
-        var baselineDistance = System.Math.Sqrt(
-            ((baseline.X - 10) * (baseline.X - 10)) +
-            ((baseline.Y - 0) * (baseline.Y - 0)));
-
-        Assert.True(leaderDistance >= baselineDistance);
+        Assert.True(Distance(leader.X, leader.Y, 0, 0) >= Distance(baseline.X, baseline.Y, 10, 0));
         Assert.Equal(10, baseline.X, 6);
     }
 
     [Fact]
     public void AxisMarkPairSeparation_UsesLocalCornerPolygons()
     {
-        var first = new AxisMarkPairSeparationMark(
-            id: 1,
-            x: 0,
-            y: 0,
-            width: 10,
-            height: 10,
-            hasLeaderLine: false,
-            hasAxis: true,
-            axisDx: 0,
-            axisDy: 1,
-            canMove: true,
-            localCorners: CreateRectangle(-5, -20, 5, 20));
-        var second = new AxisMarkPairSeparationMark(
-            id: 2,
-            x: 0,
-            y: 30,
-            width: 10,
-            height: 10,
-            hasLeaderLine: false,
-            hasAxis: true,
-            axisDx: 0,
-            axisDy: -1,
-            canMove: true,
-            localCorners: CreateRectangle(-5, -20, 5, 20));
+        var corners = Rectangle(-5, -20, 5, 20);
 
-        var handled = AxisMarkPairSeparation.TryCompute(first, second, gap: 2.0, out var result);
+        var handled = AxisMarkPairSeparation.TryCompute(
+            SeparationMark(1, 0, 10, 10, 1, corners), SeparationMark(2, 30, 10, 10, -1, corners), gap: 2.0, out var result);
 
         Assert.True(handled);
         Assert.Equal(AxisMarkPairSeparationMode.ParallelAxes, result.Mode);
@@ -677,32 +198,8 @@ public sealed class MarkLayoutAxisTests
     [Fact]
     public void AxisMarkPairSeparation_FallsBackToAabbWhenLocalCornersAreMissing()
     {
-        var first = new AxisMarkPairSeparationMark(
-            id: 1,
-            x: 0,
-            y: 0,
-            width: 20,
-            height: 40,
-            hasLeaderLine: false,
-            hasAxis: true,
-            axisDx: 0,
-            axisDy: 1,
-            canMove: true,
-            localCorners: []);
-        var second = new AxisMarkPairSeparationMark(
-            id: 2,
-            x: 0,
-            y: 30,
-            width: 20,
-            height: 40,
-            hasLeaderLine: false,
-            hasAxis: true,
-            axisDx: 0,
-            axisDy: -1,
-            canMove: true,
-            localCorners: []);
-
-        var handled = AxisMarkPairSeparation.TryCompute(first, second, gap: 2.0, out var result);
+        var handled = AxisMarkPairSeparation.TryCompute(
+            SeparationMark(1, 0, 20, 40, 1, []), SeparationMark(2, 30, 20, 40, -1, []), gap: 2.0, out var result);
 
         Assert.True(handled);
         Assert.Equal(AxisMarkPairSeparationMode.ParallelAxes, result.Mode);
@@ -712,42 +209,28 @@ public sealed class MarkLayoutAxisTests
     [Fact]
     public void AxisMarkPairSeparation_DoesNotHandleLeaderPairs()
     {
-        var first = new AxisMarkPairSeparationMark(
-            id: 1,
-            x: 0,
-            y: 0,
-            width: 20,
-            height: 40,
-            hasLeaderLine: true,
-            hasAxis: true,
-            axisDx: 0,
-            axisDy: 1,
-            canMove: true,
-            localCorners: []);
-        var second = new AxisMarkPairSeparationMark(
-            id: 2,
-            x: 0,
-            y: 30,
-            width: 20,
-            height: 40,
-            hasLeaderLine: false,
-            hasAxis: true,
-            axisDx: 0,
-            axisDy: -1,
-            canMove: true,
-            localCorners: []);
-
-        var handled = AxisMarkPairSeparation.TryCompute(first, second, gap: 2.0, out _);
-
-        Assert.False(handled);
+        Assert.False(AxisMarkPairSeparation.TryCompute(
+            SeparationMark(1, 0, 20, 40, 1, [], leader: true), SeparationMark(2, 30, 20, 40, -1, []), gap: 2.0, out _));
     }
 
-    private static List<double[]> CreateRectangle(double minX, double minY, double maxX, double maxY) =>
-        new()
+    private static MarkLayoutPlacement[] OrthogonalAxisMarks() =>
+        [Placement(1, 100, 100, 120, 40, axis: (1, 0)), Placement(2, 120, 120, 40, 120, axis: (0, 1))];
+
+    private static AxisMarkPairSeparationMark SeparationMark(
+        int id, double y, double width, double height, double axisDy, List<double[]> corners, bool leader = false) =>
+        new(id, x: 0, y, width, height, hasLeaderLine: leader, hasAxis: true, axisDx: 0, axisDy, canMove: true, corners);
+
+    private static double Distance(double x, double y, double toX, double toY) =>
+        System.Math.Sqrt(((x - toX) * (x - toX)) + ((y - toY) * (y - toY)));
+
+    private static void AssertWithinAnchorDistance(
+        IReadOnlyList<MarkLayoutPlacement> placements, IReadOnlyList<MarkLayoutPlacement> resolved, double limit)
+    {
+        Assert.Equal(placements.Count, resolved.Count);
+        Assert.All(resolved, mark =>
         {
-            new[] { minX, minY },
-            new[] { maxX, minY },
-            new[] { maxX, maxY },
-            new[] { minX, maxY }
-        };
+            var source = placements.Single(x => x.Id == mark.Id);
+            Assert.True(Distance(mark.X, mark.Y, source.AnchorX, source.AnchorY) <= limit + 0.001);
+        });
+    }
 }

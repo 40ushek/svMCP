@@ -145,8 +145,6 @@ Already present:
 - `DrawingViewContext`
 - `DrawingViewContextBuilder`
 - `DrawingLayoutScorer`
-- `DrawingCaseCaptureService`
-- `DrawingCaseSnapshotWriter`
 - `ViewTopologyGraph`
 - `ViewPlacementValidator`
 - `DrawingProjectionAlignmentService`
@@ -576,7 +574,7 @@ reserved overlaps, с минимальными view overlaps и приемлем
 - `Other` views оставить в текущем free-view path до отдельного решения.
 
 **Шаг 5 — SelectBest + один финальный apply.**
-`SelectBest(candidates)` → `DrawingLayoutCandidateTeklaApplyAdapter` для
+`SelectBest(candidates)` → `DrawingLayoutApply` для
 победителя → один финальный placement `CommitChanges()`.
 
 Осталось:
@@ -1091,7 +1089,7 @@ sealed class ViewPlacementService
 
   `FitsMaxRects` (#10) и `FitsMaxRectsOrdered` (#11) — чистые bool-пробники.
   `ViewPlacementService.CanFit` сейчас: только `BestAreaFit`, один порядок.
-  `CheckRelaxedMaxRectsFit` перебирает 3 heuristic × 4 order = 12 попыток.
+  Проба `CheckRelaxedMaxRectsFit` (12 попыток) писала только в журнал и удалена.
   Для полной замены нужна расширенная перегрузка `CanFit(heuristic, items)` или
   отдельный helper. Текущий `CanFit` не покрывает этот use-case — расширять
   сервис перед пониманием, нужен ли multi-heuristic в сервисе вообще, не стоит.

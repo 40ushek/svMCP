@@ -119,28 +119,18 @@ public sealed class DimensionGroupFactoryTests
         Assert.Equal("Horizontal", item.DimensionType);
     }
 
-    [Fact]
-    public void BuildItems_MapsFreeGeometryToFreeWhenSourceIsPart()
+    [Theory]
+    [InlineData((int)DimensionSourceKind.Part)]
+    [InlineData((int)DimensionSourceKind.Grid)]
+    public void BuildItems_MapsFreeGeometryToFreeForAnySource(int source)
     {
+        var sourceKind = (DimensionSourceKind)source;
         var item = Assert.Single(DimensionGroupFactory.BuildItems(
         [
-            CreateDimension(1, 10, "FrontView", "Relative", "angled", 40, 0.866, 0.5, -1, 0.5, -0.866, 0, 100, 5, 8, 105, 12)
+            CreateDimension(1, 10, "FrontView", "Relative", "angled", 40, 0.866, 0.5, -1, 0.5, -0.866, 0, 100, 5, 8, 105, 12, 0.0, sourceKind)
         ]));
 
-        Assert.Equal(DimensionSourceKind.Part, item.SourceKind);
-        Assert.Equal(DimensionGeometryKind.Free, item.GeometryKind);
-        Assert.Equal(DimensionType.Free, item.DomainDimensionType);
-    }
-
-    [Fact]
-    public void BuildItems_MapsFreeGeometryToFreeWhenSourceIsGrid()
-    {
-        var item = Assert.Single(DimensionGroupFactory.BuildItems(
-        [
-            CreateDimension(1, 10, "FrontView", "Relative", "angled", 40, 0.866, 0.5, -1, 0.5, -0.866, 0, 100, 5, 8, 105, 12, 0.0, DimensionSourceKind.Grid)
-        ]));
-
-        Assert.Equal(DimensionSourceKind.Grid, item.SourceKind);
+        Assert.Equal(sourceKind, item.SourceKind);
         Assert.Equal(DimensionGeometryKind.Free, item.GeometryKind);
         Assert.Equal(DimensionType.Free, item.DomainDimensionType);
     }
@@ -198,46 +188,7 @@ public sealed class DimensionGroupFactoryTests
     public void BuildGroups_SplitsSingleSetIntoLineLevelMembers()
     {
         var dimension = CreateDimension(1, 10, "FrontView", "Horizontal", "horizontal", 40, 1, 0, -1, 0, -1, 0, 100, 0, 0, 100, 5);
-        dimension.Segments.Add(new DimensionSegmentInfo
-        {
-            Id = 1002,
-            StartX = 0,
-            StartY = 20,
-            EndX = 100,
-            EndY = 20,
-            Distance = 40,
-            DirectionX = 1,
-            DirectionY = 0,
-            TopDirection = -1,
-            DimensionLine = new DrawingLineInfo
-            {
-                StartX = 0,
-                StartY = 60,
-                EndX = 100,
-                EndY = 60
-            },
-            LeadLineMain = new DrawingLineInfo
-            {
-                StartX = 0,
-                StartY = 20,
-                EndX = 0,
-                EndY = 60
-            },
-            LeadLineSecond = new DrawingLineInfo
-            {
-                StartX = 100,
-                StartY = 20,
-                EndX = 100,
-                EndY = 60
-            },
-            Bounds = new DrawingBoundsInfo
-            {
-                MinX = 0,
-                MinY = 60,
-                MaxX = 100,
-                MaxY = 60
-            }
-        });
+        dimension.Segments.Add(HorizontalSegment(1002, 0, 100, lineY: 60, y: 20));
 
         var groups = DimensionGroupFactory.BuildGroups([dimension]);
 
@@ -249,190 +200,62 @@ public sealed class DimensionGroupFactoryTests
     [Fact]
     public void BuildGroups_MergesChainSegmentsThatShareMeasuredPoint()
     {
-        var first = CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        var second = CreateDimension(2, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 100, 220, 100, 0, 220, 5);
+        var first = CreateHorizontal(1, 0, 100);
+        var second = CreateHorizontal(2, 100, 220);
+        second.Segments[0].LeadLineMain = Line(100, 0, 100, 55);
+        second.Segments[0].LeadLineSecond = Line(220, 0, 220, 55);
 
-        first.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = 40 };
-        first.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = 40 };
-        second.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = 55 };
-        second.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 220, StartY = 0, EndX = 220, EndY = 55 };
-
-        var groups = DimensionGroupFactory.BuildGroups([first, second]);
-
-        var group = Assert.Single(groups);
-        Assert.Equal(2, group.Members.Count);
+        AssertOneGroup([first, second], members: 2);
     }
 
     [Fact]
-    public void BuildGroups_MergesTransitiveChainOfSegments()
-    {
-        var first = CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        var second = CreateDimension(2, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 100, 220, 100, 0, 220, 5);
-        var third = CreateDimension(3, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 220, 360, 220, 0, 360, 5);
-
-        var groups = DimensionGroupFactory.BuildGroups([first, second, third]);
-
-        var group = Assert.Single(groups);
-        Assert.Equal(3, group.Members.Count);
-    }
+    public void BuildGroups_MergesTransitiveChainOfSegments() =>
+        AssertOneGroup([CreateHorizontal(1, 0, 100), CreateHorizontal(2, 100, 220), CreateHorizontal(3, 220, 360)], members: 3);
 
     [Fact]
     public void BuildGroups_DoesNotMergeSharedPointAcrossDifferentLineBands()
     {
-        var first = CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        var second = CreateDimension(2, 10, "FrontView", "Relative", "horizontal", 60, 1, 0, -1, 0, -1, 0, 100, 220, 100, 0, 220, 5);
-
-        first.ReferenceLine = new DrawingLineInfo { StartX = 0, StartY = -1400, EndX = 100, EndY = -1400 };
-        first.Segments[0].DimensionLine = first.ReferenceLine;
-        first.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = -1400 };
-        first.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = -1400 };
-
-        second.ReferenceLine = new DrawingLineInfo { StartX = 100, StartY = -2000, EndX = 220, EndY = -2000 };
-        second.Segments[0].DimensionLine = second.ReferenceLine;
-        second.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = -2000 };
-        second.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 220, StartY = 0, EndX = 220, EndY = -2000 };
-
-        var groups = DimensionGroupFactory.BuildGroups([first, second]);
+        var groups = DimensionGroupFactory.BuildGroups(
+            [CreateHorizontal(1, 0, 100, lineY: -1400), CreateHorizontal(2, 100, 220, lineY: -2000, distance: 60)]);
 
         Assert.Equal(2, groups.Count);
     }
 
-    [Fact]
-    public void BuildGroups_MergesSharedPointAcrossLocalBandStepWithinSameDimension()
+    [Theory]
+    [InlineData(-1500, 1)]
+    [InlineData(-2000, 2)]
+    public void BuildGroups_MergesSharedPointWithinSameDimensionOnlyAcrossLocalBandStep(double secondLineY, int expectedGroups)
     {
-        var dimension = CreateDimension(1, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        var secondSegment = new DimensionSegmentInfo
-        {
-            Id = 1002,
-            StartX = 100,
-            StartY = 0,
-            EndX = 220,
-            EndY = 0,
-            Distance = 40,
-            DirectionX = 1,
-            DirectionY = 0,
-            TopDirection = -1,
-            DimensionLine = new DrawingLineInfo
-            {
-                StartX = 100,
-                StartY = -1500,
-                EndX = 220,
-                EndY = -1500
-            },
-            LeadLineMain = new DrawingLineInfo
-            {
-                StartX = 100,
-                StartY = 0,
-                EndX = 100,
-                EndY = -1500
-            },
-            LeadLineSecond = new DrawingLineInfo
-            {
-                StartX = 220,
-                StartY = 0,
-                EndX = 220,
-                EndY = -1500
-            },
-            Bounds = new DrawingBoundsInfo
-            {
-                MinX = 100,
-                MinY = -1500,
-                MaxX = 220,
-                MaxY = -1500
-            }
-        };
-
-        dimension.ReferenceLine = new DrawingLineInfo { StartX = 0, StartY = -1440, EndX = 100, EndY = -1440 };
-        dimension.Segments[0].DimensionLine = dimension.ReferenceLine;
-        dimension.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = -1440 };
-        dimension.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = -1440 };
-        dimension.Segments.Add(secondSegment);
+        var dimension = CreateHorizontal(1, 0, 100, lineY: -1440);
+        dimension.Segments.Add(HorizontalSegment(1002, 100, 220, secondLineY));
 
         var groups = DimensionGroupFactory.BuildGroups([dimension]);
 
-        var group = Assert.Single(groups);
-        Assert.Equal(2, group.Members.Count);
-    }
-
-    [Fact]
-    public void BuildGroups_DoesNotMergeSharedPointAcrossFarBandStepWithinSameDimension()
-    {
-        var dimension = CreateDimension(1, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        var secondSegment = new DimensionSegmentInfo
-        {
-            Id = 1002,
-            StartX = 100,
-            StartY = 0,
-            EndX = 220,
-            EndY = 0,
-            Distance = 40,
-            DirectionX = 1,
-            DirectionY = 0,
-            TopDirection = -1,
-            DimensionLine = new DrawingLineInfo
-            {
-                StartX = 100,
-                StartY = -2000,
-                EndX = 220,
-                EndY = -2000
-            },
-            LeadLineMain = new DrawingLineInfo
-            {
-                StartX = 100,
-                StartY = 0,
-                EndX = 100,
-                EndY = -2000
-            },
-            LeadLineSecond = new DrawingLineInfo
-            {
-                StartX = 220,
-                StartY = 0,
-                EndX = 220,
-                EndY = -2000
-            },
-            Bounds = new DrawingBoundsInfo
-            {
-                MinX = 100,
-                MinY = -2000,
-                MaxX = 220,
-                MaxY = -2000
-            }
-        };
-
-        dimension.ReferenceLine = new DrawingLineInfo { StartX = 0, StartY = -1440, EndX = 100, EndY = -1440 };
-        dimension.Segments[0].DimensionLine = dimension.ReferenceLine;
-        dimension.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = -1440 };
-        dimension.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = -1440 };
-        dimension.Segments.Add(secondSegment);
-
-        var groups = DimensionGroupFactory.BuildGroups([dimension]);
-
-        Assert.Equal(2, groups.Count);
+        Assert.Equal(expectedGroups, groups.Count);
+        Assert.Equal(2, groups.Sum(group => group.Members.Count));
     }
 
     [Fact]
     public void BuildGroups_MergesNearbySegmentsOnSameLineBandWithinSameDimension()
     {
         var dimension = CreateDimension(1, 10, "FrontView", "RelativeAndAbsolute", "vertical", 40, 0, 1, 1, -1, 0, 0, 0, 0, 0, 10, 60);
-        dimension.Segments.Clear();
         dimension.MeasuredPoints =
         [
-            new DrawingPointInfo { X = 0, Y = 1172.5, Order = 0 },
-            new DrawingPointInfo { X = 0, Y = 1112.5, Order = 1 },
-            new DrawingPointInfo { X = 3250, Y = 1052.5, Order = 2 },
-            new DrawingPointInfo { X = 0, Y = 912.5, Order = 3 },
-            new DrawingPointInfo { X = 0, Y = 838.5, Order = 4 },
-            new DrawingPointInfo { X = 0, Y = -1172.5, Order = 5 }
+            Point(0, 1172.5, 0),
+            Point(0, 1112.5, 1),
+            Point(3250, 1052.5, 2),
+            Point(0, 912.5, 3),
+            Point(0, 838.5, 4),
+            Point(0, -1172.5, 5)
+        ];
+        dimension.Segments =
+        [
+            CreateVerticalSegment(1001, 0, -1172.5, 0, 838.5, -200),
+            CreateVerticalSegment(1002, 0, 912.5, 3250, 1052.5, -200),
+            CreateVerticalSegment(1003, 0, 1112.5, 0, 1172.5, -200)
         ];
 
-        dimension.Segments.Add(CreateVerticalSegment(1001, 0, -1172.5, 0, 838.5, -200));
-        dimension.Segments.Add(CreateVerticalSegment(1002, 0, 912.5, 3250, 1052.5, -200));
-        dimension.Segments.Add(CreateVerticalSegment(1003, 0, 1112.5, 0, 1172.5, -200));
-
-        var groups = DimensionGroupFactory.BuildGroups([dimension]);
-
-        var group = Assert.Single(groups);
-        var member = Assert.Single(group.Members);
+        var member = Assert.Single(AssertOneGroup([dimension], members: 1).Members);
         Assert.Equal(0, member.StartX, 3);
         Assert.Equal(1172.5, member.StartY, 3);
         Assert.Equal(0, member.EndX, 3);
@@ -442,65 +265,8 @@ public sealed class DimensionGroupFactoryTests
     [Fact]
     public void BuildGroups_UsesMeasuredPointOrderForSameDimensionBandTransition()
     {
-        var dimension = CreateDimension(1, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        dimension.MeasuredPoints =
-        [
-            new DrawingPointInfo { X = 0, Y = 0, Order = 0 },
-            new DrawingPointInfo { X = 100, Y = 0, Order = 1 },
-            new DrawingPointInfo { X = 220, Y = 0, Order = 2 }
-        ];
+        var member = Assert.Single(AssertOneGroup([CreateSteppedChain()], members: 1).Members);
 
-        var secondSegment = new DimensionSegmentInfo
-        {
-            Id = 1002,
-            StartX = 100,
-            StartY = 0,
-            EndX = 220,
-            EndY = 0,
-            Distance = 40,
-            DirectionX = 1,
-            DirectionY = 0,
-            TopDirection = -1,
-            DimensionLine = new DrawingLineInfo
-            {
-                StartX = 100,
-                StartY = -1500,
-                EndX = 220,
-                EndY = -1500
-            },
-            LeadLineMain = new DrawingLineInfo
-            {
-                StartX = 100,
-                StartY = 0,
-                EndX = 100,
-                EndY = -1500
-            },
-            LeadLineSecond = new DrawingLineInfo
-            {
-                StartX = 220,
-                StartY = 0,
-                EndX = 220,
-                EndY = -1500
-            },
-            Bounds = new DrawingBoundsInfo
-            {
-                MinX = 100,
-                MinY = -1500,
-                MaxX = 220,
-                MaxY = -1500
-            }
-        };
-
-        dimension.ReferenceLine = new DrawingLineInfo { StartX = 0, StartY = -1440, EndX = 100, EndY = -1440 };
-        dimension.Segments[0].DimensionLine = dimension.ReferenceLine;
-        dimension.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = -1440 };
-        dimension.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = -1440 };
-        dimension.Segments.Add(secondSegment);
-
-        var groups = DimensionGroupFactory.BuildGroups([dimension]);
-
-        var group = Assert.Single(groups);
-        var member = Assert.Single(group.Members);
         Assert.Equal(0, member.StartX, 3);
         Assert.Equal(0, member.StartY, 3);
         Assert.Equal(220, member.EndX, 3);
@@ -510,442 +276,160 @@ public sealed class DimensionGroupFactoryTests
     [Fact]
     public void BuildGroups_EliminatesSimpleItemCoveredByMoreInformativeChain()
     {
-        var chain = CreateDimension(1, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        chain.MeasuredPoints =
-        [
-            new DrawingPointInfo { X = 0, Y = 0, Order = 0 },
-            new DrawingPointInfo { X = 100, Y = 0, Order = 1 },
-            new DrawingPointInfo { X = 220, Y = 0, Order = 2 }
-        ];
-        chain.ReferenceLine = new DrawingLineInfo { StartX = 0, StartY = -1440, EndX = 100, EndY = -1440 };
-        chain.Segments[0].DimensionLine = chain.ReferenceLine;
-        chain.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = -1440 };
-        chain.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = -1440 };
-        chain.Segments.Add(new DimensionSegmentInfo
-        {
-            Id = 1002,
-            StartX = 100,
-            StartY = 0,
-            EndX = 220,
-            EndY = 0,
-            Distance = 40,
-            DirectionX = 1,
-            DirectionY = 0,
-            TopDirection = -1,
-            DimensionLine = new DrawingLineInfo
-            {
-                StartX = 100,
-                StartY = -1500,
-                EndX = 220,
-                EndY = -1500
-            },
-            LeadLineMain = new DrawingLineInfo
-            {
-                StartX = 100,
-                StartY = 0,
-                EndX = 100,
-                EndY = -1500
-            },
-            LeadLineSecond = new DrawingLineInfo
-            {
-                StartX = 220,
-                StartY = 0,
-                EndX = 220,
-                EndY = -1500
-            },
-            Bounds = new DrawingBoundsInfo
-            {
-                MinX = 100,
-                MinY = -1500,
-                MaxX = 220,
-                MaxY = -1500
-            }
-        });
-
-        var overall = CreateDimension(2, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 220, 0, 0, 220, 5);
-        overall.MeasuredPoints =
-        [
-            new DrawingPointInfo { X = 0, Y = 0, Order = 0 },
-            new DrawingPointInfo { X = 220, Y = 0, Order = 1 }
-        ];
-        overall.ReferenceLine = new DrawingLineInfo { StartX = 0, StartY = -1440, EndX = 220, EndY = -1440 };
-        overall.Segments[0].DimensionLine = overall.ReferenceLine;
-        overall.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = -1440 };
-        overall.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 220, StartY = 0, EndX = 220, EndY = -1440 };
+        var chain = CreateSteppedChain();
+        var overall = CreateHorizontal(2, 0, 220, lineY: -1440);
+        overall.MeasuredPoints = [Point(0, 0, 0), Point(220, 0, 1)];
 
         // A plain read (dimensions, contexts) asks for no reduction and keeps the overall.
         Assert.Equal(new[] { 1, 2 }, DimensionGroupFactory.BuildGroups([chain, overall], reductionPolicy: DimensionReductionPolicy.None)
             .SelectMany(group => group.DimensionList).Select(item => item.DimensionId).Distinct().OrderBy(id => id));
 
-        var groups = DimensionGroupFactory.BuildGroups([chain, overall]);
-
-        var group = Assert.Single(groups);
-        var member = Assert.Single(group.Members);
+        var member = Assert.Single(AssertOneGroup([chain, overall], members: 1).Members);
         Assert.Equal(1, member.DimensionId);
         Assert.Equal(3, member.PointList.Count);
     }
 
     [Fact]
-    public void BuildGroups_DoesNotEliminateDistinctNeighbourItems()
-    {
-        var first = CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        var second = CreateDimension(2, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 100, 220, 100, 0, 220, 5);
-
-        first.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = 40 };
-        first.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = 40 };
-        second.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = 40 };
-        second.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 220, StartY = 0, EndX = 220, EndY = 40 };
-
-        var groups = DimensionGroupFactory.BuildGroups([first, second]);
-
-        var group = Assert.Single(groups);
-        Assert.Equal(2, group.Members.Count);
-    }
+    public void BuildGroups_DoesNotEliminateDistinctNeighbourItems() =>
+        AssertOneGroup([CreateHorizontal(1, 0, 100), CreateHorizontal(2, 100, 220)], members: 2);
 
     [Fact]
     public void BuildGroups_EliminatesEquivalentSimpleDuplicateItems()
     {
-        var first = CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        var duplicate = CreateDimension(2, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
+        var group = AssertOneGroup([CreateHorizontal(1, 0, 100), CreateHorizontal(2, 0, 100)], members: 1);
 
-        first.ReferenceLine = new DrawingLineInfo { StartX = 0, StartY = 40, EndX = 100, EndY = 40 };
-        first.Segments[0].DimensionLine = first.ReferenceLine;
-        first.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = 40 };
-        first.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = 40 };
-
-        duplicate.ReferenceLine = new DrawingLineInfo { StartX = 0, StartY = 40, EndX = 100, EndY = 40 };
-        duplicate.Segments[0].DimensionLine = duplicate.ReferenceLine;
-        duplicate.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = 40 };
-        duplicate.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = 40 };
-
-        var groups = DimensionGroupFactory.BuildGroups([first, duplicate]);
-
-        var group = Assert.Single(groups);
-        var member = Assert.Single(group.Members);
-        Assert.Equal(1, member.DimensionId);
+        Assert.Equal(1, group.Members[0].DimensionId);
         Assert.Equal(2, group.RawItemCount);
         Assert.Equal(1, group.ReducedItemCount);
     }
 
     [Fact]
-    public void BuildGroups_DoesNotEliminateEquivalentSimpleItemsOnDifferentMeasuredLines()
-    {
-        var first = CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        var shifted = CreateDimension(2, 10, "FrontView", "Absolute", "horizontal", 20, 1, 0, -1, 0, -1, 20, 0, 100, 0, 20, 100, 25);
-
-        first.ReferenceLine = new DrawingLineInfo { StartX = 0, StartY = 40, EndX = 100, EndY = 40 };
-        first.Segments[0].DimensionLine = first.ReferenceLine;
-        first.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = 40 };
-        first.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = 40 };
-
-        shifted.ReferenceLine = new DrawingLineInfo { StartX = 0, StartY = 40, EndX = 100, EndY = 40 };
-        shifted.Segments[0].DimensionLine = shifted.ReferenceLine;
-        shifted.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 20, EndX = 0, EndY = 40 };
-        shifted.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 20, EndX = 100, EndY = 40 };
-
-        var groups = DimensionGroupFactory.BuildGroups(
-            [first, shifted],
-            reductionPolicy: new DimensionReductionPolicy
-            {
-                EnableRepresentativeSelection = false
-            });
-
-        var group = Assert.Single(groups);
-        Assert.Equal(2, group.Members.Count);
-    }
+    public void BuildGroups_DoesNotEliminateEquivalentSimpleItemsOnDifferentMeasuredLines() =>
+        AssertOneGroup(
+            [CreateHorizontal(1, 0, 100), CreateHorizontal(2, 0, 100, y: 20, distance: 20)],
+            members: 2,
+            new DimensionReductionPolicy { EnableRepresentativeSelection = false });
 
     [Fact]
-    public void BuildGroups_CanDisableEquivalentSimpleReductionViaPolicy()
-    {
-        var first = CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        var duplicate = CreateDimension(2, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-
-        first.ReferenceLine = new DrawingLineInfo { StartX = 0, StartY = 40, EndX = 100, EndY = 40 };
-        first.Segments[0].DimensionLine = first.ReferenceLine;
-        first.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = 40 };
-        first.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = 40 };
-
-        duplicate.ReferenceLine = new DrawingLineInfo { StartX = 0, StartY = 40, EndX = 100, EndY = 40 };
-        duplicate.Segments[0].DimensionLine = duplicate.ReferenceLine;
-        duplicate.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = 40 };
-        duplicate.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = 40 };
-
-        var groups = DimensionGroupFactory.BuildGroups(
-            [first, duplicate],
-            reductionPolicy: new DimensionReductionPolicy
+    public void BuildGroups_CanDisableEquivalentSimpleReductionViaPolicy() =>
+        AssertOneGroup(
+            [CreateHorizontal(1, 0, 100), CreateHorizontal(2, 0, 100)],
+            members: 2,
+            new DimensionReductionPolicy
             {
                 EnableEquivalentSimpleReduction = false,
                 EnableRepresentativeSelection = false,
                 EnableCoverageReduction = false
             });
 
-        var group = Assert.Single(groups);
-        Assert.Equal(2, group.Members.Count);
-    }
-
     [Fact]
     public void BuildGroups_DoesNotEliminateCoveredItemOnDifferentMeasuredLine()
     {
-        var chain = CreateDimension(1, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        chain.MeasuredPoints =
-        [
-            new DrawingPointInfo { X = 0, Y = 0, Order = 0 },
-            new DrawingPointInfo { X = 100, Y = 0, Order = 1 },
-            new DrawingPointInfo { X = 220, Y = 0, Order = 2 }
-        ];
-        chain.ReferenceLine = new DrawingLineInfo { StartX = 0, StartY = -1440, EndX = 220, EndY = -1440 };
-        chain.Segments[0].DimensionLine = chain.ReferenceLine;
-        chain.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = -1440 };
-        chain.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = -1440 };
-        chain.Segments.Add(new DimensionSegmentInfo
-        {
-            Id = 1002,
-            StartX = 100,
-            StartY = 0,
-            EndX = 220,
-            EndY = 0,
-            Distance = 40,
-            DirectionX = 1,
-            DirectionY = 0,
-            TopDirection = -1,
-            DimensionLine = new DrawingLineInfo
-            {
-                StartX = 100,
-                StartY = -1500,
-                EndX = 220,
-                EndY = -1500
-            },
-            LeadLineMain = new DrawingLineInfo
-            {
-                StartX = 100,
-                StartY = 0,
-                EndX = 100,
-                EndY = -1500
-            },
-            LeadLineSecond = new DrawingLineInfo
-            {
-                StartX = 220,
-                StartY = 0,
-                EndX = 220,
-                EndY = -1500
-            },
-            Bounds = new DrawingBoundsInfo
-            {
-                MinX = 100,
-                MinY = -1500,
-                MaxX = 220,
-                MaxY = -1500
-            }
-        });
+        var shiftedOverall = CreateHorizontal(2, 0, 220, lineY: -1440, y: 20, distance: 1460);
+        shiftedOverall.MeasuredPoints = [Point(0, 20, 0), Point(220, 20, 1)];
 
-        var shiftedOverall = CreateDimension(2, 10, "FrontView", "Relative", "horizontal", 1460, 1, 0, -1, 0, -1, 20, 0, 220, 0, 20, 220, 25);
-        shiftedOverall.MeasuredPoints =
-        [
-            new DrawingPointInfo { X = 0, Y = 20, Order = 0 },
-            new DrawingPointInfo { X = 220, Y = 20, Order = 1 }
-        ];
-        shiftedOverall.ReferenceLine = new DrawingLineInfo { StartX = 0, StartY = -1440, EndX = 220, EndY = -1440 };
-        shiftedOverall.Segments[0].DimensionLine = shiftedOverall.ReferenceLine;
-        shiftedOverall.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 20, EndX = 0, EndY = -1440 };
-        shiftedOverall.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 220, StartY = 20, EndX = 220, EndY = -1440 };
-
-        var groups = DimensionGroupFactory.BuildGroups(
-            [chain, shiftedOverall],
-            reductionPolicy: new DimensionReductionPolicy
-            {
-                EnableRepresentativeSelection = false
-            });
-
-        var group = Assert.Single(groups);
-        Assert.Equal(2, group.Members.Count);
+        AssertOneGroup(
+            [CreateSteppedChain(), shiftedOverall],
+            members: 2,
+            new DimensionReductionPolicy { EnableRepresentativeSelection = false });
     }
 
     [Fact]
-    public void BuildGroups_SelectsOneRepresentativeFromNearbyPacket()
-    {
-        var first = CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        var second = CreateDimension(2, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 100, 200, 100, 0, 200, 5);
-        var third = CreateDimension(3, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 200, 300, 200, 0, 300, 5);
-
-        first.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = 40 };
-        first.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = 40 };
-        second.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = 40 };
-        second.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 200, StartY = 0, EndX = 200, EndY = 40 };
-        third.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 200, StartY = 0, EndX = 200, EndY = 40 };
-        third.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 300, StartY = 0, EndX = 300, EndY = 40 };
-
-        var groups = DimensionGroupFactory.BuildGroups([first, second, third]);
-
-        var group = Assert.Single(groups);
-        var member = Assert.Single(group.Members);
-        Assert.Equal(2, member.DimensionId);
-    }
+    public void BuildGroups_SelectsOneRepresentativeFromNearbyPacket() =>
+        Assert.Equal(2, AssertOneGroup(CreateRowOfThree(), members: 1).Members[0].DimensionId);
 
     [Fact]
-    public void BuildGroups_KeepsSeparateRepresentativePacketsWhenGapExceedsMaximumDistance()
-    {
-        var first = CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        var second = CreateDimension(2, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 400, 500, 400, 0, 500, 5);
-
-        first.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = 40 };
-        first.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = 40 };
-        second.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 400, StartY = 0, EndX = 400, EndY = 40 };
-        second.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 500, StartY = 0, EndX = 500, EndY = 40 };
-
-        var groups = DimensionGroupFactory.BuildGroups([first, second]);
-
-        var group = Assert.Single(groups);
-        Assert.Equal(2, group.Members.Count);
-    }
+    public void BuildGroups_KeepsSeparateRepresentativePacketsWhenGapExceedsMaximumDistance() =>
+        AssertOneGroup([CreateHorizontal(1, 0, 100), CreateHorizontal(2, 400, 500)], members: 2);
 
     [Fact]
-    public void BuildGroups_CanDisableRepresentativeSelectionViaReductionPolicy()
-    {
-        var first = CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        var second = CreateDimension(2, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 100, 200, 100, 0, 200, 5);
-        var third = CreateDimension(3, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 200, 300, 200, 0, 300, 5);
-
-        first.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = 40 };
-        first.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = 40 };
-        second.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = 40 };
-        second.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 200, StartY = 0, EndX = 200, EndY = 40 };
-        third.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 200, StartY = 0, EndX = 200, EndY = 40 };
-        third.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 300, StartY = 0, EndX = 300, EndY = 40 };
-
-        var groups = DimensionGroupFactory.BuildGroups(
-            [first, second, third],
-            reductionPolicy: new DimensionReductionPolicy
-            {
-                EnableRepresentativeSelection = false
-            });
-
-        var group = Assert.Single(groups);
-        Assert.Equal(3, group.Members.Count);
-    }
+    public void BuildGroups_CanDisableRepresentativeSelectionViaReductionPolicy() =>
+        AssertOneGroup(CreateRowOfThree(), members: 3, new DimensionReductionPolicy { EnableRepresentativeSelection = false });
 
     [Fact]
     public void BuildGroups_CanChooseFirstRepresentativeViaReductionPolicy()
     {
-        var first = CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        var second = CreateDimension(2, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 100, 200, 100, 0, 200, 5);
-        var third = CreateDimension(3, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 200, 300, 200, 0, 300, 5);
+        var group = AssertOneGroup(
+            CreateRowOfThree(),
+            members: 1,
+            new DimensionReductionPolicy { RepresentativeSelectionMode = DimensionRepresentativeSelectionMode.FirstInPacket });
 
-        first.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = 40 };
-        first.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = 40 };
-        second.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = 40 };
-        second.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 200, StartY = 0, EndX = 200, EndY = 40 };
-        third.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 200, StartY = 0, EndX = 200, EndY = 40 };
-        third.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 300, StartY = 0, EndX = 300, EndY = 40 };
-
-        var groups = DimensionGroupFactory.BuildGroups(
-            [first, second, third],
-            reductionPolicy: new DimensionReductionPolicy
-            {
-                RepresentativeSelectionMode = DimensionRepresentativeSelectionMode.FirstInPacket
-            });
-
-        var group = Assert.Single(groups);
-        var member = Assert.Single(group.Members);
-        Assert.Equal(1, member.DimensionId);
+        Assert.Equal(1, group.Members[0].DimensionId);
     }
 
     [Fact]
     public void BuildGroups_CanChooseGeometryAwareRepresentativeSelection()
     {
-        var first = CreateDimension(1, 10, "FrontView", "Relative", "vertical", 40, 0, 1, 1, -1, 0, 0, 0, 0, 0, 40, 100, 5);
-        var second = CreateDimension(2, 10, "FrontView", "Absolute", "vertical", 40, 0, 1, 1, -1, 0, 100, 100, 0, 100, 40, 200, 5);
-        var third = CreateDimension(3, 10, "FrontView", "Absolute", "vertical", 40, 0, 1, 1, -1, 0, 200, 200, 0, 200, 40, 300, 5);
+        var dimensions = new[] { 0, 100, 200 }.Select((y, index) =>
+        {
+            var dimension = CreateDimension(index + 1, 10, "FrontView", "Absolute", "vertical", 40, 0, 1, 1, -1, 0, y, y, 0, y, 40, y + 100, 5);
+            dimension.Segments[0].LeadLineMain = Line(0, y, 40, y);
+            dimension.Segments[0].LeadLineSecond = Line(0, y + 100, 40, y + 100);
+            return dimension;
+        }).ToArray();
 
-        first.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 40, EndY = 0 };
-        first.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 0, StartY = 100, EndX = 40, EndY = 100 };
-        second.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 100, EndX = 40, EndY = 100 };
-        second.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 0, StartY = 200, EndX = 40, EndY = 200 };
-        third.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 200, EndX = 40, EndY = 200 };
-        third.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 0, StartY = 300, EndX = 40, EndY = 300 };
-
-        var groups = DimensionGroupFactory.BuildGroups(
-            [first, second, third],
-            reductionPolicy: new DimensionReductionPolicy
+        var group = AssertOneGroup(
+            dimensions,
+            members: 1,
+            new DimensionReductionPolicy
             {
                 UseGeometryAwareRepresentativeSelection = true,
                 HorizontalRepresentativeSelectionMode = DimensionRepresentativeSelectionMode.CenterBiased,
                 VerticalRepresentativeSelectionMode = DimensionRepresentativeSelectionMode.FirstInPacket
             });
 
-        var group = Assert.Single(groups);
-        var member = Assert.Single(group.Members);
-        Assert.Equal(3, member.DimensionId);
+        Assert.Equal(3, group.Members[0].DimensionId);
     }
 
-    [Fact]
-    public void BuildGroupsWithReductionDebug_BlocksPacketCombineWhenSourceKindsDiffer()
+    private static DimensionGroup AssertOneGroup(
+        DrawingDimensionInfo[] dimensions, int members, DimensionReductionPolicy? policy = null)
     {
-        var first = CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5, DimensionSourceKind.Part);
-        var second = CreateDimension(2, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 100, 200, 100, 0, 200, 5, DimensionSourceKind.Grid);
-
-        first.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = 40 };
-        first.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = 40 };
-        second.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = 40 };
-        second.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 200, StartY = 0, EndX = 200, EndY = 40 };
-
-        var debug = DimensionGroupFactory.BuildGroupsWithReductionDebug(
-            [first, second],
-            combinePolicy: new DimensionCombinePolicy
-            {
-                RequireSameSourceKind = true
-            });
-
-        var packet = Assert.Single(Assert.Single(debug.Groups).Packets);
-        Assert.False(packet.IsCombineCandidate);
-        Assert.Equal("different_source_kind", packet.CombineConnectivityMode);
-        Assert.Contains("different_source_kind", packet.BlockingReasons);
-        Assert.Null(packet.CombinePreview);
+        var group = Assert.Single(DimensionGroupFactory.BuildGroups(dimensions, reductionPolicy: policy));
+        Assert.Equal(members, group.Members.Count);
+        return group;
     }
 
-    [Fact]
-    public void BuildGroupsWithReductionDebug_BlocksPacketCombineWhenDistanceDeltaExceedsTolerance()
+    private static DrawingDimensionInfo[] CreateRowOfThree() =>
+        [CreateHorizontal(1, 0, 100), CreateHorizontal(2, 100, 200), CreateHorizontal(3, 200, 300)];
+
+    /// <summary>One set 0-100-220 whose second segment stands on a line a little further out.</summary>
+    private static DrawingDimensionInfo CreateSteppedChain()
     {
-        var first = CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        var second = CreateDimension(2, 10, "FrontView", "Absolute", "horizontal", 140, 1, 0, -1, 0, -1, 0, 100, 200, 100, 0, 200, 5);
-
-        first.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = 40 };
-        first.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = 40 };
-        second.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = 140 };
-        second.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 200, StartY = 0, EndX = 200, EndY = 140 };
-
-        var debug = DimensionGroupFactory.BuildGroupsWithReductionDebug(
-            [first, second],
-            combinePolicy: new DimensionCombinePolicy
-            {
-                DistanceTolerance = 50.0,
-                RequireDistanceCompatibility = true
-            });
-
-        var packet = Assert.Single(Assert.Single(debug.Groups).Packets);
-        Assert.False(packet.IsCombineCandidate);
-        Assert.Equal("distance_delta_exceeds_tolerance", packet.CombineConnectivityMode);
-        Assert.Contains("distance_delta_exceeds_tolerance", packet.BlockingReasons);
-        Assert.Null(packet.CombinePreview);
+        var chain = CreateHorizontal(1, 0, 100, lineY: -1440);
+        chain.MeasuredPoints = [Point(0, 0, 0), Point(100, 0, 1), Point(220, 0, 2)];
+        chain.Segments.Add(HorizontalSegment(1002, 100, 220, lineY: -1500));
+        return chain;
     }
 
-    [Fact]
-    public void BuildGroupsWithReductionDebug_UsesRepresentativeAsCombinePreviewBase()
+    /// <summary>A horizontal set of one segment measured at <paramref name="y"/>, its line at <paramref name="lineY"/>.</summary>
+    private static DrawingDimensionInfo CreateHorizontal(
+        int id, double startX, double endX, double lineY = 40, double y = 0, double distance = 40)
     {
-        var first = CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, 0, 100, 0, 0, 100, 5);
-        var second = CreateDimension(2, 10, "FrontView", "Absolute", "horizontal", 40, 1, 0, -1, 0, -1, 0, 100, 200, 100, 0, 200, 5);
-
-        first.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = 40 };
-        first.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = 40 };
-        second.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = 40 };
-        second.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 200, StartY = 0, EndX = 200, EndY = 40 };
-
-        var debug = DimensionGroupFactory.BuildGroupsWithReductionDebug([first, second]);
-
-        var packet = Assert.Single(Assert.Single(debug.Groups).Packets);
-        Assert.True(packet.IsCombineCandidate);
-        Assert.NotNull(packet.CombinePreview);
-        Assert.Equal(packet.RepresentativeDimensionId, packet.CombinePreview!.BaseDimensionId);
+        var dimension = CreateDimension(
+            id, 10, "FrontView", "Relative", "horizontal", distance, 1, 0, -1, 0, -1, y, startX, endX, startX, y, endX, y + 5);
+        var segment = HorizontalSegment(0, startX, endX, lineY, y);
+        segment.Distance = distance;
+        dimension.ReferenceLine = segment.DimensionLine;
+        dimension.Segments = [segment];
+        return dimension;
     }
+
+    private static DimensionSegmentInfo HorizontalSegment(int id, double startX, double endX, double lineY, double y = 0) => new()
+    {
+        Id = id,
+        StartX = startX,
+        StartY = y,
+        EndX = endX,
+        EndY = y,
+        Distance = 40,
+        DirectionX = 1,
+        DirectionY = 0,
+        TopDirection = -1,
+        DimensionLine = Line(startX, lineY, endX, lineY),
+        LeadLineMain = Line(startX, y, startX, lineY),
+        LeadLineSecond = Line(endX, y, endX, lineY),
+        Bounds = Bounds(startX, lineY, endX, lineY)
+    };
 
     private static DrawingDimensionInfo CreateDimension(
         int id,
@@ -992,20 +476,8 @@ public sealed class DimensionGroupFactoryTests
             SourceKind = sourceKind,
             GeometryKind = geometryKind,
             ClassifiedDimensionType = classifiedType,
-            Bounds = new DrawingBoundsInfo
-            {
-                MinX = boundsMinX,
-                MinY = boundsMinY,
-                MaxX = boundsMaxX,
-                MaxY = boundsMaxY
-            },
-            ReferenceLine = new DrawingLineInfo
-            {
-                StartX = offsetStartX,
-                StartY = offsetStartY,
-                EndX = offsetEndX,
-                EndY = offsetEndY
-            },
+            Bounds = Bounds(boundsMinX, boundsMinY, boundsMaxX, boundsMaxY),
+            ReferenceLine = Line(offsetStartX, offsetStartY, offsetEndX, offsetEndY),
             Segments =
             [
                 new DimensionSegmentInfo
@@ -1018,27 +490,9 @@ public sealed class DimensionGroupFactoryTests
                     DirectionX = directionX,
                     DirectionY = directionY,
                     TopDirection = topDirection,
-                    DimensionLine = new DrawingLineInfo
-                    {
-                        StartX = offsetStartX,
-                        StartY = offsetStartY,
-                        EndX = offsetEndX,
-                        EndY = offsetEndY
-                    },
-                    LeadLineMain = new DrawingLineInfo
-                    {
-                        StartX = startX,
-                        StartY = startY,
-                        EndX = offsetStartX,
-                        EndY = offsetStartY
-                    },
-                    LeadLineSecond = new DrawingLineInfo
-                    {
-                        StartX = endX,
-                        StartY = endY,
-                        EndX = offsetEndX,
-                        EndY = offsetEndY
-                    }
+                    DimensionLine = Line(offsetStartX, offsetStartY, offsetEndX, offsetEndY),
+                    LeadLineMain = Line(startX, startY, offsetStartX, offsetStartY),
+                    LeadLineSecond = Line(endX, endY, offsetEndX, offsetEndY)
                 }
             ]
         };
@@ -1063,34 +517,10 @@ public sealed class DimensionGroupFactoryTests
             DirectionX = 0,
             DirectionY = 1,
             TopDirection = 1,
-            DimensionLine = new DrawingLineInfo
-            {
-                StartX = referenceX,
-                StartY = startY,
-                EndX = referenceX,
-                EndY = endY
-            },
-            LeadLineMain = new DrawingLineInfo
-            {
-                StartX = startX,
-                StartY = startY,
-                EndX = referenceX,
-                EndY = startY
-            },
-            LeadLineSecond = new DrawingLineInfo
-            {
-                StartX = endX,
-                StartY = endY,
-                EndX = referenceX,
-                EndY = endY
-            },
-            Bounds = new DrawingBoundsInfo
-            {
-                MinX = referenceX,
-                MinY = System.Math.Min(startY, endY),
-                MaxX = referenceX,
-                MaxY = System.Math.Max(startY, endY)
-            }
+            DimensionLine = Line(referenceX, startY, referenceX, endY),
+            LeadLineMain = Line(startX, startY, referenceX, startY),
+            LeadLineSecond = Line(endX, endY, referenceX, endY),
+            Bounds = Bounds(referenceX, System.Math.Min(startY, endY), referenceX, System.Math.Max(startY, endY))
         };
     }
 }

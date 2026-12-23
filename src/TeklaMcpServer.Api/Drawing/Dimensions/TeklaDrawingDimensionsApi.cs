@@ -274,8 +274,6 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
         }
     }
 
-    private static string TryGetDimensionTextPlacing(StraightDimensionSet dimSet) => DimensionTextPlacementHelper.GetTextPlacing(dimSet);
-
     internal static List<double[]>? TryCreateTextPolygon(
         StraightDimension segment,
         StraightDimensionSet dimSet,
@@ -311,10 +309,6 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
             polygon.Max(static point => point[0]),
             polygon.Max(static point => point[1]));
     }
-
-    private static int TryGetDimensionPlacingDirectionSign(StraightDimensionSet dimSet) => DimensionTextPlacementHelper.GetPlacingDirectionSign(dimSet);
-
-    private static double TryGetTagLineOffset(StraightDimensionSet dimSet, bool left) => DimensionTextPlacementHelper.GetTagLineOffset(dimSet, left);
 
     private static List<double[]>? TryCreateTextPolygonFromRuntimeTextObjects(
         StraightDimension segment,
@@ -582,12 +576,6 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
         double lineDirectionX,
         double lineDirectionY) => DimensionProjectionHelper.ProjectPointToReferenceLine(pointX, pointY, lineOriginX, lineOriginY, lineDirectionX, lineDirectionY);
 
-    internal static (double X, double Y) CreatePointOnDimensionLine(
-        double alongProjection,
-        double offsetProjection,
-        (double X, double Y) direction,
-        (double X, double Y) upDirection) => DimensionProjectionHelper.CreatePointOnDimensionLine(alongProjection, offsetProjection, direction, upDirection);
-
     internal static List<DrawingPointInfo> BuildMeasuredPointListFromSnapshots(
         IReadOnlyList<TeklaDimensionSegmentSnapshot> segments,
         double directionX,
@@ -628,24 +616,6 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
                 Order = index
             })
             .ToList();
-    }
-
-    internal static int FindMeasuredPointOrder(
-        IReadOnlyList<DrawingPointInfo> points,
-        double x,
-        double y,
-        double tolerance = 0.5)
-    {
-        for (var i = 0; i < points.Count; i++)
-        {
-            if (System.Math.Abs(points[i].X - x) <= tolerance &&
-                System.Math.Abs(points[i].Y - y) <= tolerance)
-            {
-                return points[i].Order;
-            }
-        }
-
-        return -1;
     }
 
     private static List<(double X, double Y)> OrderMeasuredPointKeys(
@@ -796,40 +766,6 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
         }
 
         return simplified;
-    }
-
-    /// <summary>
-    /// Removes statistical outlier points using MAD (Median Absolute Deviation).
-    /// Protects convex hull from spurious snap points near the model origin.
-    /// </summary>
-    internal static List<Point> FilterOutlierPoints(List<Point> points)
-    {
-        if (points.Count <= 4)
-            return points;
-
-        var xs = points.Select(p => p.X).OrderBy(x => x).ToList();
-        var ys = points.Select(p => p.Y).OrderBy(y => y).ToList();
-        var medX = xs[xs.Count / 2];
-        var medY = ys[ys.Count / 2];
-
-        var madXs = points.Select(p => System.Math.Abs(p.X - medX)).OrderBy(v => v).ToList();
-        var madYs = points.Select(p => System.Math.Abs(p.Y - medY)).OrderBy(v => v).ToList();
-        var madX = madXs[madXs.Count / 2];
-        var madY = madYs[madYs.Count / 2];
-
-        // Use a generous threshold (6×MAD ≈ ~4σ for normal distribution).
-        // Fall back to a minimum scale so near-zero MAD doesn't discard valid points.
-        const double ThresholdFactor = 6.0;
-        const double MinScale = 10.0; // mm
-        var threshX = System.Math.Max(madX * ThresholdFactor, MinScale);
-        var threshY = System.Math.Max(madY * ThresholdFactor, MinScale);
-
-        var filtered = points.Where(p =>
-            System.Math.Abs(p.X - medX) <= threshX &&
-            System.Math.Abs(p.Y - medY) <= threshY).ToList();
-
-        // Never return fewer than 2 points — fall back to original if over-filtered.
-        return filtered.Count >= 2 ? filtered : points;
     }
 
     private static bool TryFindSecondaryDiagonal(

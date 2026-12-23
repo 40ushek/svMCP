@@ -68,9 +68,6 @@ internal static class DrawingViewFrameGeometry
         return result;
     }
 
-    public static bool TryGetBoundingRect(View view, out ReservedRect rect)
-        => TryGetBoundingRect(view, null, out rect);
-
     public static bool TryGetBoundingRect(
         View view,
         IReadOnlyDictionary<int, ReservedRect>? actualRects,
@@ -114,34 +111,6 @@ internal static class DrawingViewFrameGeometry
 
         rect = default;
         return false;
-    }
-
-    public static bool TryGetBoundingRectAtOrigin(
-        View view,
-        double originX,
-        double originY,
-        double width,
-        double height,
-        out ReservedRect rect)
-    {
-        if (TryGetCenterOffsetFromOrigin(view, out var offsetX, out var offsetY))
-        {
-            var centerX = originX + offsetX;
-            var centerY = originY + offsetY;
-            rect = new ReservedRect(
-                centerX - width * 0.5,
-                centerY - height * 0.5,
-                centerX + width * 0.5,
-                centerY + height * 0.5);
-            return true;
-        }
-
-        rect = new ReservedRect(
-            originX - width * 0.5,
-            originY - height * 0.5,
-            originX + width * 0.5,
-            originY + height * 0.5);
-        return true;
     }
 
     public static bool TryGetCenter(View view, out double centerX, out double centerY)
@@ -189,32 +158,6 @@ internal static class DrawingViewFrameGeometry
             var offsetStoredY = offsetSheetY * scale;
             var viewId = view.GetIdentifier().ID;
             offsets[viewId] = (offsetStoredX, offsetStoredY);
-
-            if (PerfTrace.IsViewLayoutDetailedTraceActive && actualRects.TryGetValue(viewId, out var rect))
-            {
-                PerfTrace.Write(
-                    "api-view",
-                    "view_frame_offset_capture",
-                    0,
-                    string.Format(
-                        CultureInfo.InvariantCulture,
-                        "view={0} origin=({1:F2},{2:F2}) bbox=[{3:F2},{4:F2},{5:F2},{6:F2}] center=({7:F2},{8:F2}) scale={9:F2} offsetSheet=({10:F2},{11:F2}) offsetStored=({12:F2},{13:F2}) plausible={14}",
-                        viewId,
-                        originX,
-                        originY,
-                        rect.MinX,
-                        rect.MinY,
-                        rect.MaxX,
-                        rect.MaxY,
-                        centerX,
-                        centerY,
-                        scale,
-                        offsetSheetX,
-                        offsetSheetY,
-                        offsetStoredX,
-                        offsetStoredY,
-                        IsBoundingBoxOffsetPlausible(originX, originY, view.Width, view.Height, rect) ? 1 : 0));
-            }
         }
 
         return offsets;

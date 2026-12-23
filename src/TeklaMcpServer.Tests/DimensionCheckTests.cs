@@ -134,9 +134,7 @@ public sealed class DimensionCheckTests
             var vector = DimensionCreatePlacementHelper.ResolveDirection(request.Direction);
             var horizontal = Math.Abs(vector.X) < 1e-9;
             var positive = horizontal ? vector.Y > 0 : vector.X > 0;
-            var points = Enumerable.Range(0, request.Points.Length / 3).Select(i => new DrawingPointInfo {
-                X = request.Points[3 * i], Y = request.Points[3 * i + 1], Order = i
-            }).ToList();
+            var points = Enumerable.Range(0, request.Points.Length / 3).Select(i => Point(request.Points[3 * i], request.Points[3 * i + 1], i)).ToList();
             var across = points.Select(point => horizontal ? point.Y : point.X);
             var line = positive ? across.Max() + distance : across.Min() - distance;
             // The view's own id: a repeat is only ever found against another view.
@@ -146,7 +144,7 @@ public sealed class DimensionCheckTests
                 Items = [new DimensionItemInfo {
                     Id = id, Distance = distance, PointList = points,
                     TeklaDimensionType = request.DimensionType ?? "Relative",
-                    ReferenceLine = new DrawingLineInfo { StartX = horizontal ? 0 : line, StartY = horizontal ? line : 0 },
+                    ReferenceLine = Line(horizontal ? 0 : line, horizontal ? line : 0, 0, 0),
                     LengthList = points.Zip(points.Skip(1), (a, b) => Math.Abs(horizontal ? b.X - a.X : b.Y - a.Y)).ToList()
                 }]
             });

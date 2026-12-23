@@ -22,20 +22,6 @@ public sealed class DrawingSectionPlacementSidesResult
     public List<SectionPlacementSideInfo> Sections { get; set; } = new();
 }
 
-public sealed class DrawingDetailMarksResult
-{
-    public double SheetWidth  { get; set; }
-    public double SheetHeight { get; set; }
-    public List<DetailMarkInfo> DetailMarks { get; set; } = new();
-}
-
-public sealed class DrawingSectionMarksResult
-{
-    public double SheetWidth  { get; set; }
-    public double SheetHeight { get; set; }
-    public List<SectionMarkInfo> SectionMarks { get; set; } = new();
-}
-
 public sealed class SectionPlacementSideInfo
 {
     public int Id { get; set; }
@@ -51,40 +37,6 @@ public sealed class SectionPlacementSideInfo
     public double[] ViewAxisX { get; set; } = [];
     public double[] ViewAxisY { get; set; } = [];
     public double[] ViewNormal { get; set; } = [];
-}
-
-public sealed class DetailMarkInfo
-{
-    public int Id { get; set; }
-    public int OwnerViewId { get; set; }
-    public string OwnerViewType { get; set; } = string.Empty;
-    public string OwnerViewName { get; set; } = string.Empty;
-    public string MarkName { get; set; } = string.Empty;
-    public int? DetailViewId { get; set; }
-    public string DetailViewType { get; set; } = string.Empty;
-    public string DetailViewName { get; set; } = string.Empty;
-    public double? DetailViewScale { get; set; }
-    public List<RelatedDrawingObjectInfo> RelatedObjects { get; set; } = new();
-    public double[] CenterPoint { get; set; } = [];
-    public double[] BoundaryPoint { get; set; } = [];
-    public double[] LabelPoint { get; set; } = [];
-}
-
-public sealed class SectionMarkInfo
-{
-    public int Id { get; set; }
-    public int OwnerViewId { get; set; }
-    public string OwnerViewType { get; set; } = string.Empty;
-    public string OwnerViewName { get; set; } = string.Empty;
-    public List<RelatedDrawingObjectInfo> RelatedObjects { get; set; } = new();
-}
-
-public sealed class RelatedDrawingObjectInfo
-{
-    public int Id { get; set; }
-    public string ObjectType { get; set; } = string.Empty;
-    public string ViewType { get; set; } = string.Empty;
-    public string ViewName { get; set; } = string.Empty;
 }
 
 public sealed class MoveViewResult
@@ -122,7 +74,6 @@ public sealed class FitViewsResult
     public DrawingReservedAreasResult? ReservedAreas { get; set; }
     public long                TotalMs             { get; set; }
     public Dictionary<string, long>? PhaseMs       { get; set; }
-    internal DrawingCaseLayoutDiagnostics? LayoutDiagnostics { get; set; }
 
     /// <summary>What the applied layout's deviations cost when it is the constraint planner's; null otherwise.</summary>
     internal double? PlannerCost { get; set; }

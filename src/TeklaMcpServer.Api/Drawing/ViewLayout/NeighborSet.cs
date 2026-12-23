@@ -26,9 +26,6 @@ internal sealed class NeighborSet
 
     public List<View> ResidualProjected { get; } = new();
 
-    public NeighborRole GetRole(View view)
-        => GetRole(view.GetIdentifier().ID);
-
     public NeighborRole GetRole(int viewId)
         => _roleById.TryGetValue(viewId, out var role) ? role : NeighborRole.Unknown;
 

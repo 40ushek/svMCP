@@ -7,24 +7,21 @@ internal static class DimensionOperations
 {
     public static List<DimensionGroup> EliminateRedundantItems(
         IReadOnlyList<DimensionGroup> groups,
-        DimensionReductionPolicy? policy = null,
-        DimensionCombinePolicy? combinePolicy = null)
+        DimensionReductionPolicy? policy = null)
     {
-        return EliminateRedundantItemsWithDebug(groups, policy, combinePolicy).ReducedGroups;
+        return EliminateRedundantItemsWithDebug(groups, policy).ReducedGroups;
     }
 
     public static DimensionReductionDebugResult EliminateRedundantItemsWithDebug(
         IReadOnlyList<DimensionGroup> groups,
-        DimensionReductionPolicy? policy = null,
-        DimensionCombinePolicy? combinePolicy = null)
+        DimensionReductionPolicy? policy = null)
     {
         policy ??= DimensionReductionPolicy.Default;
-        combinePolicy ??= DimensionCombinePolicy.Default;
         var result = new DimensionReductionDebugResult();
 
         foreach (var group in groups)
         {
-            var (reducedItems, itemDebug, packetDebug, combineCandidateDebug) = ReduceItems(group, policy, combinePolicy);
+            var (reducedItems, itemDebug) = ReduceItems(group, policy);
             if (reducedItems.Count == 0)
                 continue;
 
@@ -44,8 +41,6 @@ internal static class DimensionOperations
                 ReducedGroup = reducedGroup
             };
             debugGroup.Items.AddRange(itemDebug);
-            debugGroup.Packets.AddRange(packetDebug);
-            debugGroup.CombineCandidates.AddRange(combineCandidateDebug);
             result.Groups.Add(debugGroup);
         }
 
@@ -54,12 +49,9 @@ internal static class DimensionOperations
 
     private static (
         List<DimensionItem> ReducedItems,
-        List<DimensionReductionItemDebugInfo> ItemDebug,
-        List<DimensionRepresentativePacketDebugInfo> PacketDebug,
-        List<DimensionCombineCandidateDebugInfo> CombineCandidateDebug) ReduceItems(
+        List<DimensionReductionItemDebugInfo> ItemDebug) ReduceItems(
         DimensionGroup group,
-        DimensionReductionPolicy policy,
-        DimensionCombinePolicy combinePolicy)
+        DimensionReductionPolicy policy)
     {
         var items = group.DimensionList;
         if (items.Count <= 1)
@@ -71,9 +63,7 @@ internal static class DimensionOperations
                     Item = item,
                     Status = "kept",
                     Reason = "kept"
-                }).ToList(),
-                [],
-                []);
+                }).ToList());
         }
 
         var ordered = items
@@ -137,220 +127,21 @@ internal static class DimensionOperations
             .OrderBy(static item => item.SortKey)
             .ThenBy(static item => item.DimensionId)
             .ToList();
-        var combineCandidateDebug = BuildCombineCandidates(group, deduplicated, policy, combinePolicy);
 
-        List<DimensionRepresentativePacketDebugInfo> packetDebug = [];
         var reduced = policy.EnableRepresentativeSelection
-            ? SelectCommonRepresentatives(group, deduplicated, policy, combinePolicy, debugByItem, packetDebug)
+            ? SelectCommonRepresentatives(group, deduplicated, policy, debugByItem)
             : deduplicated;
 
         return (
             reduced,
-            debugByItem.Values.OrderBy(static info => info.Item.SortKey).ThenBy(static info => info.Item.DimensionId).ToList(),
-            packetDebug,
-            combineCandidateDebug);
-    }
-
-    private static List<DimensionCombineCandidateDebugInfo> BuildCombineCandidates(
-        DimensionGroup group,
-        IReadOnlyList<DimensionItem> items,
-        DimensionReductionPolicy policy,
-        DimensionCombinePolicy combinePolicy)
-    {
-        if (items.Count <= 1)
-            return [];
-
-        var candidates = new List<DimensionCombineCandidateDebugInfo>();
-        var usedIndices = Enumerable.Range(0, items.Count)
-            .Select(_ => new HashSet<int>())
-            .ToList();
-
-        for (var usedIndex = 0; usedIndex < items.Count; usedIndex++)
-        {
-            var neighbourItemList = GetCombineNeighbourItems(items, usedIndices, policy, combinePolicy, usedIndex);
-            if (neighbourItemList.Count <= 1)
-                continue;
-
-            var analysis = AnalyzeDimStyleCombineCandidate(group, neighbourItemList, policy, combinePolicy);
-            var debug = new DimensionCombineCandidateDebugInfo
-            {
-                IsCombineCandidate = analysis.BlockingReasons.Count == 0,
-                CombineConnectivityMode = analysis.ConnectivityMode,
-                CombinePreview = analysis.Preview
-            };
-
-            foreach (var item in neighbourItemList)
-                debug.DimensionIds.Add(item.DimensionId);
-
-            debug.BlockingReasons.AddRange(analysis.BlockingReasons);
-            candidates.Add(debug);
-        }
-
-        return candidates;
-    }
-
-    private static List<DimensionItem> GetCombineNeighbourItems(
-        IReadOnlyList<DimensionItem> items,
-        IReadOnlyList<HashSet<int>> usedIndices,
-        DimensionReductionPolicy policy,
-        DimensionCombinePolicy combinePolicy,
-        int seedIndex)
-    {
-        if (usedIndices[seedIndex].Contains(seedIndex))
-            return [];
-
-        var neighbourItems = new List<DimensionItem> { items[seedIndex] };
-        usedIndices[seedIndex].Add(seedIndex);
-
-        for (var i = 0; i < neighbourItems.Count; i++)
-        {
-            var neighbourItem = neighbourItems[i];
-            for (var candidateIndex = 0; candidateIndex < items.Count; candidateIndex++)
-            {
-                if (usedIndices[seedIndex].Contains(candidateIndex))
-                    continue;
-
-                var candidate = items[candidateIndex];
-                if (!CanCombineAsNeighbour(neighbourItem, candidate, policy, combinePolicy))
-                    continue;
-
-                neighbourItems.Add(candidate);
-                usedIndices[seedIndex].Add(candidateIndex);
-            }
-        }
-
-        return neighbourItems
-            .OrderBy(static item => item.SortKey)
-            .ThenBy(static item => item.DimensionId)
-            .ToList();
-    }
-
-    private static bool CanCombineAsNeighbour(
-        DimensionItem left,
-        DimensionItem right,
-        DimensionReductionPolicy policy,
-        DimensionCombinePolicy combinePolicy)
-    {
-        var leftDirection = left.Direction;
-        var rightDirection = right.Direction;
-        if (!leftDirection.HasValue || !rightDirection.HasValue)
-            return false;
-
-        if (!AreParallel(leftDirection.Value, rightDirection.Value))
-            return false;
-
-        if (HaveSharedPointForCombine(left, right, policy))
-            return true;
-
-        return combinePolicy.AllowAdjacentMeasuredPointOrderFallback &&
-               DimensionGroupFactory.HaveAdjacentMeasuredPointOrders(left, right);
-    }
-
-    private static bool HaveSharedPointForCombine(
-        DimensionItem left,
-        DimensionItem right,
-        DimensionReductionPolicy policy)
-    {
-        foreach (var leftPoint in left.PointList)
-        {
-            foreach (var rightPoint in right.PointList)
-            {
-                if (System.Math.Abs(leftPoint.X - rightPoint.X) <= policy.PositionTolerance &&
-                    System.Math.Abs(leftPoint.Y - rightPoint.Y) <= policy.PositionTolerance)
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    private static CombineCandidateAnalysis AnalyzeDimStyleCombineCandidate(
-        DimensionGroup group,
-        IReadOnlyList<DimensionItem> items,
-        DimensionReductionPolicy policy,
-        DimensionCombinePolicy combinePolicy)
-    {
-        var analysis = new CombineCandidateAnalysis();
-        if (items.Count <= 1)
-        {
-            analysis.ConnectivityMode = "single_item_cluster";
-            analysis.BlockingReasons.Add("single_item_cluster");
-            return analysis;
-        }
-
-        if (group.DomainDimensionType == DimensionType.Free && !combinePolicy.AllowFreeDimensionCombine)
-        {
-            analysis.ConnectivityMode = "free_dimension_blocked";
-            analysis.BlockingReasons.Add("free_dimension_combine_disabled");
-            return analysis;
-        }
-
-        var first = items[0];
-        var firstDirection = first.Direction;
-        if (!firstDirection.HasValue)
-        {
-            analysis.ConnectivityMode = "missing_direction";
-            analysis.BlockingReasons.Add("missing_direction");
-            return analysis;
-        }
-
-        var usedAdjacentFallback = false;
-        for (var i = 1; i < items.Count; i++)
-        {
-            var current = items[i];
-            if (!current.Direction.HasValue || !AreParallel(firstDirection.Value, current.Direction.Value))
-            {
-                analysis.ConnectivityMode = "inconsistent_direction";
-                analysis.BlockingReasons.Add("inconsistent_direction");
-                return analysis;
-            }
-
-            if (combinePolicy.RequireSameTopDirection &&
-                current.TopDirection != 0 &&
-                first.TopDirection != 0 &&
-                current.TopDirection != first.TopDirection)
-            {
-                analysis.ConnectivityMode = "different_top_direction";
-                analysis.BlockingReasons.Add("different_top_direction");
-                return analysis;
-            }
-
-            if (combinePolicy.RequireSameSourceKind && current.SourceKind != first.SourceKind)
-            {
-                analysis.ConnectivityMode = "different_source_kind";
-                analysis.BlockingReasons.Add("different_source_kind");
-                return analysis;
-            }
-
-            if (combinePolicy.RequireDistanceCompatibility &&
-                System.Math.Abs(current.Distance - first.Distance) > combinePolicy.DistanceTolerance)
-            {
-                analysis.ConnectivityMode = "distance_delta_exceeds_tolerance";
-                analysis.BlockingReasons.Add("distance_delta_exceeds_tolerance");
-                return analysis;
-            }
-
-            if (!HaveSharedPointForCombine(first, current, policy))
-                usedAdjacentFallback |= DimensionGroupFactory.HaveAdjacentMeasuredPointOrders(first, current);
-        }
-
-        analysis.ConnectivityMode = usedAdjacentFallback
-            ? "adjacent_order_neighbor_set"
-            : "shared_point_neighbor_set";
-
-        analysis.Preview = BuildCombinePreview(items, 0, items.Count - 1, first);
-        return analysis;
+            debugByItem.Values.OrderBy(static info => info.Item.SortKey).ThenBy(static info => info.Item.DimensionId).ToList());
     }
 
     private static List<DimensionItem> SelectCommonRepresentatives(
         DimensionGroup group,
         IReadOnlyList<DimensionItem> items,
         DimensionReductionPolicy policy,
-        DimensionCombinePolicy combinePolicy,
-        Dictionary<DimensionItem, DimensionReductionItemDebugInfo> debugByItem,
-        List<DimensionRepresentativePacketDebugInfo> packetDebug)
+        Dictionary<DimensionItem, DimensionReductionItemDebugInfo> debugByItem)
     {
         if (items.Count <= 1)
             return items.ToList();
@@ -369,7 +160,6 @@ internal static class DimensionOperations
                 selected.AddRange(items.Skip(packetStart).Take(i - packetStart));
             else
                 selected.Add(SelectRepresentative(group, items, packetStart, i - 1, policy, packetIndex, debugByItem));
-            packetDebug.Add(CreatePacketDebug(group, items, packetStart, i - 1, packetIndex, policy, combinePolicy, split));
             packetStart = i;
             packetIndex++;
         }
@@ -378,7 +168,6 @@ internal static class DimensionOperations
             selected.AddRange(items.Skip(packetStart).Take(items.Count - packetStart));
         else
             selected.Add(SelectRepresentative(group, items, packetStart, items.Count - 1, policy, packetIndex, debugByItem));
-        packetDebug.Add(CreatePacketDebug(group, items, packetStart, items.Count - 1, packetIndex, policy, combinePolicy, splitInfo: null));
         return selected;
     }
 
@@ -529,357 +318,6 @@ internal static class DimensionOperations
             DimensionType.Vertical => policy.VerticalRepresentativeSelectionMode,
             DimensionType.Free => policy.FreeRepresentativeSelectionMode,
             _ => policy.RepresentativeSelectionMode
-        };
-    }
-
-    private static DimensionRepresentativePacketDebugInfo CreatePacketDebug(
-        DimensionGroup group,
-        IReadOnlyList<DimensionItem> items,
-        int startIndex,
-        int endIndex,
-        int packetIndex,
-        DimensionReductionPolicy policy,
-        DimensionCombinePolicy combinePolicy,
-        RepresentativePacketSplitInfo? splitInfo)
-    {
-        var selectionMode = ResolveRepresentativeSelectionMode(group, policy);
-        var count = endIndex - startIndex + 1;
-        var representativeIndex = selectionMode switch
-        {
-            DimensionRepresentativeSelectionMode.FirstInPacket => startIndex,
-            DimensionRepresentativeSelectionMode.LastInPacket => endIndex,
-            _ => endIndex - ((count - 1) / 2)
-        };
-
-        var packet = new DimensionRepresentativePacketDebugInfo
-        {
-            PacketIndex = packetIndex,
-            StartDimensionId = items[startIndex].DimensionId,
-            EndDimensionId = items[endIndex].DimensionId,
-            ItemCount = count,
-            SelectionMode = selectionMode.ToString(),
-            RepresentativeDimensionId = items[representativeIndex].DimensionId,
-            SplitGapFromPreviousEndToCurrentStart = splitInfo?.PreviousEndToCurrentStart,
-            SplitGapFromPreviousStartToCurrentEnd = splitInfo?.PreviousStartToCurrentEnd,
-            SplitThreshold = splitInfo?.Threshold ?? (group.MaximumDistance * policy.RepresentativePacketGapFactor)
-        };
-
-        for (var i = startIndex; i <= endIndex; i++)
-            packet.DimensionIds.Add(items[i].DimensionId);
-
-        var combineAnalysis = AnalyzeCombineCandidate(
-            group,
-            items,
-            startIndex,
-            endIndex,
-            policy,
-            combinePolicy,
-            items[representativeIndex]);
-        packet.IsCombineCandidate = combineAnalysis.BlockingReasons.Count == 0;
-        packet.CombineConnectivityMode = combineAnalysis.ConnectivityMode;
-        packet.BlockingReasons.AddRange(combineAnalysis.BlockingReasons);
-        packet.CombinePreview = combineAnalysis.Preview;
-
-        return packet;
-    }
-
-    private static CombineCandidateAnalysis AnalyzeCombineCandidate(
-        DimensionGroup group,
-        IReadOnlyList<DimensionItem> items,
-        int startIndex,
-        int endIndex,
-        DimensionReductionPolicy policy,
-        DimensionCombinePolicy combinePolicy,
-        DimensionItem representativeItem)
-    {
-        var analysis = new CombineCandidateAnalysis();
-        var count = endIndex - startIndex + 1;
-        if (count <= 1)
-        {
-            analysis.ConnectivityMode = "single_item_packet";
-            analysis.BlockingReasons.Add("single_item_packet");
-            return analysis;
-        }
-
-        if (group.DomainDimensionType == DimensionType.Free && !combinePolicy.AllowFreeDimensionCombine)
-        {
-            analysis.ConnectivityMode = "free_dimension_blocked";
-            analysis.BlockingReasons.Add("free_dimension_combine_disabled");
-            return analysis;
-        }
-
-        var first = items[startIndex];
-        var firstDirection = first.Direction;
-        if (!firstDirection.HasValue)
-        {
-            analysis.ConnectivityMode = "missing_direction";
-            analysis.BlockingReasons.Add("missing_direction");
-            return analysis;
-        }
-
-        for (var i = startIndex + 1; i <= endIndex; i++)
-        {
-            var current = items[i];
-            var currentDirection = current.Direction;
-            if (!currentDirection.HasValue || !AreParallel(firstDirection.Value, currentDirection.Value))
-            {
-                analysis.ConnectivityMode = "inconsistent_direction";
-                analysis.BlockingReasons.Add("inconsistent_direction");
-                return analysis;
-            }
-
-            if (combinePolicy.RequireSameTopDirection &&
-                current.TopDirection != 0 &&
-                first.TopDirection != 0 &&
-                current.TopDirection != first.TopDirection)
-            {
-                analysis.ConnectivityMode = "different_top_direction";
-                analysis.BlockingReasons.Add("different_top_direction");
-                return analysis;
-            }
-
-            if (!AreOnSameMeasuredLine(first, current, policy))
-            {
-                analysis.ConnectivityMode = "different_measured_line";
-                analysis.BlockingReasons.Add("different_measured_line");
-                return analysis;
-            }
-        }
-
-        if (combinePolicy.RequireReferenceLineOffsetCompatibility)
-        {
-            var firstOffset = TryGetReferenceLineOffset(first, firstDirection.Value);
-            if (!firstOffset.HasValue)
-            {
-                analysis.ConnectivityMode = "missing_reference_line";
-                analysis.BlockingReasons.Add("missing_reference_line");
-                return analysis;
-            }
-
-            for (var i = startIndex + 1; i <= endIndex; i++)
-            {
-                var currentOffset = TryGetReferenceLineOffset(items[i], firstDirection.Value);
-                if (!currentOffset.HasValue)
-                {
-                    analysis.ConnectivityMode = "missing_reference_line";
-                    analysis.BlockingReasons.Add("missing_reference_line");
-                    return analysis;
-                }
-
-                if (System.Math.Abs(firstOffset.Value - currentOffset.Value) > combinePolicy.ReferenceLineOffsetTolerance)
-                {
-                    analysis.ConnectivityMode = "different_reference_line_band";
-                    analysis.BlockingReasons.Add("different_reference_line_band");
-                    return analysis;
-                }
-            }
-        }
-
-        if (combinePolicy.RequireDistanceCompatibility)
-        {
-            for (var i = startIndex + 1; i <= endIndex; i++)
-            {
-                if (System.Math.Abs(first.Distance - items[i].Distance) > combinePolicy.DistanceTolerance)
-                {
-                    analysis.ConnectivityMode = "distance_delta_exceeds_tolerance";
-                    analysis.BlockingReasons.Add("distance_delta_exceeds_tolerance");
-                    return analysis;
-                }
-            }
-        }
-
-        if (combinePolicy.RequireSameSourceKind)
-        {
-            for (var i = startIndex + 1; i <= endIndex; i++)
-            {
-                if (items[i].SourceKind != first.SourceKind)
-                {
-                    analysis.ConnectivityMode = "different_source_kind";
-                    analysis.BlockingReasons.Add("different_source_kind");
-                    return analysis;
-                }
-            }
-        }
-
-        var connectivity = AnalyzePacketMeasuredPointConnectivity(items, startIndex, endIndex, policy);
-        analysis.ConnectivityMode = connectivity.Mode;
-        if (!connectivity.IsConnected)
-        {
-            analysis.BlockingReasons.Add("no_shared_or_adjacent_measured_points");
-            return analysis;
-        }
-
-        if (!connectivity.HasSharedPointChain && !combinePolicy.AllowAdjacentMeasuredPointOrderFallback)
-        {
-            analysis.BlockingReasons.Add("requires_adjacent_order_fallback");
-            return analysis;
-        }
-
-        if (analysis.BlockingReasons.Count == 0)
-        {
-            var previewBaseItem = combinePolicy.UseRepresentativeAsPreviewBase
-                ? representativeItem
-                : first;
-            analysis.Preview = BuildCombinePreview(items, startIndex, endIndex, previewBaseItem);
-        }
-
-        return analysis;
-    }
-
-    private static DimensionCombinePreviewDebugInfo BuildCombinePreview(
-        IReadOnlyList<DimensionItem> items,
-        int startIndex,
-        int endIndex,
-        DimensionItem baseItem)
-    {
-        var preview = new DimensionCombinePreviewDebugInfo
-        {
-            BaseDimensionId = baseItem.DimensionId,
-            Distance = baseItem.Distance
-        };
-
-        for (var i = startIndex; i <= endIndex; i++)
-            preview.DimensionIds.Add(items[i].DimensionId);
-
-        preview.RealLengthList.AddRange(baseItem.RealLengthList);
-        preview.StartPoint = new DrawingPointInfo
-        {
-            X = baseItem.StartX,
-            Y = baseItem.StartY,
-            Order = baseItem.StartPointOrder
-        };
-        preview.EndPoint = new DrawingPointInfo
-        {
-            X = baseItem.EndX,
-            Y = baseItem.EndY,
-            Order = baseItem.EndPointOrder
-        };
-
-        var previewPoints = baseItem.PointList
-            .Select(static point => new DrawingPointInfo
-            {
-                X = point.X,
-                Y = point.Y,
-                Order = point.Order
-            })
-            .ToList();
-
-        for (var i = startIndex; i <= endIndex; i++)
-        {
-            var item = items[i];
-            if (ReferenceEquals(item, baseItem))
-                continue;
-
-            AddDimStylePreviewPointsAndLengths(item, previewPoints, preview.RealLengthList);
-        }
-
-        if (previewPoints.Count == 0)
-            return preview;
-
-        // The merged points carry orders of their own sets; renumber them along the measured direction,
-        // from the farthest projection down, as measured points of a single set are ordered.
-        if (baseItem.Direction is { } baseDirection)
-        {
-            var direction = TeklaDrawingDimensionsApi.CanonicalizeDirection(baseDirection.X, baseDirection.Y);
-            previewPoints = previewPoints
-                .OrderByDescending(point => DimensionProjectionHelper.Project(point.X, point.Y, direction.X, direction.Y))
-                .ToList();
-        }
-
-        for (var i = 0; i < previewPoints.Count; i++)
-            previewPoints[i].Order = i;
-
-        preview.PointList.AddRange(previewPoints);
-
-        var startX = previewPoints[0].X;
-        var startY = previewPoints[0].Y;
-        for (var i = 1; i < previewPoints.Count; i++)
-        {
-            var point = previewPoints[i];
-            var length = System.Math.Round(
-                System.Math.Sqrt(
-                    System.Math.Pow(point.X - startX, 2) +
-                    System.Math.Pow(point.Y - startY, 2)),
-                2);
-            preview.LengthList.Add(length);
-        }
-
-        return preview;
-    }
-
-    private static void AddDimStylePreviewPointsAndLengths(
-        DimensionItem item,
-        List<DrawingPointInfo> pointList,
-        List<double> realLengthList)
-    {
-        foreach (var point in item.PointList)
-        {
-            if (!ContainsPoint(pointList, point))
-            {
-                pointList.Add(new DrawingPointInfo
-                {
-                    X = point.X,
-                    Y = point.Y,
-                    Order = point.Order
-                });
-
-                if (item.RealLengthList.Count > 0)
-                    realLengthList.Add(item.RealLengthList[0]);
-            }
-        }
-    }
-
-    private static bool ContainsPoint(
-        IReadOnlyList<DrawingPointInfo> points,
-        DrawingPointInfo candidate,
-        double tolerance = 0.5)
-    {
-        return points.Any(point =>
-            System.Math.Abs(point.X - candidate.X) <= tolerance &&
-            System.Math.Abs(point.Y - candidate.Y) <= tolerance);
-    }
-
-    private static PacketConnectivityAnalysis AnalyzePacketMeasuredPointConnectivity(
-        IReadOnlyList<DimensionItem> items,
-        int startIndex,
-        int endIndex,
-        DimensionReductionPolicy policy)
-    {
-        var usedAdjacentFallback = false;
-        var hasSharedPointChain = true;
-
-        for (var i = startIndex + 1; i <= endIndex; i++)
-        {
-            var previous = items[i - 1];
-            var current = items[i];
-            var hasSharedPoint = HaveSharedMeasuredPoint(previous, current, policy);
-            var hasAdjacentOrder = DimensionGroupFactory.HaveAdjacentMeasuredPointOrders(previous, current);
-
-            if (hasSharedPoint)
-                continue;
-
-            hasSharedPointChain = false;
-            if (hasAdjacentOrder)
-            {
-                usedAdjacentFallback = true;
-                continue;
-            }
-
-            return new PacketConnectivityAnalysis
-            {
-                IsConnected = false,
-                HasSharedPointChain = false,
-                Mode = usedAdjacentFallback ? "broken_mixed_chain" : "not_connected"
-            };
-        }
-
-        return new PacketConnectivityAnalysis
-        {
-            IsConnected = true,
-            HasSharedPointChain = hasSharedPointChain,
-            Mode = hasSharedPointChain
-                ? "shared_point_chain"
-                : (usedAdjacentFallback ? "adjacent_order_fallback" : "connected")
         };
     }
 
@@ -1048,15 +486,6 @@ internal static class DimensionOperations
         return System.Math.Sqrt((dx * dx) + (dy * dy));
     }
 
-    private static double? TryGetReferenceLineOffset(DimensionItem item, (double X, double Y) direction)
-    {
-        if (item.ReferenceLine == null)
-            return null;
-
-        var normal = (-direction.Y, direction.X);
-        return DimensionProjectionHelper.Project(item.ReferenceLine.StartX, item.ReferenceLine.StartY, normal.Item1, normal.Item2);
-    }
-
     private static bool AreOnSameMeasuredLine(
         DimensionItem left,
         DimensionItem right,
@@ -1090,20 +519,6 @@ internal static class DimensionOperations
         public double PreviousEndToCurrentStart { get; set; }
         public double PreviousStartToCurrentEnd { get; set; }
         public double Threshold { get; set; }
-    }
-
-    private sealed class CombineCandidateAnalysis
-    {
-        public string ConnectivityMode { get; set; } = string.Empty;
-        public List<string> BlockingReasons { get; } = [];
-        public DimensionCombinePreviewDebugInfo? Preview { get; set; }
-    }
-
-    private sealed class PacketConnectivityAnalysis
-    {
-        public bool IsConnected { get; set; }
-        public bool HasSharedPointChain { get; set; }
-        public string Mode { get; set; } = string.Empty;
     }
 
     private static DimensionGroup CloneGroup(DimensionGroup group)

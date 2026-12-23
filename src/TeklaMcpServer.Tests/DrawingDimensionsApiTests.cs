@@ -52,9 +52,9 @@ public sealed class DrawingDimensionsApiTests
     {
         var bounds = TeklaDrawingDimensionsApi.CombineBounds(
         [
-            new DrawingBoundsInfo { MinX = 10, MinY = 20, MaxX = 30, MaxY = 40 },
+            Bounds(10, 20, 30, 40),
             null,
-            new DrawingBoundsInfo { MinX = 5, MinY = 12, MaxX = 45, MaxY = 32 }
+            Bounds(5, 12, 45, 32)
         ]);
 
         Assert.NotNull(bounds);
@@ -116,9 +116,9 @@ public sealed class DrawingDimensionsApiTests
                     TeklaDimensionType = "Absolute",
                     Direction = new DrawingVectorInfo { X = 1, Y = 0 },
                     TopDirection = -1,
-                    ReferenceLine = new DrawingLineInfo { StartX = 1, StartY = 14.5, EndX = 6, EndY = 14.5 },
-                    LeadLineMain = new DrawingLineInfo { StartX = 1, StartY = 2, EndX = 1, EndY = 14.5 },
-                    LeadLineSecond = new DrawingLineInfo { StartX = 6, StartY = 2, EndX = 6, EndY = 14.5 },
+                    ReferenceLine = Line(1, 14.5, 6, 14.5),
+                    LeadLineMain = Line(1, 2, 1, 14.5),
+                    LeadLineSecond = Line(6, 2, 6, 14.5),
                     MaximumDistance = 12.5,
                     Items =
                     [
@@ -130,14 +130,14 @@ public sealed class DrawingDimensionsApiTests
                             DimensionType = "Horizontal",
                             TeklaDimensionType = "Absolute",
                             Distance = 12.5,
-                            ReferenceLine = new DrawingLineInfo { StartX = 1, StartY = 14.5, EndX = 6, EndY = 14.5 },
-                            StartPoint = new DrawingPointInfo { X = 1, Y = 2, Order = 0 },
-                            EndPoint = new DrawingPointInfo { X = 6, Y = 2, Order = 1 },
-                            CenterPoint = new DrawingPointInfo { X = 3.5, Y = 2, Order = -1 },
+                            ReferenceLine = Line(1, 14.5, 6, 14.5),
+                            StartPoint = Point(1, 2, 0),
+                            EndPoint = Point(6, 2, 1),
+                            CenterPoint = Point(3.5, 2, -1),
                             PointList =
                             [
-                                new DrawingPointInfo { X = 1, Y = 2, Order = 0 },
-                                new DrawingPointInfo { X = 6, Y = 2, Order = 1 }
+                                Point(1, 2, 0),
+                                Point(6, 2, 1)
                             ],
                             LengthList = [5],
                             RealLengthList = [5]
@@ -163,74 +163,6 @@ public sealed class DrawingDimensionsApiTests
         Assert.Contains("\"LeadLineMain\":", json);
         Assert.Contains("\"MaximumDistance\":12.5", json);
         Assert.Contains("\"SegmentIds\":[11]", json);
-    }
-
-    [Fact]
-    public void CombineDimensionsResult_SerializesExistingAndRollbackFields()
-    {
-        var result = new CombineDimensionsResult
-        {
-            PreviewOnly = false,
-            CandidateCount = 1,
-            CombinedCount = 0,
-            SkippedCount = 1
-        };
-        result.Skipped.Add(new CombineDimensionCandidateResult
-        {
-            ViewId = 20,
-            ViewType = "FrontView",
-            DimensionType = "Vertical",
-            PacketIndex = 0,
-            BaseDimensionId = 1001,
-            ConnectivityMode = "shared_point_neighbor_set",
-            PreviewOnly = false,
-            Combined = false,
-            CreatedDimensionId = null,
-            RollbackAttempted = true,
-            RollbackSucceeded = true,
-            RollbackReason = string.Empty,
-            Distance = 42.5,
-            Reason = "fault_injection:after_create_before_delete"
-        });
-
-        var json = JsonSerializer.Serialize(result);
-
-        Assert.Contains("\"CandidateCount\":1", json);
-        Assert.Contains("\"SkippedCount\":1", json);
-        Assert.Contains("\"ConnectivityMode\":\"shared_point_neighbor_set\"", json);
-        Assert.Contains("\"RollbackAttempted\":true", json);
-        Assert.Contains("\"RollbackSucceeded\":true", json);
-        Assert.Contains("\"Reason\":\"fault_injection:after_create_before_delete\"", json);
-    }
-
-    [Fact]
-    public void DimensionArrangementDebugResult_StoresDecisionContextAndSerializesWarnings()
-    {
-        var result = new DimensionArrangementDebugResult
-        {
-            TargetGapPaper = 10
-        };
-        result.DecisionContext = new DimensionDecisionContext
-        {
-            View = new DrawingViewContext
-            {
-                ViewId = 20,
-                ViewScale = 15
-            }
-        };
-        result.DecisionContext.Dimensions.Add(new DimensionContext
-        {
-            DimensionId = 10,
-            ViewId = 20,
-            ViewScale = 15
-        });
-        result.Warnings.Add("single_view_required");
-
-        var json = JsonSerializer.Serialize(result);
-
-        Assert.Equal(10, result.DecisionContext.FindDimension(10)?.DimensionId);
-        Assert.Contains("\"Warnings\":[\"single_view_required\"]", json);
-        Assert.DoesNotContain("\"DecisionContext\":", json);
     }
 
     [Fact]
@@ -288,45 +220,6 @@ public sealed class DrawingDimensionsApiTests
             p => { Assert.Equal(-6, p[0], 3); Assert.Equal(24, p[1], 3); },
             p => { Assert.Equal(106, p[0], 3); Assert.Equal(24, p[1], 3); },
             p => { Assert.Equal(106, p[0], 3); Assert.Equal(-4, p[1], 3); });
-    }
-
-    [Fact]
-    public void FilterOutlierPoints_RemovesFarOriginLikeOutlier()
-    {
-        var points = new List<Point>
-        {
-            new(100, 100, 0),
-            new(102, 99, 0),
-            new(101, 103, 0),
-            new(98, 101, 0),
-            new(5000, 5000, 0)
-        };
-
-        var filtered = TeklaDrawingDimensionsApi.FilterOutlierPoints(points);
-
-        Assert.Equal(4, filtered.Count);
-        Assert.DoesNotContain(filtered, p => System.Math.Abs(p.X - 5000) < 0.001 && System.Math.Abs(p.Y - 5000) < 0.001);
-    }
-
-    [Fact]
-    public void FilterOutlierPoints_PreservesRectangleExtremes()
-    {
-        var points = new List<Point>
-        {
-            new(0, 0, 0),
-            new(100, 0, 0),
-            new(100, 50, 0),
-            new(0, 50, 0),
-            new(50, 25, 0)
-        };
-
-        var filtered = TeklaDrawingDimensionsApi.FilterOutlierPoints(points);
-
-        Assert.Equal(5, filtered.Count);
-        Assert.Contains(filtered, p => System.Math.Abs(p.X) < 0.001 && System.Math.Abs(p.Y) < 0.001);
-        Assert.Contains(filtered, p => System.Math.Abs(p.X - 100) < 0.001 && System.Math.Abs(p.Y) < 0.001);
-        Assert.Contains(filtered, p => System.Math.Abs(p.X - 100) < 0.001 && System.Math.Abs(p.Y - 50) < 0.001);
-        Assert.Contains(filtered, p => System.Math.Abs(p.X) < 0.001 && System.Math.Abs(p.Y - 50) < 0.001);
     }
 
     [Fact]

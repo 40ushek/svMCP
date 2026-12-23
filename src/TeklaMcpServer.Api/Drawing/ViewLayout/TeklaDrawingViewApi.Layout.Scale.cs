@@ -38,16 +38,12 @@ public sealed partial class TeklaDrawingViewApi
             IReadOnlyDictionary<int, (double Width, double Height)> frameSizes,
             IReadOnlyList<(double w, double h)> frames,
             long elapsedMilliseconds,
-            IReadOnlyDictionary<int, (double Width, double Height)>? estimatedFrameSizes = null,
-            bool teklaMutationApplied = false,
             bool preRejectedByEstimate = false)
         {
             Views = views;
             FrameSizes = frameSizes;
             Frames = frames;
             ElapsedMilliseconds = elapsedMilliseconds;
-            EstimatedFrameSizes = estimatedFrameSizes;
-            TeklaMutationApplied = teklaMutationApplied;
             PreRejectedByEstimate = preRejectedByEstimate;
         }
 
@@ -55,28 +51,7 @@ public sealed partial class TeklaDrawingViewApi
         public IReadOnlyDictionary<int, (double Width, double Height)> FrameSizes { get; }
         public IReadOnlyList<(double w, double h)> Frames { get; }
         public long ElapsedMilliseconds { get; }
-        public IReadOnlyDictionary<int, (double Width, double Height)>? EstimatedFrameSizes { get; }
-        public bool TeklaMutationApplied { get; }
         public bool PreRejectedByEstimate { get; }
-    }
-
-    private static List<(int Id, string ViewType, double W, double H)> FindEstimateOversizeViews(
-        IReadOnlyList<View> views,
-        IReadOnlyDictionary<int, (double Width, double Height)> estimatedSizes,
-        double availW,
-        double availH,
-        double tolerance)
-    {
-        var result = new List<(int, string, double, double)>();
-        foreach (var view in views)
-        {
-            var id = view.GetIdentifier().ID;
-            if (!estimatedSizes.TryGetValue(id, out var size))
-                continue;
-            if (size.Width > availW * tolerance || size.Height > availH * tolerance)
-                result.Add((id, view.ViewType.ToString(), size.Width, size.Height));
-        }
-        return result;
     }
 
     private static double ResolveTargetScale(
@@ -240,8 +215,6 @@ public sealed partial class TeklaDrawingViewApi
         double availW,
         double availH,
         double currentScale,
-        string stage,
-        string oversizeMessage,
         string fitFailedMessage,
         bool plannerJudgesFit = false)
     {
@@ -252,19 +225,13 @@ public sealed partial class TeklaDrawingViewApi
         var oversizeConflicts = BuildOversizeConflicts(currentViews, keepFrames, availW, availH);
         if (oversizeConflicts.Count > 0)
         {
-            TraceEstimateFailureDecision(new EstimateFitFailureDecision(
-                stage,
-                currentScale,
-                fits: false,
-                oversizeConflicts,
-                diagnosedConflicts: null));
-            throw new DrawingFitFailedException(oversizeMessage, oversizeConflicts);
+            TraceScaleCandidate(currentScale, "oversize", oversizeConflicts);
+            throw new DrawingFitFailedException("One or more views are larger than the usable sheet area at current scales.", oversizeConflicts);
         }
 
         // With the constraint planner asked for, the packing estimate
         // decides nothing here, so it is not worked out.
         var fits = plannerJudgesFit || _arrangementSelector.EstimateFit(keepCtx, keepFrames);
-        TraceScaleCandidate(currentScale, currentViews, keepFrames, fits, oversizeConflicts);
         keepFitSw.Stop();
 
         // With the constraint planner asked for, a failed packing estimate
@@ -273,12 +240,7 @@ public sealed partial class TeklaDrawingViewApi
         if (!fits && !plannerJudgesFit)
         {
             var conflicts = _arrangementSelector.DiagnoseFitConflicts(keepCtx, keepFrames);
-            TraceEstimateFailureDecision(new EstimateFitFailureDecision(
-                stage,
-                currentScale,
-                fits: false,
-                oversizeConflicts: null,
-                diagnosedConflicts: conflicts));
+            TraceScaleCandidate(currentScale, "no-fit", conflicts);
             throw new DrawingFitFailedException(fitFailedMessage, conflicts);
         }
 
@@ -314,25 +276,21 @@ public sealed partial class TeklaDrawingViewApi
             availH,
             out var resolvedScales);
 
-        // Log estimate before any Modify() so it reflects pre-mutation state
-        TraceScaleCandidateEstimate(candidateScale, workspace, currentViews, estimatedSizes, availW, availH);
-
         // Pre-reject by estimate before mutating Tekla: if any view clearly exceeds the sheet
         // within tolerance, skip Modify() entirely to avoid visible scale jumps on screen.
         if (applyProbe && availW > 0 && availH > 0)
         {
-            var overEstimate = FindEstimateOversizeViews(currentViews, estimatedSizes, availW, availH, ScaleEstimateOversizeTolerance);
-            if (overEstimate.Count > 0)
+            if (estimatedSizes.Values.Any(size =>
+                    size.Width > availW * ScaleEstimateOversizeTolerance
+                    || size.Height > availH * ScaleEstimateOversizeTolerance))
             {
                 var estimatedFrames = BuildFrameList(currentViews, estimatedSizes);
                 probeSw.Stop();
-                TraceScaleCandidatePreReject(candidateScale, overEstimate, ScaleEstimateOversizeTolerance);
                 return new CandidateScaleProbeResult(
                     currentViews,
                     estimatedSizes,
                     estimatedFrames,
                     probeSw.ElapsedMilliseconds,
-                    estimatedFrameSizes: estimatedSizes,
                     preRejectedByEstimate: true);
             }
         }
@@ -341,17 +299,11 @@ public sealed partial class TeklaDrawingViewApi
         {
             var estimatedFrames = BuildFrameList(currentViews, estimatedSizes);
             probeSw.Stop();
-            PerfTrace.Write(
-                "api-view",
-                "fit_scale_probe",
-                probeSw.ElapsedMilliseconds,
-                $"mode=virtual candidateScale=1:{candidateScale.ToString("0.###", CultureInfo.InvariantCulture)} views={currentViews.Count}");
             return new CandidateScaleProbeResult(
                 currentViews,
                 estimatedSizes,
                 estimatedFrames,
-                probeSw.ElapsedMilliseconds,
-                estimatedFrameSizes: estimatedSizes);
+                probeSw.ElapsedMilliseconds);
         }
 
         var anyScaleChanged = false;
@@ -390,9 +342,7 @@ public sealed partial class TeklaDrawingViewApi
             candidateViews,
             effectiveFrameSizes,
             actualFrames,
-            probeSw.ElapsedMilliseconds,
-            estimatedFrameSizes: estimatedSizes,
-            teklaMutationApplied: anyScaleChanged);
+            probeSw.ElapsedMilliseconds);
     }
 
     private static IReadOnlyDictionary<int, (double Width, double Height)> EstimateCandidateFrameSizes(
@@ -444,7 +394,6 @@ public sealed partial class TeklaDrawingViewApi
 
             frameSizes[id] = (estimatedW, estimatedH);
             scales[id] = targetScale;
-            TraceSecondaryScaleDecision(workspace, view, id, originalScale, targetScale, candidateScale, secondaryScalePolicy);
         }
 
         resolvedScales = scales;

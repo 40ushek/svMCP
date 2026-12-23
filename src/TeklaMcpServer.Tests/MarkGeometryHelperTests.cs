@@ -18,13 +18,7 @@ public sealed class MarkGeometryHelperTests
             new[] { 1508.3, 4402.69 }
         };
 
-        var horizontal = new List<double[]>
-        {
-            new[] { 1216.14, 3777.9 },
-            new[] { 1599.46, 3777.9 },
-            new[] { 1599.46, 3888.9 },
-            new[] { 1216.14, 3888.9 }
-        };
+        var horizontal = Rectangle(1216.14, 3777.9, 1599.46, 3888.9);
 
         Assert.False(PolygonGeometry.Intersects(vertical, horizontal));
         Assert.False(PolygonGeometry.RectanglesOverlap(
@@ -43,13 +37,7 @@ public sealed class MarkGeometryHelperTests
             new[] { 978.26, 4442.16 }
         };
 
-        var second = new List<double[]>
-        {
-            new[] { 700.0, 4240.0 },
-            new[] { 1090.0, 4240.0 },
-            new[] { 1090.0, 4350.0 },
-            new[] { 700.0, 4350.0 }
-        };
+        var second = Rectangle(700, 4240, 1090, 4350);
 
         Assert.True(PolygonGeometry.Intersects(first, second));
     }
@@ -57,21 +45,9 @@ public sealed class MarkGeometryHelperTests
     [Fact]
     public void TryGetMinimumTranslationVector_ForCrossingBoxes_ReturnsPositiveDepth()
     {
-        var first = new List<double[]>
-        {
-            new[] { 0.0, 0.0 },
-            new[] { 4.0, 0.0 },
-            new[] { 4.0, 2.0 },
-            new[] { 0.0, 2.0 }
-        };
+        var first = Rectangle(0, 0, 4, 2);
 
-        var second = new List<double[]>
-        {
-            new[] { 3.0, 1.0 },
-            new[] { 7.0, 1.0 },
-            new[] { 7.0, 3.0 },
-            new[] { 3.0, 3.0 }
-        };
+        var second = Rectangle(3, 1, 7, 3);
 
         Assert.True(PolygonGeometry.TryGetMinimumTranslationVector(first, second, out var axisX, out var axisY, out var depth));
         Assert.True(depth > 0);

@@ -12,7 +12,7 @@ public sealed class DimensionPointObjectMapperTests
     {
         var mapper = new DimensionPointObjectMapper();
         var mappings = mapper.Map(
-            [new DrawingPointInfo { X = 0, Y = 0, Order = 0 }],
+            [Point(0, 0, 0)],
             [
                 CreateCandidate("dimensionSet", 101, 1, [0, 0]),
                 CreateCandidate("dimensionSet", 102, 2, [50, 0])
@@ -30,7 +30,7 @@ public sealed class DimensionPointObjectMapperTests
     {
         var mapper = new DimensionPointObjectMapper();
         var mappings = mapper.Map(
-            [new DrawingPointInfo { X = 10, Y = 0, Order = 0 }],
+            [Point(10, 0, 0)],
             [
                 CreateCandidate("dimensionSet", 101, 1, [10, 0]),
                 CreateCandidate("dimensionSet", 102, 2, [10.5, 0])
@@ -47,7 +47,7 @@ public sealed class DimensionPointObjectMapperTests
     {
         var mapper = new DimensionPointObjectMapper();
         var mappings = mapper.Map(
-            [new DrawingPointInfo { X = 0, Y = 0, Order = 0 }],
+            [Point(0, 0, 0)],
             [new DimensionSourceCandidateInfo { Owner = "dimensionSet", ModelId = 101, SourceKind = "Part" }],
             new Dictionary<int, IReadOnlyList<string>>());
 
@@ -61,7 +61,7 @@ public sealed class DimensionPointObjectMapperTests
     {
         var mapper = new DimensionPointObjectMapper();
         var mappings = mapper.Map(
-            [new DrawingPointInfo { X = 0, Y = 0, Order = 0 }],
+            [Point(0, 0, 0)],
             [],
             new Dictionary<int, IReadOnlyList<string>>());
 
@@ -75,7 +75,7 @@ public sealed class DimensionPointObjectMapperTests
     {
         var mapper = new DimensionPointObjectMapper();
         var mappings = mapper.Map(
-            [new DrawingPointInfo { X = 100, Y = 0, Order = 1 }],
+            [Point(100, 0, 1)],
             [
                 CreateCandidate("dimensionSet", 101, 1, [100, 0]),
                 CreateCandidate("segment:42", 202, 2, [100.2, 0])
@@ -104,12 +104,7 @@ public sealed class DimensionPointObjectMapperTests
             GeometryPointCount = points.Length
         };
 
-        candidate.GeometryPoints.AddRange(points.Select((point, index) => new DrawingPointInfo
-        {
-            X = point[0],
-            Y = point[1],
-            Order = index
-        }));
+        candidate.GeometryPoints.AddRange(points.Select((point, index) => Point(point[0], point[1], index)));
 
         return candidate;
     }

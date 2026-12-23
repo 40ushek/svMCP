@@ -68,7 +68,7 @@ for their case. Therefore do **not** replace the depth result with it or call
 it an exact visibility API without a live test.
 
 **Live result — not a selection gate.** `DrawingViewRelatedObjectsProbe` in
-`TeklaMcpServer.Host` selects every drawing `Part` before reading its
+`TeklaMcpServer.Host` (removed 2026-12-23, in git history) selects every drawing `Part` before reading its
 relations, then logs model id, `PART_POS`, `Hideable.IsHidden`, and the count
 and types from `GetRelatedObjects()`. It was run on 22 August 2026 with the
 header `View: id=1709, type=EndView`; this is the `M.505` view in question.
@@ -231,8 +231,7 @@ performs a second or third IPC read of the same box.
 removed (`TeklaBridge/Commands/DrawingCommandHandler.Geometry.cs` and its
 entry in the outer switch in `DrawingCommandHandler.cs`). It shipped in the
 production command dispatcher for one commit with no test and no MCP
-wrapper - a throwaway probe belongs in `TeklaMcpServer.Host`, this
-project's own local/debug utility, not in the bridge's command switch. Note
+wrapper - a throwaway probe does not belong in the bridge's command switch. Note
 for next time rather than a live problem now.
 
 ## Bug 2 (bounded, not exact): selected solids are projected without 3D clipping

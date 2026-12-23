@@ -220,14 +220,6 @@ internal sealed partial class DrawingProjectionAlignmentService
         return true;
     }
 
-    private static ProjectionViewState BuildViewState(
-        DrawingView view,
-        IReadOnlyDictionary<int, (double X, double Y)> frameOffsetsById)
-        => ProjectionAlignmentMoveHelper.BuildViewState(view, frameOffsetsById);
-
-    private static void UpdateArrangedView(IList<ArrangedView>? arrangedViews, int viewId, double originX, double originY)
-        => ProjectionAlignmentMoveHelper.UpdateArrangedView(arrangedViews, viewId, originX, originY);
-
     private static void RestoreViewOrigin(DrawingView view, double originX, double originY, IList<ArrangedView>? arrangedViews)
         => ProjectionAlignmentMoveHelper.RestoreViewOrigin(view, originX, originY, arrangedViews);
 

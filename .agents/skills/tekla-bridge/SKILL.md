@@ -87,8 +87,7 @@ correct — it is the controller's own process, not the bridge it owns.
    above) and confirm with `status` that `bridgeRunning` is `false` before touching any file in the
    extensions folder — the child process must have exited or the copy in the next step is locked.
 2. After changing `TeklaMcpServer.Api` or `TeklaBridge`, build the bridge
-   (`dotnet build src/TeklaBridge/TeklaBridge.csproj -c Release`; a Host build does **not** refresh
-   the bridge's copy of the Api DLL) and copy **all three** of `TeklaBridge.exe`,
+   (`dotnet build src/TeklaBridge/TeklaBridge.csproj -c Release`) and copy **all three** of `TeklaBridge.exe`,
    `TeklaMcpServer.Api.dll` and `SolidContacts.Core.dll` from `src/TeklaBridge/bin/Release/net48/`
    to `C:\TeklaStructures\2025.0\Environments\common\extensions\svMCP\`. Missing one is not an
    error at deploy time: the bridge answers from the old DLL or fails on the first contact call.
@@ -110,6 +109,9 @@ dotnet build src/TeklaBridge/TeklaBridge.csproj -c Release \
 The `&&` chain matters: after a failed build nothing is copied. Without it the old
 build output would be copied and the hashes would still match. No hash lines in the
 output means the build or the copy failed; read the error before `resume`.
+
+`dotnet build src/TeklaBridge/TeklaBridge.csproj -c Release -t:DeployToExtensions` builds and copies
+the same three files; compare the hashes after it as well.
 
 Run the tests before step 1, not between `stop` and `resume`: tools fail while the bridge is paused.
 The MCP server itself is not rebuilt or restarted for a change in `TeklaMcpServer.Api` only.

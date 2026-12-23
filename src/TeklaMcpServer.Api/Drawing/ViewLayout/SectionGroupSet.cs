@@ -24,9 +24,6 @@ internal sealed class SectionGroupSet
 
     private readonly Dictionary<int, SectionPlacementSideResult> _resultById = new();
 
-    public SectionPlacementSideResult? GetResult(int viewId)
-        => _resultById.TryGetValue(viewId, out var r) ? r : null;
-
     public static SectionGroupSet Build(
         IEnumerable<View> sections,
         Tekla.Structures.Drawing.Drawing drawing,

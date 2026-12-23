@@ -54,23 +54,6 @@ public sealed class DimensionChainSet
 
     public DimensionChainSetStage Stage { get; private set; } = DimensionChainSetStage.Calculated;
 
-    /// <summary>
-    /// Marks that a policy or skill has reviewed every working position.
-    ///
-    /// A stage is not proof of a decision if positions remain <see cref="DimensionChainPositionDisposition.Calculated"/>.
-    /// </summary>
-    public void MarkPolicyApplied()
-    {
-        if (Chains.SelectMany(chain => chain.Positions)
-            .Any(position => position.Disposition == DimensionChainPositionDisposition.Calculated))
-        {
-            throw new InvalidOperationException(
-                "Every calculated chain position must be kept or removed before the policy stage is complete.");
-        }
-
-        Stage = DimensionChainSetStage.PolicyApplied;
-    }
-
     public DimensionChain this[DimensionChainSide side] =>
         Chains.Single(chain => chain.Side == side);
 }
@@ -148,10 +131,6 @@ public sealed class DimensionChainPosition
 
     private readonly List<DimensionChainPositionSupport> _supports = [];
 
-    public void MarkKept(string reason) => SetDisposition(DimensionChainPositionDisposition.Kept, reason);
-
-    public void MarkRemoved(string reason) => SetDisposition(DimensionChainPositionDisposition.Removed, reason);
-
     internal void AddSupport(DimensionChainPositionSupport support)
     {
         if (support == null)
@@ -164,15 +143,6 @@ public sealed class DimensionChainPosition
     {
         foreach (var support in supports)
             AddSupport(support);
-    }
-
-    private void SetDisposition(DimensionChainPositionDisposition disposition, string reason)
-    {
-        if (string.IsNullOrWhiteSpace(reason))
-            throw new ArgumentException("A policy disposition needs a reason.", nameof(reason));
-
-        Disposition = disposition;
-        DispositionReason = reason;
     }
 }
 

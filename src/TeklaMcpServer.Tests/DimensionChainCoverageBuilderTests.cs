@@ -206,7 +206,7 @@ public sealed class DimensionChainCoverageBuilderTests
         {
             dimension.PointAssociations.Add(new DimensionContextPointAssociationInfo
             {
-                Point = new DrawingPointInfo { X = point.X, Y = point.Y },
+                Point = Point(point.X, point.Y, 0),
                 Status = "Matched",
                 MatchedModelId = point.ModelId
             });

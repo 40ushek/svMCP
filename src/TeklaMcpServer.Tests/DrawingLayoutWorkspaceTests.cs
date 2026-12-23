@@ -49,77 +49,31 @@ public sealed class DrawingLayoutWorkspaceTests
     }
 
     [Theory]
-    [InlineData("BaseProjected", ScaleFlexibility.SameAsMain)]
-    [InlineData("Section", ScaleFlexibility.SameAsMain)]
-    [InlineData("Detail", ScaleFlexibility.CanBeLarger)]
-    [InlineData("Model3D", ScaleFlexibility.Fixed)]
-    [InlineData("Other", ScaleFlexibility.Fixed)]
-    [InlineData("Unknown", ScaleFlexibility.Fixed)]
-    internal void ViewItem_StoresDefaultScaleFlexibility(string semanticKind, ScaleFlexibility expected)
+    [InlineData("BaseProjected", ScaleFlexibility.SameAsMain, ProjectionStrength.Strong, LayoutViewKind.MainProjected)]
+    [InlineData("Section", ScaleFlexibility.SameAsMain, ProjectionStrength.Relaxed, LayoutViewKind.StandardSection)]
+    [InlineData("Detail", ScaleFlexibility.CanBeLarger, ProjectionStrength.Weak, LayoutViewKind.Detail)]
+    [InlineData("Model3D", ScaleFlexibility.Fixed, ProjectionStrength.Off, LayoutViewKind.Model3D)]
+    [InlineData("Other", ScaleFlexibility.Fixed, ProjectionStrength.Off, LayoutViewKind.Other)]
+    [InlineData("Unknown", ScaleFlexibility.Fixed, ProjectionStrength.Off, LayoutViewKind.Other)]
+    internal void ViewItem_StoresDefaultsOfItsKind(
+        string semanticKind, ScaleFlexibility flexibility, ProjectionStrength strength, LayoutViewKind layoutKind)
     {
-        var workspace = DrawingLayoutWorkspace.From(CreateContext(
-            views:
-            [
-                CreateView(10, "FrontView", semanticKind, 20, 100, 80, 50, 30)
-            ]));
-
+        var workspace = WithView(CreateView(10, "FrontView", semanticKind, 20, 100, 80, 50, 30));
         var view = workspace.Views.Single();
 
-        Assert.Equal(expected, view.ScaleFlexibility);
-        Assert.Equal(expected, workspace.GetScaleFlexibility(10));
-    }
-
-    [Theory]
-    [InlineData("BaseProjected", ProjectionStrength.Strong)]
-    [InlineData("Section", ProjectionStrength.Relaxed)]
-    [InlineData("Detail", ProjectionStrength.Weak)]
-    [InlineData("Model3D", ProjectionStrength.Off)]
-    [InlineData("Other", ProjectionStrength.Off)]
-    [InlineData("Unknown", ProjectionStrength.Off)]
-    internal void ViewItem_StoresDefaultProjectionStrength(string semanticKind, ProjectionStrength expected)
-    {
-        var workspace = DrawingLayoutWorkspace.From(CreateContext(
-            views:
-            [
-                CreateView(10, "FrontView", semanticKind, 20, 100, 80, 50, 30)
-            ]));
-
-        var view = workspace.Views.Single();
-
-        Assert.Equal(expected, view.ProjectionStrength);
-        Assert.Equal(expected, workspace.GetProjectionStrength(10));
-    }
-
-    [Theory]
-    [InlineData("BaseProjected", LayoutViewKind.MainProjected)]
-    [InlineData("Section", LayoutViewKind.StandardSection)]
-    [InlineData("Detail", LayoutViewKind.Detail)]
-    [InlineData("Model3D", LayoutViewKind.Model3D)]
-    [InlineData("Other", LayoutViewKind.Other)]
-    [InlineData("Unknown", LayoutViewKind.Other)]
-    internal void ViewItem_StoresDefaultLayoutViewKind(string semanticKind, LayoutViewKind expected)
-    {
-        var workspace = DrawingLayoutWorkspace.From(CreateContext(
-            views:
-            [
-                CreateView(10, "FrontView", semanticKind, 20, 100, 80, 50, 30)
-            ]));
-
-        var view = workspace.Views.Single();
-
-        Assert.Equal(expected, view.LayoutViewKind);
-        Assert.Equal(expected, workspace.GetLayoutViewKind(10));
+        Assert.Equal(flexibility, view.ScaleFlexibility);
+        Assert.Equal(flexibility, workspace.GetScaleFlexibility(10));
+        Assert.Equal(strength, view.ProjectionStrength);
+        Assert.Equal(strength, workspace.GetProjectionStrength(10));
+        Assert.Equal(layoutKind, view.LayoutViewKind);
+        Assert.Equal(layoutKind, workspace.GetLayoutViewKind(10));
         Assert.Equal(LayoutViewKind.Other, workspace.GetLayoutViewKind(999));
     }
 
     [Fact]
     public void SetLayoutViewKind_UpdatesViewAndLookup()
     {
-        var workspace = DrawingLayoutWorkspace.From(CreateContext(
-            views:
-            [
-                CreateView(10, "SectionView", "Section", 20, 100, 80, 50, 30)
-            ]));
+        var workspace = WithView(CreateView(10, "SectionView", "Section", 20, 100, 80, 50, 30));
 
         var updated = workspace.SetLayoutViewKind(10, LayoutViewKind.AnchorDetailSection);
 
@@ -142,31 +96,12 @@ public sealed class DrawingLayoutWorkspaceTests
     [Fact]
     public void Workspace_StoresMutablePlanningGeometry()
     {
-        var workspace = DrawingLayoutWorkspace.From(CreateContext(
-            views:
-            [
-                CreateView(10, "FrontView", "BaseProjected", 20, 100, 80, 50, 30)
-            ]));
-        var actualRects = new Dictionary<int, ReservedRect>
-        {
-            [10] = new ReservedRect(70, 65, 130, 95)
-        };
-        var originalScales = new Dictionary<int, double>
-        {
-            [10] = 20
-        };
-        var frameSizes = new Dictionary<int, (double Width, double Height)>
-        {
-            [10] = (60, 30)
-        };
-        var offsets = new Dictionary<int, (double X, double Y)>
-        {
-            [10] = (2, -1)
-        };
-        var gridAxes = new Dictionary<int, IReadOnlyList<GridAxisInfo>>
-        {
-            [10] = []
-        };
+        var workspace = WithView(CreateView(10, "FrontView", "BaseProjected", 20, 100, 80, 50, 30));
+        var actualRects = new Dictionary<int, ReservedRect> { [10] = new ReservedRect(70, 65, 130, 95) };
+        var originalScales = new Dictionary<int, double> { [10] = 20 };
+        var frameSizes = new Dictionary<int, (double Width, double Height)> { [10] = (60, 30) };
+        var offsets = new Dictionary<int, (double X, double Y)> { [10] = (2, -1) };
+        var gridAxes = new Dictionary<int, IReadOnlyList<GridAxisInfo>> { [10] = [] };
 
         workspace.SetOriginalScales(originalScales);
         workspace.SetActualViewRects(actualRects);
@@ -186,23 +121,8 @@ public sealed class DrawingLayoutWorkspaceTests
     [Fact]
     public void ViewItem_UsesBoundingBoxAsLayoutRect_WhenAvailable()
     {
-        var workspace = DrawingLayoutWorkspace.From(CreateContext(
-            views:
-            [
-                CreateView(
-                    id: 10,
-                    viewType: "FrontView",
-                    semanticKind: "BaseProjected",
-                    scale: 20,
-                    originX: 100,
-                    originY: 80,
-                    width: 60,
-                    height: 30,
-                    bboxMinX: 70,
-                    bboxMinY: 60,
-                    bboxMaxX: 140,
-                    bboxMaxY: 95)
-            ]));
+        var workspace = WithView(CreateView(
+            10, "FrontView", "BaseProjected", 20, 100, 80, 60, 30, new ReservedRect(70, 60, 140, 95)));
 
         var view = workspace.Views.Single();
 
@@ -218,19 +138,7 @@ public sealed class DrawingLayoutWorkspaceTests
     [Fact]
     public void ViewItem_FallsBackToOriginAndSize_WhenBoundingBoxIsMissing()
     {
-        var workspace = DrawingLayoutWorkspace.From(CreateContext(
-            views:
-            [
-                CreateView(
-                    id: 10,
-                    viewType: "FrontView",
-                    semanticKind: "BaseProjected",
-                    scale: 20,
-                    originX: 100,
-                    originY: 80,
-                    width: 60,
-                    height: 30)
-            ]));
+        var workspace = WithView(CreateView(10, "FrontView", "BaseProjected", 20, 100, 80, 60, 30));
 
         var view = workspace.Views.Single();
 
@@ -246,19 +154,7 @@ public sealed class DrawingLayoutWorkspaceTests
     [Fact]
     public void ViewItem_LeavesLayoutRectMissing_WhenNoUsableGeometryExists()
     {
-        var workspace = DrawingLayoutWorkspace.From(CreateContext(
-            views:
-            [
-                CreateView(
-                    id: 10,
-                    viewType: "FrontView",
-                    semanticKind: "BaseProjected",
-                    scale: 20,
-                    originX: 100,
-                    originY: 80,
-                    width: 0,
-                    height: 30)
-            ]));
+        var workspace = WithView(CreateView(10, "FrontView", "BaseProjected", 20, 100, 80, 0, 30));
 
         var view = workspace.Views.Single();
 
@@ -266,6 +162,9 @@ public sealed class DrawingLayoutWorkspaceTests
         Assert.Equal(string.Empty, view.LayoutRectSource);
         Assert.Null(view.LayoutRect);
     }
+
+    private static DrawingLayoutWorkspace WithView(DrawingViewInfo view) =>
+        DrawingLayoutWorkspace.From(CreateContext(views: [view]));
 
     private static DrawingContext CreateContext(
         double sheetWidth = 200,
@@ -278,11 +177,7 @@ public sealed class DrawingLayoutWorkspaceTests
     {
         return new DrawingContext
         {
-            Sheet = new DrawingSheetContext
-            {
-                Width = sheetWidth,
-                Height = sheetHeight
-            },
+            Sheet = new DrawingSheetContext { Width = sheetWidth, Height = sheetHeight },
             Views = views?.ToList() ?? [],
             ReservedLayout = new DrawingReservedLayoutContext
             {
@@ -303,10 +198,7 @@ public sealed class DrawingLayoutWorkspaceTests
         double originY,
         double width,
         double height,
-        double? bboxMinX = null,
-        double? bboxMinY = null,
-        double? bboxMaxX = null,
-        double? bboxMaxY = null)
+        ReservedRect? bbox = null)
     {
         return new DrawingViewInfo
         {
@@ -319,10 +211,10 @@ public sealed class DrawingLayoutWorkspaceTests
             OriginY = originY,
             Width = width,
             Height = height,
-            BBoxMinX = bboxMinX,
-            BBoxMinY = bboxMinY,
-            BBoxMaxX = bboxMaxX,
-            BBoxMaxY = bboxMaxY
+            BBoxMinX = bbox?.MinX,
+            BBoxMinY = bbox?.MinY,
+            BBoxMaxX = bbox?.MaxX,
+            BBoxMaxY = bbox?.MaxY
         };
     }
 }

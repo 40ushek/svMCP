@@ -7,34 +7,19 @@ namespace TeklaMcpServer.Tests;
 /// <summary>Grouping of dimension sets as they are read from Tekla (snapshots, not the read model).</summary>
 public sealed class DimensionGroupFactorySnapshotTests
 {
-    [Fact]
-    public void BuildGroups_CombinePreviewPointsFollowTheMeasuredDirection()
-    {
-        // Every set numbers its own points from the far end, so the orders of both sets collide.
-        var left = CreateMeasuredDimension(1, 0, 100);
-        var right = CreateMeasuredDimension(2, 100, 200);
-
-        var debug = DimensionGroupFactory.BuildGroupsWithReductionDebug([left, right]);
-
-        var candidate = Assert.Single(debug.Groups).CombineCandidates.First(static candidate => candidate.IsCombineCandidate);
-        Assert.Equal([200.0, 100.0, 0.0], candidate.CombinePreview!.PointList.Select(static point => point.X));
-        Assert.Equal([0, 1, 2], candidate.CombinePreview.PointList.Select(static point => point.Order));
-        Assert.Equal([100.0, 200.0], candidate.CombinePreview.LengthList);
-    }
 
     [Fact]
-    public void BuildGroups_DoesNotRelateSeparateSetsByTheirLocalPointOrders()
+    public void BuildGroups_DoesNotDropSeparateSetsOnOneLine()
     {
         var first = CreateMeasuredDimension(1, 0, 100);
         var second = CreateMeasuredDimension(2, 5000, 5100);
 
         // Sets on one line share a group whatever the gap; the way get_drawing_dimensions reads them, both stay listed.
-        var debug = DimensionGroupFactory.BuildGroupsWithReductionDebug(
+        var groups = DimensionGroupFactory.BuildGroups(
             [first, second],
             reductionPolicy: new DimensionReductionPolicy { EnableRepresentativeSelection = false });
 
-        Assert.Equal([1, 2], debug.ReducedGroups.SelectMany(static group => group.DimensionList).Select(static item => item.DimensionId).OrderBy(static id => id));
-        Assert.All(debug.Groups, group => Assert.DoesNotContain(group.CombineCandidates, candidate => candidate.IsCombineCandidate));
+        Assert.Equal([1, 2], groups.SelectMany(static group => group.DimensionList).Select(static item => item.DimensionId).OrderBy(static id => id));
     }
 
     [Fact]
@@ -44,9 +29,9 @@ public sealed class DimensionGroupFactorySnapshotTests
         dimension.Segments.Add(CreateDimension(1, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, 100, 200, 100, 0, 200, 5).Segments[0]);
         dimension.MeasuredPoints.AddRange(
         [
-            new DrawingPointInfo { X = 200, Y = 0, Order = 0 },
-            new DrawingPointInfo { X = 100, Y = 0, Order = 1 },
-            new DrawingPointInfo { X = 0, Y = 0, Order = 2 }
+            Point(200, 0, 0),
+            Point(100, 0, 1),
+            Point(0, 0, 2)
         ]);
 
         var item = Assert.Single(DimensionGroupFactory.BuildItems([dimension]));
@@ -58,8 +43,8 @@ public sealed class DimensionGroupFactorySnapshotTests
     private static TeklaDimensionSetSnapshot CreateMeasuredDimension(int id, double startX, double endX)
     {
         var dimension = CreateDimension(id, 10, "FrontView", "Relative", "horizontal", 40, 1, 0, -1, 0, -1, 0, startX, endX, startX, 0, endX, 5);
-        dimension.MeasuredPoints.Add(new DrawingPointInfo { X = endX, Y = 0, Order = 0 });
-        dimension.MeasuredPoints.Add(new DrawingPointInfo { X = startX, Y = 0, Order = 1 });
+        dimension.MeasuredPoints.Add(Point(endX, 0, 0));
+        dimension.MeasuredPoints.Add(Point(startX, 0, 1));
         return dimension;
     }
 
@@ -113,20 +98,8 @@ public sealed class DimensionGroupFactorySnapshotTests
             SourceKind = sourceKind,
             GeometryKind = geometryKind,
             ClassifiedDimensionType = classifiedType,
-            Bounds = new DrawingBoundsInfo
-            {
-                MinX = boundsMinX,
-                MinY = boundsMinY,
-                MaxX = boundsMaxX,
-                MaxY = boundsMaxY
-            },
-            ReferenceLine = new DrawingLineInfo
-            {
-                StartX = offsetStartX,
-                StartY = offsetStartY,
-                EndX = offsetEndX,
-                EndY = offsetEndY
-            },
+            Bounds = Bounds(boundsMinX, boundsMinY, boundsMaxX, boundsMaxY),
+            ReferenceLine = Line(offsetStartX, offsetStartY, offsetEndX, offsetEndY),
             Segments =
             {
                 new TeklaDimensionSegmentSnapshot
@@ -139,27 +112,9 @@ public sealed class DimensionGroupFactorySnapshotTests
                     DirectionX = directionX,
                     DirectionY = directionY,
                     TopDirection = topDirection,
-                    DimensionLine = new DrawingLineInfo
-                    {
-                        StartX = offsetStartX,
-                        StartY = offsetStartY,
-                        EndX = offsetEndX,
-                        EndY = offsetEndY
-                    },
-                    LeadLineMain = new DrawingLineInfo
-                    {
-                        StartX = startX,
-                        StartY = startY,
-                        EndX = offsetStartX,
-                        EndY = offsetStartY
-                    },
-                    LeadLineSecond = new DrawingLineInfo
-                    {
-                        StartX = endX,
-                        StartY = endY,
-                        EndX = offsetEndX,
-                        EndY = offsetEndY
-                    }
+                    DimensionLine = Line(offsetStartX, offsetStartY, offsetEndX, offsetEndY),
+                    LeadLineMain = Line(startX, startY, offsetStartX, offsetStartY),
+                    LeadLineSecond = Line(endX, endY, offsetEndX, offsetEndY)
                 }
             }
         };

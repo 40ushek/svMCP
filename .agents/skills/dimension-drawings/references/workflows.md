@@ -9,7 +9,7 @@ Preserve its original ruleSet, chainView and plan ID for batch writes.
 
 For a focused request, use the corresponding route instead of the whole-drawing
 run: `move_dimension` / `move_angle_dimension` for an explicit move;
-`arrange_dimensions` for rearranging existing lines; `combine_dimensions`, `add_dimension_points` or `recreate_dimension` for an
+`arrange_dimensions` for rearranging existing lines; `add_dimension_points` or `recreate_dimension` for an
 explicit edit of existing chains; and `place_control_diagonals`,
 `place_contour_angle_dimensions` or `place_contour_radius_dimensions` for those
 specific requests. Use `get_dimension_chain_coverage` for a targeted anchor review.

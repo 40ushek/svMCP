@@ -2,31 +2,57 @@ using System.Collections.Generic;
 using System.Linq;
 using Tekla.Structures.Drawing;
 using Tekla.Structures.DrawingInternal;
-using TeklaMcpServer.Api.Diagnostics;
 using TeklaMcpServer.Api.Drawing;
 
 namespace TeklaMcpServer.Api.Drawing.ViewLayout;
 
 internal static class DrawingLayoutCandidateBuilder
 {
-    public static DrawingLayoutCandidate FromRuntimeLayout(
+    /// <summary>
+    /// The layout as planned: views where <paramref name="arranged"/> puts them, or
+    /// where they stand when it does not name them.
+    /// </summary>
+    public static DrawingLayoutCandidate FromArranged(
+        string name,
+        DrawingLayoutWorkspace workspace,
+        IReadOnlyList<View> views,
+        IReadOnlyList<ArrangedView> arranged)
+        => Build(name, workspace, views, arranged, (view, arrangedView) =>
+        {
+            var id = view.GetIdentifier().ID;
+            var originX = arrangedView?.OriginX ?? view.Origin?.X ?? 0.0;
+            var originY = arrangedView?.OriginY ?? view.Origin?.Y ?? 0.0;
+            var frame = workspace.GetSelectedFrameSize(id, view.Width, view.Height);
+            return (originX, originY, ViewPlacementGeometryService.CreateRectFromOrigin(
+                workspace, view, originX, originY, frame.Width, frame.Height));
+        });
+
+    /// <summary>The layout as it stands on the drawing, by the real frames.</summary>
+    public static DrawingLayoutCandidate FromDrawing(
         string name,
         DrawingLayoutWorkspace workspace,
         IReadOnlyList<View> views,
         IReadOnlyList<ArrangedView> arranged,
         IReadOnlyDictionary<int, ReservedRect> actualRects)
+        => Build(name, workspace, views, arranged, (view, _) => (
+            view.Origin?.X ?? 0.0,
+            view.Origin?.Y ?? 0.0,
+            actualRects.TryGetValue(view.GetIdentifier().ID, out var rect) ? rect : null));
+
+    private static DrawingLayoutCandidate Build(
+        string name,
+        DrawingLayoutWorkspace workspace,
+        IReadOnlyList<View> views,
+        IReadOnlyList<ArrangedView> arranged,
+        System.Func<View, ArrangedView?, (double OriginX, double OriginY, ReservedRect? Rect)> locate)
     {
         var arrangedById = new Dictionary<int, ArrangedView>(arranged.Count);
-        foreach (var av in arranged)
-        {
-            if (arrangedById.ContainsKey(av.Id))
-                PerfTrace.Write("api-view", "layout_internal", 0, $"arranged-duplicate id={av.Id}");
-            arrangedById[av.Id] = av;
-        }
+        foreach (var arrangedView in arranged)
+            arrangedById[arrangedView.Id] = arrangedView;
+
         var candidate = new DrawingLayoutCandidate
         {
             Name = name,
-            Source = DrawingLayoutCandidateSource.Runtime,
             Drawing = workspace.Source.Drawing,
             Sheet = workspace.Source.Sheet,
             ReservedLayout = workspace.Source.ReservedLayout
@@ -34,38 +60,30 @@ internal static class DrawingLayoutCandidateBuilder
 
         foreach (var view in views)
         {
-            var viewId = view.GetIdentifier().ID;
-            var layoutRect = actualRects.TryGetValue(viewId, out var rect) ? rect : null;
-            var frame = layoutRect != null
-                ? (Width: layoutRect.Width, Height: layoutRect.Height)
-                : workspace.GetSelectedFrameSize(viewId, view.Width, view.Height);
-
-            arrangedById.TryGetValue(viewId, out var arrangedView);
+            var id = view.GetIdentifier().ID;
+            arrangedById.TryGetValue(id, out var arrangedView);
+            var (originX, originY, rect) = locate(view, arrangedView);
+            var frame = workspace.GetSelectedFrameSize(id, view.Width, view.Height);
+            var kind = workspace.GetSemanticKind(id);
             candidate.Views.Add(new DrawingLayoutCandidateView
             {
-                Id = viewId,
+                Id = id,
                 ViewType = view.ViewType.ToString(),
-                SemanticKind = workspace.GetSemanticKind(viewId).ToString(),
-                LayoutViewKind = workspace.GetLayoutViewKind(viewId).ToString(),
+                SemanticKind = kind.ToString(),
+                LayoutViewKind = workspace.GetLayoutViewKind(id).ToString(),
                 Name = view.Name ?? string.Empty,
-                OriginX = view.Origin?.X ?? 0.0,
-                OriginY = view.Origin?.Y ?? 0.0,
-                Scale = workspace.GetSelectedScale(
-                    viewId,
-                    view.Attributes.Scale > 0 ? view.Attributes.Scale : 1.0),
-                Width = frame.Width,
-                Height = frame.Height,
-                BBoxMinX = layoutRect?.MinX,
-                BBoxMinY = layoutRect?.MinY,
-                BBoxMaxX = layoutRect?.MaxX,
-                BBoxMaxY = layoutRect?.MaxY,
-                LayoutRect = layoutRect,
+                OriginX = originX,
+                OriginY = originY,
+                Scale = workspace.GetSelectedScale(id, view.Attributes.Scale > 0 ? view.Attributes.Scale : 1.0),
+                Width = rect?.Width ?? frame.Width,
+                Height = rect?.Height ?? frame.Height,
+                LayoutRect = rect,
                 PreferredPlacementSide = arrangedView?.PreferredPlacementSide ?? string.Empty,
                 ActualPlacementSide = arrangedView?.ActualPlacementSide ?? string.Empty,
                 PlacementFallbackUsed = arrangedView?.PlacementFallbackUsed ?? false,
-                ProjectionStrength = workspace.GetProjectionStrength(viewId).ToString(),
-                ScaleFlexibility = workspace.GetScaleFlexibility(viewId).ToString(),
-                ProjectionRole = ResolveProjectionRole(workspace.GetSemanticKind(viewId), arrangedView?.ActualPlacementSide, view.ViewType.ToString())
+                ProjectionStrength = workspace.GetProjectionStrength(id).ToString(),
+                ScaleFlexibility = workspace.GetScaleFlexibility(id).ToString(),
+                ProjectionRole = ResolveProjectionRole(kind, arrangedView?.ActualPlacementSide, view.ViewType.ToString())
             });
         }
 
@@ -103,103 +121,12 @@ internal static class DrawingLayoutCandidateBuilder
         };
     }
 
-    public static void AnnotatePlannedViews(
-        DrawingLayoutWorkspace workspace,
-        IReadOnlyList<DrawingLayoutPlannedView> plannedViews)
-    {
-        foreach (var view in plannedViews)
-        {
-            var kind = workspace.GetSemanticKind(view.Id);
-            if (string.IsNullOrEmpty(view.LayoutViewKind))
-                view.LayoutViewKind = workspace.GetLayoutViewKind(view.Id).ToString();
-            if (string.IsNullOrEmpty(view.ProjectionStrength))
-                view.ProjectionStrength = workspace.GetProjectionStrength(view.Id).ToString();
-            if (string.IsNullOrEmpty(view.ScaleFlexibility))
-                view.ScaleFlexibility = workspace.GetScaleFlexibility(view.Id).ToString();
-            if (string.IsNullOrEmpty(view.ProjectionRole))
-                view.ProjectionRole = ResolveProjectionRole(kind, view.ActualPlacementSide, view.ViewType);
-        }
-    }
-
-    public static DrawingLayoutCandidate FromPlannedViews(
-        string name,
-        DrawingLayoutWorkspace workspace,
-        IReadOnlyList<DrawingLayoutPlannedView> plannedViews)
-    {
-        AnnotatePlannedViews(workspace, plannedViews);
-
-        return DrawingLayoutCandidateFactory.FromPlannedViews(
-            name,
-            workspace.Source.Drawing,
-            workspace.Source.Sheet,
-            workspace.Source.ReservedLayout,
-            plannedViews);
-    }
-
-    public static List<DrawingLayoutPlannedView> ToPlannedViews(
-        DrawingLayoutWorkspace workspace,
-        IReadOnlyList<View> views,
-        IReadOnlyList<ArrangedView> arranged)
-    {
-        var arrangedById = new Dictionary<int, ArrangedView>(arranged.Count);
-        foreach (var av in arranged)
-        {
-            if (arrangedById.ContainsKey(av.Id))
-                PerfTrace.Write("api-view", "layout_internal", 0, $"arranged-duplicate id={av.Id}");
-            arrangedById[av.Id] = av;
-        }
-        var plannedViews = new List<DrawingLayoutPlannedView>(views.Count);
-
-        foreach (var view in views)
-        {
-            var viewId = view.GetIdentifier().ID;
-            arrangedById.TryGetValue(viewId, out var arrangedView);
-            var originX = arrangedView?.OriginX ?? view.Origin?.X ?? 0.0;
-            var originY = arrangedView?.OriginY ?? view.Origin?.Y ?? 0.0;
-            var frame = workspace.GetSelectedFrameSize(viewId, view.Width, view.Height);
-            var layoutRect = ViewPlacementGeometryService.CreateRectFromOrigin(
-                workspace,
-                view,
-                originX,
-                originY,
-                frame.Width,
-                frame.Height);
-
-            plannedViews.Add(new DrawingLayoutPlannedView
-            {
-                Id = viewId,
-                ViewType = view.ViewType.ToString(),
-                SemanticKind = workspace.GetSemanticKind(viewId).ToString(),
-                LayoutViewKind = workspace.GetLayoutViewKind(viewId).ToString(),
-                Name = view.Name ?? string.Empty,
-                OriginX = originX,
-                OriginY = originY,
-                Scale = workspace.GetSelectedScale(
-                    viewId,
-                    view.Attributes.Scale > 0 ? view.Attributes.Scale : 1.0),
-                Width = frame.Width,
-                Height = frame.Height,
-                LayoutRect = layoutRect,
-                PreferredPlacementSide = arrangedView?.PreferredPlacementSide ?? string.Empty,
-                ActualPlacementSide = arrangedView?.ActualPlacementSide ?? string.Empty,
-                PlacementFallbackUsed = arrangedView?.PlacementFallbackUsed ?? false,
-                ProjectionStrength = workspace.GetProjectionStrength(viewId).ToString(),
-                ScaleFlexibility = workspace.GetScaleFlexibility(viewId).ToString(),
-                ProjectionRole = ResolveProjectionRole(workspace.GetSemanticKind(viewId), arrangedView?.ActualPlacementSide, view.ViewType.ToString())
-            });
-            }
-
-        return plannedViews;
-    }
-
-    public static void AttachFallbackStackOrderGroups(
+    private static void AttachFallbackStackOrderGroups(
         DrawingLayoutCandidate candidate,
         IReadOnlyList<View> views)
     {
         if (candidate.Views.Count == 0 || views.Count == 0)
             return;
-
-        candidate.StackOrderGroups.Clear();
 
         var sectionTargetIds = candidate.Views
             .Where(static view => view.PlacementFallbackUsed)

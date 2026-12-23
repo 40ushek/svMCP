@@ -69,7 +69,7 @@ public sealed class LeaderAnchorCandidateScorerTests
         return new LeaderAnchorCandidate
         {
             Kind = kind,
-            AnchorPoint = new DrawingPointInfo { X = 1, Y = 2 },
+            AnchorPoint = Point(1, 2, 0),
             LineLengthToLeaderEnd = lineLength,
             CornerDistance = cornerDistance,
             FarEdgeClearance = farEdgeClearance,

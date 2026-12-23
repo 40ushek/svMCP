@@ -192,23 +192,6 @@ public static partial class ModelTools
     }
 
     [McpServerTool, Description(
-        "Combine compatible existing straight dimensions into replacement dimension sets. " +
-        "Uses the current packet-level combine analysis; optionally limit to one viewId or a comma-separated subset of dimension IDs. " +
-        "Set previewOnly=true to inspect combine candidates without modifying the drawing.")]
-    public static string CombineDimensions(
-        [Description("Optional drawing view ID. Omit to scan the whole active drawing.")] int? viewId = null,
-        [Description("Optional comma-separated list of dimension IDs. Only packets fully contained in this set are considered.")] string dimensionIds = "",
-        [Description("When true, return combine candidates and previews without modifying the drawing. Default: false")] bool previewOnly = false)
-    {
-        var json = RunBridge(
-            "combine_dimensions",
-            viewId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
-            dimensionIds ?? string.Empty,
-            previewOnly.ToString());
-        return FormatBridgeResponse(json);
-    }
-
-    [McpServerTool, Description(
         "ADD points to an existing dimension chain without rebuilding it. Style and offset carry over, so " +
         "this is cheaper and safer than recreate_dimension when points are only being added. " +
         "IMPORTANT — Tekla RENUMBERS the merged chain: the id passed in stops resolving and the new one comes " +

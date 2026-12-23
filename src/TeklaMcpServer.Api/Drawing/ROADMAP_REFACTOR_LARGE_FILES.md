@@ -350,7 +350,7 @@ After every phase:
 
 ```text
 git diff --check
-dotnet build src/TeklaMcpServer.Host/TeklaMcpServer.Host.csproj -c Release
+dotnet build src/TeklaBridge/TeklaBridge.csproj -c Release
 ```
 
 Existing warnings are acceptable if no new errors are introduced.

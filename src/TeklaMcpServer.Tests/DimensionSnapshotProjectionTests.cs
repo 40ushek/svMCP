@@ -23,15 +23,15 @@ public sealed class DimensionSnapshotProjectionTests
             DirectionX = 1.0,
             DirectionY = 0.0,
             TopDirection = -1,
-            Bounds = new DrawingBoundsInfo { MinX = 1, MinY = 2, MaxX = 3, MaxY = 4 },
-            ReferenceLine = new DrawingLineInfo { StartX = 10, StartY = 20, EndX = 30, EndY = 20 },
+            Bounds = Bounds(1, 2, 3, 4),
+            ReferenceLine = Line(10, 20, 30, 20),
             SourceKind = DimensionSourceKind.Part,
             GeometryKind = DimensionGeometryKind.Horizontal,
             ClassifiedDimensionType = DimensionType.Horizontal
         };
 
-        snapshot.MeasuredPoints.Add(new DrawingPointInfo { X = 100, Y = 200, Order = 0 });
-        snapshot.MeasuredPoints.Add(new DrawingPointInfo { X = 300, Y = 200, Order = 1 });
+        snapshot.MeasuredPoints.Add(Point(100, 200, 0));
+        snapshot.MeasuredPoints.Add(Point(300, 200, 1));
         snapshot.SourceReferences.Add(new DimensionSourceReference
         {
             SourceKind = DimensionSourceKind.Part,
@@ -49,11 +49,11 @@ public sealed class DimensionSnapshotProjectionTests
             DirectionX = 1.0,
             DirectionY = 0.0,
             TopDirection = -1,
-            Bounds = new DrawingBoundsInfo { MinX = 100, MinY = 190, MaxX = 300, MaxY = 210 },
-            TextBounds = new DrawingBoundsInfo { MinX = 180, MinY = 205, MaxX = 220, MaxY = 215 },
-            DimensionLine = new DrawingLineInfo { StartX = 100, StartY = 220, EndX = 300, EndY = 220 },
-            LeadLineMain = new DrawingLineInfo { StartX = 100, StartY = 200, EndX = 100, EndY = 220 },
-            LeadLineSecond = new DrawingLineInfo { StartX = 300, StartY = 200, EndX = 300, EndY = 220 }
+            Bounds = Bounds(100, 190, 300, 210),
+            TextBounds = Bounds(180, 205, 220, 215),
+            DimensionLine = Line(100, 220, 300, 220),
+            LeadLineMain = Line(100, 200, 100, 220),
+            LeadLineSecond = Line(300, 200, 300, 220)
         });
 
         var info = TeklaDrawingDimensionsApi.ProjectDimensionSnapshotToReadModel(snapshot);
@@ -118,11 +118,11 @@ public sealed class DimensionSnapshotProjectionTests
             SourceKind = DimensionSourceKind.Part,
             GeometryKind = DimensionGeometryKind.Horizontal,
             ClassifiedDimensionType = DimensionType.Horizontal,
-            ReferenceLine = new DrawingLineInfo { StartX = 0, StartY = -20, EndX = 100, EndY = -20 }
+            ReferenceLine = Line(0, -20, 100, -20)
         };
 
-        snapshot.MeasuredPoints.Add(new DrawingPointInfo { X = 0, Y = 0, Order = 0 });
-        snapshot.MeasuredPoints.Add(new DrawingPointInfo { X = 100, Y = 0, Order = 1 });
+        snapshot.MeasuredPoints.Add(Point(0, 0, 0));
+        snapshot.MeasuredPoints.Add(Point(100, 0, 1));
         snapshot.SourceReferences.Add(new DimensionSourceReference
         {
             SourceKind = DimensionSourceKind.Part,
@@ -140,10 +140,10 @@ public sealed class DimensionSnapshotProjectionTests
             DirectionX = 1,
             DirectionY = 0,
             TopDirection = -1,
-            DimensionLine = new DrawingLineInfo { StartX = 0, StartY = -20, EndX = 100, EndY = -20 },
-            LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = -20 },
-            LeadLineSecond = new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = -20 },
-            TextBounds = new DrawingBoundsInfo { MinX = 35, MinY = -28, MaxX = 65, MaxY = -18 }
+            DimensionLine = Line(0, -20, 100, -20),
+            LeadLineMain = Line(0, 0, 0, -20),
+            LeadLineSecond = Line(100, 0, 100, -20),
+            TextBounds = Bounds(35, -28, 65, -18)
         });
 
         var group = Assert.Single(DimensionGroupFactory.BuildGroups([snapshot]));
@@ -165,7 +165,7 @@ public sealed class DimensionSnapshotProjectionTests
         {
             Id = id,
             Distance = 15.25,
-            ReferenceLine = new DrawingLineInfo { StartX = id, StartY = 0, EndX = id + 10, EndY = 0 }
+            ReferenceLine = Line(id, 0, id + 10, 0)
         };
 
         foreach (var segmentId in segmentIds)
@@ -212,11 +212,11 @@ public sealed class DimensionSnapshotProjectionTests
             SourceKind = DimensionSourceKind.Part,
             GeometryKind = DimensionGeometryKind.Horizontal,
             ClassifiedDimensionType = DimensionType.Horizontal,
-            ReferenceLine = new DrawingLineInfo { StartX = xs[0], StartY = lineY, EndX = xs[^1], EndY = lineY }
+            ReferenceLine = Line(xs[0], lineY, xs[^1], lineY)
         };
 
         for (var i = 0; i < xs.Length; i++)
-            snapshot.MeasuredPoints.Add(new DrawingPointInfo { X = xs[xs.Length - 1 - i], Y = 0, Order = i });
+            snapshot.MeasuredPoints.Add(Point(xs[xs.Length - 1 - i], 0, i));
 
         for (var i = 0; i + 1 < xs.Length; i++)
         {
@@ -228,9 +228,9 @@ public sealed class DimensionSnapshotProjectionTests
                 Distance = lineY,
                 DirectionX = 1,
                 TopDirection = 1,
-                DimensionLine = new DrawingLineInfo { StartX = xs[i], StartY = lineY, EndX = xs[i + 1], EndY = lineY },
-                LeadLineMain = new DrawingLineInfo { StartX = xs[i], StartY = 0, EndX = xs[i], EndY = lineY },
-                LeadLineSecond = new DrawingLineInfo { StartX = xs[i + 1], StartY = 0, EndX = xs[i + 1], EndY = lineY }
+                DimensionLine = Line(xs[i], lineY, xs[i + 1], lineY),
+                LeadLineMain = Line(xs[i], 0, xs[i], lineY),
+                LeadLineSecond = Line(xs[i + 1], 0, xs[i + 1], lineY)
             });
         }
 

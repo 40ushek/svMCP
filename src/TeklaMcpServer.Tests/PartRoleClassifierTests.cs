@@ -158,36 +158,6 @@ public sealed class PartRoleClassifierTests
     }
 
     [Fact]
-    public void AMaterialOnlyFilterDoesNotDemandAPrefix()
-    {
-        // A steel model has no useful prefixes at all; demanding one to run a material
-        // filter would refuse the drawing over a property the filter never reads.
-        var byMaterial = new PartRoleClassifier([PartExclusionRule.ByMaterial("WINDOW")]);
-        var noPrefix = new PartInView { ModelId = 1, Material = "S235JR" };
-
-        Assert.True(byMaterial.CanReclassifyFromSnapshot(noPrefix));
-        Assert.False(byMaterial.CanReclassifyFromSnapshot(new PartInView { ModelId = 2, PartPrefix = "P" }));
-    }
-
-    [Fact]
-    public void ASnapshotIsSafeToClassifyWhenNoExclusionNeedsAPropertyItLacks()
-    {
-        // With no exclusions there is nothing to read, so a geometry-only copy classifies
-        // fine: the answer is Included and it rests on no property at all.
-        var geometryOnly = new PartInView { ModelId = 1, BboxMin = [0, 0, 0], BboxMax = [1, 1, 1] };
-
-        Assert.True(Classifier.CanReclassifyFromSnapshot(geometryOnly));
-
-        // With a prefix exclusion it is not: an absent prefix on a snapshot usually means
-        // nobody read it, and including a part because its prefix was never read is the
-        // silent version of the mistake this area exists to prevent.
-        var byPrefix = new PartRoleClassifier([PartExclusionRule.ByPrefix("R")]);
-
-        Assert.False(byPrefix.CanReclassifyFromSnapshot(geometryOnly));
-        Assert.True(byPrefix.CanReclassifyFromSnapshot(new PartInView { ModelId = 2, PartPrefix = "T" }));
-    }
-
-    [Fact]
     public void UntouchedPartsCarryTheAnswerThatNobodyLooked()
     {
         var geometryOnly = new PartInView { ModelId = 1 };

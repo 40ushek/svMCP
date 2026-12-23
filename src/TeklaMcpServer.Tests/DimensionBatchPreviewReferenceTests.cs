@@ -305,9 +305,7 @@ public sealed class DimensionBatchPreviewReferenceTests
             var id = 100 + Writes.Count;
             var horizontal = request.Direction.StartsWith("horizontal");
             var positive = request.Direction is "horizontal" or "vertical";
-            var points = Enumerable.Range(0, request.Points.Length / 3).Select(i => new DrawingPointInfo {
-                X = request.Points[3 * i], Y = request.Points[3 * i + 1], Order = i
-            }).ToList();
+            var points = Enumerable.Range(0, request.Points.Length / 3).Select(i => Point(request.Points[3 * i], request.Points[3 * i + 1], i)).ToList();
             var across = points.Select(point => horizontal ? point.Y : point.X);
             var line = positive ? across.Max() + distance : across.Min() - distance;
             _dimensions.Groups.Add(new DimensionGroupInfo {
@@ -316,7 +314,7 @@ public sealed class DimensionBatchPreviewReferenceTests
                 Items = [new DimensionItemInfo {
                     Id = id, Distance = distance, PointList = points,
                     TeklaDimensionType = request.DimensionType ?? "Relative",
-                    ReferenceLine = new DrawingLineInfo { StartX = horizontal ? 0 : line, StartY = horizontal ? line : 0 },
+                    ReferenceLine = Line(horizontal ? 0 : line, horizontal ? line : 0, 0, 0),
                     LengthList = points.Zip(points.Skip(1), (a, b) => Math.Abs(horizontal ? b.X - a.X : b.Y - a.Y)).ToList()
                 }]
             });

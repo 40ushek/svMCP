@@ -29,11 +29,6 @@ public sealed partial class TeklaDrawingViewApi
 
         // ── Arrange ──────────────────────────────────────────────────────────
         var arrangeSw = Stopwatch.StartNew();
-        PerfTrace.Write(
-            "api-view",
-            "layout_branch",
-            0,
-            $"branch=arrangement-selector action={(ctx.ArrangedViews.Count == 0 ? "skip-no-views" : "run")} views={ctx.ArrangedViews.Count}");
         var baseArrangeCtx = new DrawingArrangeContext(drawing, workspace, ctx.ArrangedViews, gap, applyChanges: false);
         var arrangeCtx = ctx.ExtraReservedAreas.Count == 0
             ? baseArrangeCtx
@@ -43,11 +38,6 @@ public sealed partial class TeklaDrawingViewApi
             : _arrangementSelector.Arrange(arrangeCtx);
         arrangeSw.Stop();
         var arrangeMs = arrangeSw.ElapsedMilliseconds;
-        PerfTrace.Write(
-            "api-view",
-            "layout_stage",
-            0,
-            $"stage=primary-arrangement result=ok arranged={arranged.Count} elapsedMs={arrangeMs}");
 
         // ── Detail scale restore (Tekla mutation) ─────────────────────────────
         var detailScalesChanged = false;
@@ -130,15 +120,6 @@ public sealed partial class TeklaDrawingViewApi
             0,
             $"effectiveMargin={effectiveMargin:F1} effectiveGap={gap:F1} selectedMargin={selectedLayoutMargin:F1} selectedGap={selectedLayoutGap:F1}");
 
-        if (allowTeklaMutation)
-        {
-            TracePlannedVsActualParity(
-                "post-arrange-pre-projection",
-                workspace,
-                arranged,
-                DrawingViewFrameGeometry.BuildActualViewRects(drawing));
-        }
-
         // ── Projection alignment ──────────────────────────────────────────────
         var projectionSw = Stopwatch.StartNew();
         var projectionScaleGuardViews = ctx.ArrangedViews
@@ -147,18 +128,12 @@ public sealed partial class TeklaDrawingViewApi
         ProjectionAlignmentResult projectionResult;
         if (ShouldSkipProjectionAlignment(optimalScale, projectionScaleGuardViews, out var projectionSkipMode, out var projectionSkipDiagnostic))
         {
-            PerfTrace.Write(
-                "api-view",
-                "layout_branch",
-                0,
-                $"branch=projection action=skip mode={projectionSkipMode} reason={projectionSkipDiagnostic}");
             projectionResult = new ProjectionAlignmentResult { Mode = projectionSkipMode, SkippedMoves = 1 };
             if (!string.IsNullOrWhiteSpace(projectionSkipDiagnostic))
                 projectionResult.Diagnostics.Add(projectionSkipDiagnostic);
         }
         else
         {
-            PerfTrace.Write("api-view", "layout_branch", 0, "branch=projection action=run");
             projectionResult = new DrawingProjectionAlignmentService(new Tekla.Structures.Model.Model()).Apply(
                 drawing, workspace, ctx.ArrangedViews, arranged);
         }
@@ -215,7 +190,6 @@ public sealed partial class TeklaDrawingViewApi
             selectedLayoutMargin, sheetW - selectedLayoutMargin,
             selectedLayoutMargin, sheetH - selectedLayoutMargin,
             reserved, allowTeklaMutation);
-        PerfTrace.Write("api-view", "layout_stage", 0, $"stage=center-group result=done arranged={arranged.Count}");
 
         var finalViews = allowTeklaMutation ? DrawingViewLookup.Enumerate(drawing).ToList() : postProjectionViews;
         workspace.SetRuntimeViews(finalViews);
@@ -229,23 +203,15 @@ public sealed partial class TeklaDrawingViewApi
             selectedLayoutMargin, sheetW - selectedLayoutMargin,
             selectedLayoutMargin, sheetH - selectedLayoutMargin,
             selectedLayoutGap, reserved);
-        PerfTrace.Write("api-view", "layout_stage", 0, $"stage=free-view-reposition result=done arranged={arranged.Count}");
 
         finalViews = allowTeklaMutation ? DrawingViewLookup.Enumerate(drawing).ToList() : finalViews;
         workspace.SetRuntimeViews(finalViews);
 
         // ── Build candidates ──────────────────────────────────────────────────
-        var beforeFreeCandidate = DrawingLayoutCandidateBuilder.FromPlannedViews(
-            "fit_views_to_sheet:planned-before-free",
-            workspace,
-            DrawingLayoutCandidateBuilder.ToPlannedViews(workspace, workspace.RuntimeViews, arrangedBeforeFree));
-        DrawingLayoutCandidateBuilder.AttachFallbackStackOrderGroups(beforeFreeCandidate, workspace.RuntimeViews);
-
-        var finalCandidate = DrawingLayoutCandidateBuilder.FromPlannedViews(
-            "fit_views_to_sheet:planned-final",
-            workspace,
-            DrawingLayoutCandidateBuilder.ToPlannedViews(workspace, workspace.RuntimeViews, arranged));
-        DrawingLayoutCandidateBuilder.AttachFallbackStackOrderGroups(finalCandidate, workspace.RuntimeViews);
+        var beforeFreeCandidate = DrawingLayoutCandidateBuilder.FromArranged(
+            "fit_views_to_sheet:planned-before-free", workspace, workspace.RuntimeViews, arrangedBeforeFree);
+        var finalCandidate = DrawingLayoutCandidateBuilder.FromArranged(
+            "fit_views_to_sheet:planned-final", workspace, workspace.RuntimeViews, arranged);
 
         return new DrawingLayoutVariantResult
         {
@@ -316,8 +282,6 @@ public sealed partial class TeklaDrawingViewApi
         var originY      = frameCenterY - offY;
 
         var cornerNames = new[] { "left-bottom", "right-bottom", "left-top", "right-top" };
-        PerfTrace.Write("api-view", "layout_branch", 0,
-            $"branch=3d-corner-variant corner={cornerNames[corner]} id={id} frame=[{frameMinX:F1},{frameMinY:F1},{frameMaxX:F1},{frameMaxY:F1}] origin=({originX:F1},{originY:F1})");
 
         // Derived context: 3D excluded from both ArrangedViews AND CurrentViews so
         // RunDefaultLayoutVariant cannot re-add it through free-view reposition.
@@ -370,33 +334,16 @@ public sealed partial class TeklaDrawingViewApi
         result.Arranged.Add(cornerView);
         result.ArrangedBeforeFree.Add(cornerView);
 
-        // Use the original ReservedLayout for scoring — cornerRect is NOT added here.
-        // The 3D view is already included as a planned view in the candidate, so the
-        // scorer accounts for it via scoredViews. Adding cornerRect would cause a
-        // self-overlap: the 3D view rect overlaps its own reserved area.
-        var source = workspace.Source;
-        var cornerReservedLayout = source.ReservedLayout;
-
-        // Rebuild candidates with the standard ReservedLayout and a name suffix
+        // Rebuild the candidates with the 3D view in them. The corner is NOT a reserved
+        // area here: the view itself stands there and would overlap it.
         var suffix = $":3d-corner-{cornerNames[corner]}";
-        var beforeFreePlanned = DrawingLayoutCandidateBuilder.ToPlannedViews(
-            workspace, result.FinalRuntimeViews, result.ArrangedBeforeFree);
-        var finalPlanned = DrawingLayoutCandidateBuilder.ToPlannedViews(
-            workspace, result.FinalRuntimeViews, result.Arranged);
-        DrawingLayoutCandidateBuilder.AnnotatePlannedViews(workspace, beforeFreePlanned);
-        DrawingLayoutCandidateBuilder.AnnotatePlannedViews(workspace, finalPlanned);
-
-        var beforeFree = DrawingLayoutCandidateFactory.FromPlannedViews(
-            $"fit_views_to_sheet:planned-before-free{suffix}",
-            source.Drawing, source.Sheet, cornerReservedLayout, beforeFreePlanned);
-        DrawingLayoutCandidateBuilder.AttachFallbackStackOrderGroups(beforeFree, result.FinalRuntimeViews);
-
-        var final = DrawingLayoutCandidateFactory.FromPlannedViews(
-            $"fit_views_to_sheet:planned-final{suffix}",
-            source.Drawing, source.Sheet, cornerReservedLayout, finalPlanned);
-        DrawingLayoutCandidateBuilder.AttachFallbackStackOrderGroups(final, result.FinalRuntimeViews);
-
-        result.Candidates = new[] { beforeFree, final };
+        result.Candidates = new[]
+        {
+            DrawingLayoutCandidateBuilder.FromArranged(
+                $"fit_views_to_sheet:planned-before-free{suffix}", workspace, result.FinalRuntimeViews, result.ArrangedBeforeFree),
+            DrawingLayoutCandidateBuilder.FromArranged(
+                $"fit_views_to_sheet:planned-final{suffix}", workspace, result.FinalRuntimeViews, result.Arranged)
+        };
         return result;
     }
 }

@@ -11,22 +11,6 @@ public sealed class ViewPlacementServiceTests
 {
     private const double Eps = 1e-9;
 
-    // ── PlacementFrame flip contract ─────────────────────────────────────────
-
-    [Fact]
-    public void Frame_RoundTrip_PointIsIdentity()
-    {
-        var frame = new PlacementFrame(10, 20, 410, 320);
-
-        foreach (var (sx, sy) in new[] { (10.0, 20.0), (410.0, 320.0), (123.4, 250.6), (10.0, 320.0) })
-        {
-            var (px, py) = frame.ToPacker(sx, sy);
-            var (rx, ry) = frame.ToSheet(px, py);
-            Assert.Equal(sx, rx, 9);
-            Assert.Equal(sy, ry, 9);
-        }
-    }
-
     [Fact]
     public void Frame_PackerYZero_IsAtFrameTop_MaxY()
     {

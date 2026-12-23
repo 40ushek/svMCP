@@ -9,8 +9,6 @@ internal static class PerfTrace
     private static readonly SvMcpLogRouter LogRouter = new();
     [ThreadStatic] private static ViewLayoutTraceContext? _viewLayoutTrace;
 
-    internal static bool IsViewLayoutDetailedTraceActive => false;
-
     internal static bool IsDetailedTraceActive => false;
 
     internal static IDisposable BeginViewLayoutRun(string operation, string details)

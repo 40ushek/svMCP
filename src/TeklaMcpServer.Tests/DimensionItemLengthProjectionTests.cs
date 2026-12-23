@@ -30,7 +30,7 @@ public class DimensionItemLengthProjectionTests
 
         var list = new List<DrawingPointInfo>();
         for (var i = 0; i < points.Length; i++)
-            list.Add(new DrawingPointInfo { X = points[i].X, Y = points[i].Y, Order = i });
+            list.Add(Point(points[i].X, points[i].Y, i));
 
         item.ReplacePointList(list);
         return item;
@@ -138,7 +138,7 @@ public class DimensionItemLengthProjectionTests
             DimensionId = 1,
             DirectionX = 1,
             DirectionY = 0,
-            ReferenceLine = new DrawingLineInfo { StartX = -200, StartY = 0, EndX = -200, EndY = 1000 }
+            ReferenceLine = Line(-200, 0, -200, 1000)
         };
 
         item.ReplacePointList(new List<DrawingPointInfo>

@@ -250,10 +250,6 @@ internal static class ConstraintScaleVariants
                 centerY - (size.Height / 2.0),
                 centerX + (size.Width / 2.0),
                 centerY + (size.Height / 2.0));
-            view.BBoxMinX = view.LayoutRect.MinX;
-            view.BBoxMinY = view.LayoutRect.MinY;
-            view.BBoxMaxX = view.LayoutRect.MaxX;
-            view.BBoxMaxY = view.LayoutRect.MaxY;
             view.Width *= factor;
             view.Height *= factor;
             view.Scale = scale;

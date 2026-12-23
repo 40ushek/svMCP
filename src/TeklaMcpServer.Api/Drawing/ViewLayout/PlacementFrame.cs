@@ -34,10 +34,6 @@ public readonly struct PlacementFrame
     public (double X, double Y) ToPacker(double sheetX, double sheetY)
         => (sheetX - MinX, MaxY - sheetY);
 
-    /// <summary>Packer point → sheet point. Inverse of <see cref="ToPacker"/>.</summary>
-    public (double X, double Y) ToSheet(double packerX, double packerY)
-        => (MinX + packerX, MaxY - packerY);
-
     /// <summary>
     /// Packer-space placed rectangle → sheet-space <see cref="ReservedRect"/>.
     /// A packer rect has its origin at the top-left in packer space; in sheet

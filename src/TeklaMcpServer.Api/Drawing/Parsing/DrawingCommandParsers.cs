@@ -255,13 +255,6 @@ public sealed class DeleteDimensionRequest
     public int DimensionId { get; set; }
 }
 
-public sealed class CombineDimensionsRequest
-{
-    public int? ViewId { get; set; }
-    public List<int> DimensionIds { get; set; } = new();
-    public bool PreviewOnly { get; set; }
-}
-
 public sealed class DeleteDimensionsBatchRequest
 {
     public IReadOnlyList<int> DimensionIds { get; set; } = Array.Empty<int>();

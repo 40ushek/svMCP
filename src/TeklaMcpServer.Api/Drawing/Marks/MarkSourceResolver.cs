@@ -90,27 +90,6 @@ internal static class MarkSourceResolver
             && TryResolveVertexBoundsCenter(part.SolidVertices, out centerX, out centerY);
     }
 
-    internal static bool TryResolvePartPolygon(
-        IReadOnlyList<PartInView> parts,
-        int modelId,
-        out List<double[]> polygon)
-    {
-        polygon = [];
-
-        var part = parts.FirstOrDefault(candidate => candidate.Success && candidate.ModelId == modelId);
-        if (part == null)
-            return false;
-
-        var hullPoints = BuildPartHull(part);
-        if (hullPoints.Count < 3)
-            return false;
-
-        polygon = hullPoints
-            .Select(static point => new[] { point.X, point.Y })
-            .ToList();
-        return true;
-    }
-
     internal static Dictionary<int, List<double[]>> BuildPartPolygons(IReadOnlyList<PartInView> parts)
     {
         var result = new Dictionary<int, List<double[]>>();

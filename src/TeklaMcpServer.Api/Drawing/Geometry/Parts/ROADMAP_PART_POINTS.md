@@ -1,3 +1,5 @@
+> 2026-12-23: the bridge commands `get_part_solid_geometry_in_view` and `get_part_candidate_points_in_view` were removed as unused.
+
 # Roadmap Part Geometry
 
 ## Goal
@@ -865,6 +867,6 @@ orthogonal to the fillet-noise question above and not fixed by this decision.
 
 Not yet built. Revisit `GetCrossSection()`/`Chamfer` before trying another solid-accuracy
 setting or a geometric arc-detection pass over raw vertices - see
-`ContourPlateRadiusDimensionPlacer.cs` (`TeklaMcpServer.Host`) for how the same problem
+`ContourPlateRadiusDimensionPlacer.cs` (`TeklaMcpServer.Host`, removed 2026-12-23, in git history) for how the same problem
 was already solved for a `ContourPlate`'s own polycurve, which exposes typed `Arc`
 segments directly rather than needing to be inferred.

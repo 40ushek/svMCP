@@ -79,12 +79,3 @@ internal sealed class MarkContextProperty
     public string Name { get; set; } = string.Empty;
     public string Value { get; set; } = string.Empty;
 }
-
-internal sealed class MarkContextBuildResult
-{
-    public List<MarkContext> Contexts { get; } = [];
-    public List<string> Warnings { get; } = [];
-
-    public MarkContext? FindByMarkId(int markId) =>
-        Contexts.FirstOrDefault(context => context.MarkId == markId);
-}

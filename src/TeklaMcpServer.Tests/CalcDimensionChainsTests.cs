@@ -268,55 +268,6 @@ public sealed class CalcDimensionChainsTests
     }
 
     [Fact]
-    public void PolicyDispositionKeepsTheReasonForARemovedPosition()
-    {
-        var rectangle = Shape("part:1", false, (0, 0), (100, 0), (100, 50), (0, 50));
-        var group = new GeometryGroup("wood-frame", [rectangle], [rectangle]);
-        CalcDimensionChains.Apply(group);
-
-        var position = Position(group.DimensionChains!, DimensionChainSide.Top, 100);
-        position.MarkRemoved("part thickness repeats fabrication size");
-        foreach (var other in group.DimensionChains!.Chains.SelectMany(chain => chain.Positions)
-                     .Where(other => other != position))
-        {
-            other.MarkKept("retained by the initial policy example");
-        }
-        group.DimensionChains!.MarkPolicyApplied();
-
-        Assert.Equal(DimensionChainPositionDisposition.Removed, position.Disposition);
-        Assert.Equal("part thickness repeats fabrication size", position.DispositionReason);
-        Assert.Equal(DimensionChainSetStage.PolicyApplied, group.DimensionChains.Stage);
-    }
-
-    [Fact]
-    public void PolicyStageCannotHideUndecidedPositions()
-    {
-        var rectangle = Shape("part:1", false, (0, 0), (100, 0), (100, 50), (0, 50));
-        var group = new GeometryGroup("wood-frame", [rectangle], [rectangle]);
-        CalcDimensionChains.Apply(group);
-
-        Assert.Throws<InvalidOperationException>(() => group.DimensionChains!.MarkPolicyApplied());
-        Assert.Equal(DimensionChainSetStage.Calculated, group.DimensionChains!.Stage);
-    }
-
-    [Fact]
-    public void ApplyingAgainCannotDiscardPolicyDecisions()
-    {
-        var rectangle = Shape("part:1", false, (0, 0), (100, 0), (100, 50), (0, 50));
-        var group = new GeometryGroup("wood-frame", [rectangle], [rectangle]);
-        CalcDimensionChains.Apply(group);
-        var chains = group.DimensionChains!;
-
-        foreach (var position in chains.Chains.SelectMany(chain => chain.Positions))
-            position.MarkKept("reviewed");
-        chains.MarkPolicyApplied();
-
-        Assert.Throws<InvalidOperationException>(() => CalcDimensionChains.Apply(group));
-        Assert.Same(chains, group.DimensionChains);
-        Assert.Equal(DimensionChainSetStage.PolicyApplied, group.DimensionChains!.Stage);
-    }
-
-    [Fact]
     public void DebugLinesSeparateTopAndBottomEvenWhenTheyShareCoordinates()
     {
         var first = Shape("part:1", false, (0, 0), (10, 0), (10, 10), (0, 10));

@@ -107,7 +107,7 @@ public sealed class DimensionContextBuilderTests
         {
             AssociationSource = DimensionAssociationSource.LiveRelatedObjectsGeometryInference
         };
-        association.MeasuredPoints.Add(new DrawingPointInfo { X = 0, Y = 0, Order = 0 });
+        association.MeasuredPoints.Add(Point(0, 0, 0));
         association.Candidates.Add(new DimensionSourceCandidateInfo
         {
             Owner = "segment:1",
@@ -119,11 +119,11 @@ public sealed class DimensionContextBuilderTests
         });
         association.PointMappings.Add(new DimensionPointObjectMapping
         {
-            Point = new DrawingPointInfo { X = 0, Y = 0, Order = 0 },
+            Point = Point(0, 0, 0),
             Status = DimensionPointObjectMappingStatus.Matched,
             MatchedCandidate = association.Candidates[0],
             DistanceToGeometry = 0.125,
-            NearestGeometryPoint = new DrawingPointInfo { X = 0, Y = 0, Order = 7 },
+            NearestGeometryPoint = Point(0, 0, 7),
             CandidateCount = 1,
             Warning = "point_warning"
         });
@@ -317,34 +317,10 @@ public sealed class DimensionContextBuilderTests
             DirectionX = 1,
             DirectionY = 0,
             TopDirection = -1,
-            TextBounds = new DrawingBoundsInfo
-            {
-                MinX = 35,
-                MinY = -28,
-                MaxX = 65,
-                MaxY = -18
-            },
-            DimensionLine = new DrawingLineInfo
-            {
-                StartX = 0,
-                StartY = referenceY,
-                EndX = 100,
-                EndY = referenceY
-            },
-            LeadLineMain = new DrawingLineInfo
-            {
-                StartX = 0,
-                StartY = 0,
-                EndX = 0,
-                EndY = referenceY
-            },
-            LeadLineSecond = new DrawingLineInfo
-            {
-                StartX = 100,
-                StartY = 0,
-                EndX = 100,
-                EndY = referenceY
-            }
+            TextBounds = Bounds(35, -28, 65, -18),
+            DimensionLine = Line(0, referenceY, 100, referenceY),
+            LeadLineMain = Line(0, 0, 0, referenceY),
+            LeadLineSecond = Line(100, 0, 100, referenceY)
         };
 
         var item = new DimensionItem
@@ -369,34 +345,16 @@ public sealed class DimensionContextBuilderTests
             DirectionX = 1,
             DirectionY = 0,
             TopDirection = -1,
-            ReferenceLine = new DrawingLineInfo
-            {
-                StartX = 0,
-                StartY = referenceY,
-                EndX = 100,
-                EndY = referenceY
-            },
-            LeadLineMain = new DrawingLineInfo
-            {
-                StartX = 0,
-                StartY = 0,
-                EndX = 0,
-                EndY = referenceY
-            },
-            LeadLineSecond = new DrawingLineInfo
-            {
-                StartX = 100,
-                StartY = 0,
-                EndX = 100,
-                EndY = referenceY
-            },
+            ReferenceLine = Line(0, referenceY, 100, referenceY),
+            LeadLineMain = Line(0, 0, 0, referenceY),
+            LeadLineSecond = Line(100, 0, 100, referenceY),
             Orientation = domainType == DimensionType.Free ? "angled" : "horizontal"
         };
 
-        item.PointList.Add(new DrawingPointInfo { X = 0, Y = 0, Order = 0 });
-        item.PointList.Add(new DrawingPointInfo { X = 100, Y = 0, Order = 1 });
-        item.MeasuredPoints.Add(new DrawingPointInfo { X = 0, Y = 0, Order = 0 });
-        item.MeasuredPoints.Add(new DrawingPointInfo { X = 100, Y = 0, Order = 1 });
+        item.PointList.Add(Point(0, 0, 0));
+        item.PointList.Add(Point(100, 0, 1));
+        item.MeasuredPoints.Add(Point(0, 0, 0));
+        item.MeasuredPoints.Add(Point(100, 0, 1));
         item.Segments.Add(segment);
         item.LengthList.Add(100);
         item.RealLengthList.Add(100);

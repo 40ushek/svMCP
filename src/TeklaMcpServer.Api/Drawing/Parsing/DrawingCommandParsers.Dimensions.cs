@@ -287,32 +287,4 @@ public static partial class DrawingCommandParsers
             DimensionIds = ids
         });
     }
-
-    public static CommandParseResult<CombineDimensionsRequest> ParseCombineDimensionsRequest(string[] args)
-    {
-        if (!TryParseOptionalViewId(args, out var viewId))
-            return CommandParseResult<CombineDimensionsRequest>.Fail("viewId must be an integer");
-
-        var dimensionIdsRaw = args.Length > 2 ? args[2] : string.Empty;
-        var dimensionIds = ParseIntList(dimensionIdsRaw);
-        if (!string.IsNullOrWhiteSpace(dimensionIdsRaw) && dimensionIds.Count == 0)
-            return CommandParseResult<CombineDimensionsRequest>.Fail("dimensionIds must be a comma-separated list of integers");
-        // Dropped later, such an id would leave an empty filter, and every candidate would be combined.
-        if (dimensionIds.Any(id => id <= 0))
-            return CommandParseResult<CombineDimensionsRequest>.Fail("dimensionIds must be positive");
-
-        var previewOnly = false;
-        if (args.Length > 3 && !string.IsNullOrWhiteSpace(args[3]) &&
-            !bool.TryParse(args[3], out previewOnly))
-        {
-            return CommandParseResult<CombineDimensionsRequest>.Fail("previewOnly must be true or false");
-        }
-
-        return CommandParseResult<CombineDimensionsRequest>.Success(new CombineDimensionsRequest
-        {
-            ViewId = viewId,
-            DimensionIds = dimensionIds,
-            PreviewOnly = previewOnly
-        });
-    }
 }

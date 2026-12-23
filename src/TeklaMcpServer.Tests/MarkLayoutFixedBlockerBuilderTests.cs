@@ -9,13 +9,7 @@ public sealed class MarkLayoutFixedBlockerBuilderTests
     public void BuildDimensionTextBoxPolygons_UsesDimensionTextBoxPolygons()
     {
         var context = new DrawingViewContext();
-        var polygon = new List<double[]>
-        {
-            new[] { 1.0, 2.0 },
-            new[] { 3.0, 2.0 },
-            new[] { 3.0, 4.0 },
-            new[] { 1.0, 4.0 }
-        };
+        var polygon = Rectangle(1, 2, 3, 4);
         context.DimensionTextBoxes.Add(new DrawingTextBox
         {
             SourceKind = DrawingTextBoxSourceKind.Dimension,

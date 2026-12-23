@@ -136,11 +136,6 @@ At the current stage the most important geometry contracts are:
 - `PartBoltGeometryInViewResult`
 - `IDrawingBoltGeometryApi`
 - `TeklaDrawingBoltGeometryApi`
-- `DrawingBoltPointKind`
-- `DrawingBoltPointInfo`
-- `GetBoltGroupPointsResult`
-- `IDrawingBoltPointApi`
-- `TeklaDrawingBoltPointApi`
 
 These contracts should be sufficient to:
 
@@ -224,9 +219,8 @@ Target additions:
 
 Current note:
 
-- bolt-to-part pairing is currently consumed in `Drawing/Geometry/Nodes`
 - a richer bolt-local connection layer is still open here if bolt-specific
-  pairing rules are needed independently from nodes
+  pairing rules are needed
 
 ## Acceptance Criteria
 

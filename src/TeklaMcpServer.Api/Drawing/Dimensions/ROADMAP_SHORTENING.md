@@ -94,7 +94,7 @@ Everything below depends on these answers; guessing them is how the current faul
 #### Step 0 evidence and implementation (2026-11-15)
 
 - Roadmap committed as `3a5b140`; unrelated local-chain code and tests were excluded.
-- Extended the existing read-only `DimensionPresentationProbe`: raw segment endpoints,
+- Extended the existing read-only `DimensionPresentationProbe` (removed 2026-12-23, in git history): raw segment endpoints,
   set distance, view scale, shortening flags, kept gap and visible boxes are logged beside
   the unchanged presentation primitives. `DIMENSION_PROBE_ALL=1` reads the active sheet.
   It does not create dimensions, overlays or modify shortening.

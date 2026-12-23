@@ -209,8 +209,6 @@ as a source of dimension points because it bridges openings. The real contour co
 - `DrawingLayoutContextBuilder`
 - `get_drawing_layout_context`
 - `DrawingLayoutScorer`
-- `DrawingCaseSnapshotWriter`
-- `DrawingCaseCaptureService`
 
 То есть базовый drawing-level слой уже введён:
 
@@ -346,18 +344,7 @@ as a source of dimension points because it bridges openings. The real contour co
   - before
   - after
 
-Реализация:
-
-- `DrawingCaseSnapshotWriter` — пишет `before.json` / `after.json` / `meta.json`
-- `DrawingCaseCaptureService`:
-  - читает текущий `DrawingContext`
-  - считает `score_before` / `score_after`
-  - сохраняет кейс через writer
-
-Важно:
-
-- операция layout/fit выполняется снаружи
-- `DrawingCaseCaptureService` не должен сам вызывать `fit_views_to_sheet`
+Код захвата кейсов удалён 2026-12-23 (нигде не вызывался), он остался в истории git.
 
 Per-view расширение:
 

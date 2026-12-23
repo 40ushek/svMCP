@@ -11,8 +11,8 @@ public sealed class LeaderTextOverlapAnalyzerTests
     {
         var marks = new[]
         {
-            CreateMark(1, CreateRectangle(-100, -100, -90, -90), [[-10, 5], [30, 5]]),
-            CreateMark(2, CreateRectangle(20, 0, 30, 10), []),
+            CreateMark(1, Rectangle(-100, -100, -90, -90), [[-10, 5], [30, 5]]),
+            CreateMark(2, Rectangle(20, 0, 30, 10), []),
         };
 
         var result = LeaderTextOverlapAnalyzer.Analyze(marks, ownEndIgnoreDistance: 1.0);
@@ -28,7 +28,7 @@ public sealed class LeaderTextOverlapAnalyzerTests
     {
         var marks = new[]
         {
-            CreateMark(1, CreateRectangle(0, 0, 10, 10), [[5, -10], [5, 20], [20, 20]]),
+            CreateMark(1, Rectangle(0, 0, 10, 10), [[5, -10], [5, 20], [20, 20]]),
         };
 
         var result = LeaderTextOverlapAnalyzer.Analyze(marks, ownEndIgnoreDistance: 1.0);
@@ -44,7 +44,7 @@ public sealed class LeaderTextOverlapAnalyzerTests
     {
         var marks = new[]
         {
-            CreateMark(1, CreateRectangle(0, 0, 10, 10), [[-10, 5], [0.5, 5]]),
+            CreateMark(1, Rectangle(0, 0, 10, 10), [[-10, 5], [0.5, 5]]),
         };
 
         var result = LeaderTextOverlapAnalyzer.Analyze(marks, ownEndIgnoreDistance: 1.0);
@@ -57,8 +57,8 @@ public sealed class LeaderTextOverlapAnalyzerTests
     {
         var marks = new[]
         {
-            CreateMark(1, CreateRectangle(0, 0, 10, 10), [[-10, -10], [-5, -10]]),
-            CreateMark(2, CreateRectangle(20, 0, 30, 10), []),
+            CreateMark(1, Rectangle(0, 0, 10, 10), [[-10, -10], [-5, -10]]),
+            CreateMark(2, Rectangle(20, 0, 30, 10), []),
         };
 
         var result = LeaderTextOverlapAnalyzer.Analyze(marks, ownEndIgnoreDistance: 1.0);
@@ -71,8 +71,8 @@ public sealed class LeaderTextOverlapAnalyzerTests
     {
         var marks = new[]
         {
-            CreateMark(1, CreateRectangle(0, 0, 10, 10), [[-10, -10], [25, -10], [25, 20]]),
-            CreateMark(2, CreateRectangle(20, 0, 30, 10), []),
+            CreateMark(1, Rectangle(0, 0, 10, 10), [[-10, -10], [25, -10], [25, 20]]),
+            CreateMark(2, Rectangle(20, 0, 30, 10), []),
         };
 
         var result = LeaderTextOverlapAnalyzer.Analyze(marks, ownEndIgnoreDistance: 1.0);
@@ -92,12 +92,4 @@ public sealed class LeaderTextOverlapAnalyzerTests
         TextPolygon = textPolygon,
         LeaderPolyline = leaderPolyline
     };
-
-    private static List<double[]> CreateRectangle(double minX, double minY, double maxX, double maxY) =>
-    [
-        [minX, minY],
-        [maxX, minY],
-        [maxX, maxY],
-        [minX, maxY],
-    ];
 }

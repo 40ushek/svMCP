@@ -278,12 +278,11 @@ public sealed class ReferenceZoneTests
             write: (request, distance) => {
                 writes.Add((request.Points, distance));
                 var id = 100 + writes.Count;
-                var points = Enumerable.Range(0, request.Points.Length / 3).Select(i => new DrawingPointInfo {
-                    X = request.Points[i * 3], Y = request.Points[i * 3 + 1], Order = i }).ToList();
+                var points = Enumerable.Range(0, request.Points.Length / 3).Select(i => Point(request.Points[i * 3], request.Points[i * 3 + 1], i)).ToList();
                 dimensions.Groups.Add(new DimensionGroupInfo { DimensionType = "Horizontal", TopDirection = -1,
                     Items = [new DimensionItemInfo { Id = id, Distance = distance, PointList = points,
                         TeklaDimensionType = "Relative",
-                        ReferenceLine = new DrawingLineInfo { StartY = points.Min(point => point.Y) - distance },
+                        ReferenceLine = Line(0, points.Min(point => point.Y) - distance, 0, 0),
                         LengthList = points.Zip(points.Skip(1), (a, b) => Math.Abs(b.X - a.X)).ToList() }] });
                 return new CreateDimensionResult { Created = true, DimensionId = id };
             }, referenceRead: (_, _, _, _) => context, readDimensions: _ => dimensions, validateAttributes: _ => { });

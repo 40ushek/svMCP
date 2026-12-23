@@ -329,13 +329,6 @@ The current `v1` baseline already includes:
 - internal `DimensionViewPlacementInfo`
 - source association and point-to-object mapping
 - explicit typed source identity via `DimensionSourceReference`
-- debug-first `LayoutPolicy`
-- `RecommendedAction`
-- deterministic layout-policy evaluation through `DimensionDecisionContext`
-- validated `combine` success path
-- rollback/failure reporting path; `rollbackSucceeded` is `false` when source
-  dimensions were already deleted and could not be restored
-- local post-combine arrange handoff
 - arrangement planning using `DimensionDecisionContext` for view-scale-aware
   gap translation
 - `PartsBounds` / `GridIds` in `DrawingViewContext`
@@ -422,7 +415,7 @@ In practical terms:
 2. `Grouping` turns runtime data into `DimensionItem` / `DimensionGroup`.
 3. `Context` builds `DimensionContext`, `DrawingViewContext`, and
    `DimensionDecisionContext`.
-4. `LayoutPolicy` and debug paths evaluate explainable decisions
+4. Reduction debug paths report explainable decisions
    from that shared context.
 5. `Arrangement` analyzes stacks/gaps and plans `Distance` changes, including
    the current narrow `PartsBounds`-gap correction path.
@@ -435,7 +428,6 @@ Exposed through `TeklaMcpServer/Tools`:
 
 - `get_drawing_dimensions`
 - `arrange_dimensions`
-- `combine_dimensions`
 - `move_dimension`
 - `move_angle_dimension`
 - `create_dimension`
@@ -449,20 +441,6 @@ Exposed through `TeklaMcpServer/Tools`:
 - `draw_angle_dimension_debug_geometry`
 
 These are the supported public tool-surface operations for dimensions.
-`combine_dimensions` is a separate controlled merge action layered on top of
-the existing combine-candidate analysis; it is intentionally not part of
-`arrange_dimensions`.
-Its runtime result now also reports rollback status for partial-failure cases:
-`rollbackAttempted`, `rollbackSucceeded`, and `rollbackReason`.
-On successful non-preview merge it also performs a best-effort local
-post-combine arrange handoff limited to the created dimension's local
-stack/group in the same view/orientation. Handoff is reported separately via:
-`arrangeHandoffAttempted`, `arrangeHandoffSucceeded`,
-`arrangeHandoffReason`, and `arrangeHandoffAppliedDimensionIds`.
-Combine success is not rolled back if the handoff is skipped or fails.
-The merge commit and the handoff commit are intentionally independent:
-handoff is not transactional with combine, and a handoff rollback failure may
-still leave the drawing in a partially rearranged post-merge state.
 
 Current default for `arrange_dimensions`:
 
@@ -492,28 +470,12 @@ Current `move_angle_dimension` limitation:
   movement is not used as a fallback are recorded in
   [DIMENSION_RUNTIME_NOTES.md](DIMENSION_RUNTIME_NOTES.md).
 
-## Internal / Bridge-Only Debug Surface
-
-Available in `TeklaBridge`, but not currently surfaced as public MCP tools:
-
-- `get_dimension_text_placement_debug`
-- `get_dimension_source_debug`
-- `get_dimension_groups_debug`
-- `get_dimension_arrangement_debug`
-
-Arrangement apply logic is publicly surfaced as `arrange_dimensions`, and
-controlled dimension merging is publicly surfaced as `combine_dimensions`,
-while arrangement debug remains bridge/internal only.
+Arrangement apply logic is publicly surfaced as `arrange_dimensions`.
 
 Dimension reads/debug now use a bounded best-effort consistency retry after
 runtime mutations. This is internal only: public payloads are unchanged, but
-immediate rereads after `combine`, `create`, or `delete` should more reliably
+immediate rereads after `create` or `delete` should more reliably
 see the fresh dimension state without requiring a separate sheet-debug path.
-
-No additional runtime orchestration is part of the current phase:
-
-- `RecommendedAction` stays debug-only
-- there is no auto-apply based on policy recommendations
 
 ## Validated Findings
 

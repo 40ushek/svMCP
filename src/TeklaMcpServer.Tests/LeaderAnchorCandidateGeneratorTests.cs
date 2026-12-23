@@ -11,7 +11,7 @@ public sealed class LeaderAnchorCandidateGeneratorTests
     [Fact]
     public void CreateCandidates_OnRegularEdge_ReturnsThreeCandidatesOnSameEdge()
     {
-        var polygon = CreateRectangle(width: 100.0, height: 50.0);
+        var polygon = Rectangle(0, 0, 100.0, 50.0);
         var snapshot = CreateSnapshot(anchorX: 90.0, anchorY: 25.0, leaderEndX: 140.0, leaderEndY: 25.0);
 
         var candidates = LeaderAnchorCandidateGenerator.CreateCandidates(
@@ -30,7 +30,7 @@ public sealed class LeaderAnchorCandidateGeneratorTests
     [Fact]
     public void CreateCandidates_NearCorner_ClampsEdgePointsAwayFromVertex()
     {
-        var polygon = CreateRectangle(width: 100.0, height: 50.0);
+        var polygon = Rectangle(0, 0, 100.0, 50.0);
         var snapshot = CreateSnapshot(anchorX: 90.0, anchorY: 2.0, leaderEndX: 140.0, leaderEndY: 2.0);
 
         var candidates = LeaderAnchorCandidateGenerator.CreateCandidates(
@@ -50,7 +50,7 @@ public sealed class LeaderAnchorCandidateGeneratorTests
     [Fact]
     public void CreateCandidates_ThinDetail_KeepsAnchorsInsidePolygon()
     {
-        var polygon = CreateRectangle(width: 6.0, height: 40.0);
+        var polygon = Rectangle(0, 0, 6.0, 40.0);
         var snapshot = CreateSnapshot(anchorX: 5.0, anchorY: 20.0, leaderEndX: 40.0, leaderEndY: 20.0);
 
         var candidates = LeaderAnchorCandidateGenerator.CreateCandidates(
@@ -70,7 +70,7 @@ public sealed class LeaderAnchorCandidateGeneratorTests
     [Fact]
     public void CreateCandidates_PreservesFarEdgeClearanceMetrics()
     {
-        var polygon = CreateRectangle(width: 12.0, height: 40.0);
+        var polygon = Rectangle(0, 0, 12.0, 40.0);
         var snapshot = CreateSnapshot(anchorX: 10.0, anchorY: 20.0, leaderEndX: 30.0, leaderEndY: 20.0);
 
         var candidates = LeaderAnchorCandidateGenerator.CreateCandidates(
@@ -89,20 +89,9 @@ public sealed class LeaderAnchorCandidateGeneratorTests
         return new LeaderSnapshot
         {
             MarkId = 1,
-            AnchorPoint = new DrawingPointInfo { X = anchorX, Y = anchorY },
-            LeaderEndPoint = new DrawingPointInfo { X = leaderEndX, Y = leaderEndY },
-            InsertionPoint = new DrawingPointInfo { X = leaderEndX + 10.0, Y = leaderEndY + 5.0 },
+            AnchorPoint = Point(anchorX, anchorY, 0),
+            LeaderEndPoint = Point(leaderEndX, leaderEndY, 0),
+            InsertionPoint = Point(leaderEndX + 10.0, leaderEndY + 5.0, 0),
         };
-    }
-
-    private static double[][] CreateRectangle(double width, double height)
-    {
-        return
-        [
-            [0.0, 0.0],
-            [width, 0.0],
-            [width, height],
-            [0.0, height],
-        ];
     }
 }

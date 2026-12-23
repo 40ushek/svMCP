@@ -26,9 +26,6 @@
 - `TeklaMcpServer.Api`
   - `net48`
   - основной слой Tekla API, доменная логика, DTO, layout/geometry/mark/dimension APIs
-- `TeklaMcpServer.Host`
-  - `net48`
-  - локальный host/debug utility для ручной проверки drawing runtime
 - `TeklaMcpServer.Tests`
   - `net8.0-windows`
   - unit/integration tests для layout, geometry, dimensions, bridge
@@ -149,7 +146,7 @@ Handlers:
 
 Отдельное семейство builder'ов, которое собирает срез состояния чертежа
 в сериализуемые DTO. Это транспорт наружу — для MCP-инструментов
-`get_*_context` и для файловых кейсов.
+`get_*_context`.
 
 | Builder | Контекст | Что собирает |
 |---|---|---|
@@ -167,62 +164,9 @@ Handlers:
 - `DrawingLayoutScorer` / `DrawingLayoutScore`
   - численная оценка компоновки: `fillRatio`, `uniformScaleScore`,
     `viewOverlapPenalty`, `reservedAreaOverlapPenalty`
-- `DrawingLayoutStabilityAnalyzer`
-  - устойчивость результата между прогонами
-- `DrawingLayoutCandidateFactory` / `DrawingLayoutCandidateSelector` /
-  `DrawingLayoutCandidateApplyService`
-  - генерация вариантов компоновки, выбор лучшего, применение дельты
-
-## Кейсы: захват, сравнение, регрессия
-
-Инфраструктура для сохранения состояний чертежа в файлы и сравнения прогонов.
-
-### Компоненты
-
-- `DrawingCaseCaptureService`
-  - `CaptureDrawingContext()` — снять текущее состояние
-  - `SaveCase(before, after, root, category, operation, ...)` — общий метод,
-    операция передаётся строкой
-  - `SaveLayoutCase(...)` — специализация под `fit_views_to_sheet`
-  - валидирует, что `before` и `after` относятся к одному `drawing_guid`
-- `DrawingCaseSnapshotWriter` / `DrawingCaseSnapshotReader`
-- `DrawingCaseLayoutDiagnosticsFactory`
-- `DrawingLayoutRegressionCaseEvaluator`
-  - сравнивает сохранённые кейсы между собой
-
-### Формат на диске
-
-```text
-cases/<category>/<drawing_guid>/
-    before.json    ← DrawingContext до операции
-    after.json     ← DrawingContext после
-    meta.json      ← guid, тип, имя, operation, note, scoreBefore, scoreAfter
-```
-
-Корень по умолчанию — `cases/` в корне репозитория. Категория — тип чертежа
-(`assembly`, ...).
-
-### Кейсы не хранятся в репозитории
-
-`cases/` целиком в `.gitignore`. Это снимки реальных производственных чертежей,
-снятые вручную; тесты их не используют — они работают во временных папках.
-
-Практические следствия:
-
-- снятый кейс git не увидит, это ожидаемо;
-- поделиться кейсом можно только вне репозитория;
-- регрессионных фикстур на диске нет, и `DrawingLayoutRegressionCaseEvaluator`
-  сравнивает только то, что снято локально.
-
-### Текущий статус
-
-- код написан и покрыт тестами
-  (`DrawingCaseCaptureServiceTests`, `DrawingCaseSnapshotWriterTests`,
-  `DrawingCaseSnapshotReaderTests`, `DrawingLayoutRegressionCaseEvaluatorTests`)
-- **но нигде не вызывается в продакшене** — ни из `TeklaBridge/Commands`,
-  ни из `TeklaMcpServer/Tools`; кейсы снимаются вручную вызовами `TeklaBridge.exe`
-- `SaveCase` уже принимает произвольную `operation`, но скоринг жёстко
-  завязан на `DrawingLayoutScorer` — для других операций нужен свой scorer
+- `DrawingLayoutCandidateBuilder` / `DrawingLayoutCandidateSelector` /
+  `DrawingLayoutApply`
+  - сборка вариантов компоновки, выбор лучшего, перенос видов на чертеже
 
 ## Точки входа
 
@@ -230,8 +174,6 @@ cases/<category>/<drawing_guid>/
   - MCP entry point
 - `TeklaBridge/Program.cs`
   - bridge entry point
-- `TeklaMcpServer.Host/Program.cs`
-  - локальный debug/host entry point
 
 ## Ключевые зависимости между модулями
 
@@ -298,8 +240,6 @@ cases/<category>/<drawing_guid>/
 - `ViewLayout` это активный planner-блок по компоновке листа
 - `Dimensions` уже переведены на line-first model, но redesign еще продолжается
 - `Marks` уже имеют отдельный layout engine и overlap resolver
-- `Context`-слой и кейсовая инфраструктура написаны, но кейсы пока снимаются
-  только для компоновки; для размеров кейсов нет
 
 ## Инварианты проекта
 

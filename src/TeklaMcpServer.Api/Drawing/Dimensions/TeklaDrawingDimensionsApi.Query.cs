@@ -70,13 +70,6 @@ public sealed partial class TeklaDrawingDimensionsApi
         return activeDrawing.GetSheet().GetAllObjects(typeof(StraightDimensionSet));
     }
 
-    internal DimensionReductionDebugResult GetDimensionGroupReductionDebug(int? viewId)
-    {
-        var debug = DimensionGroupFactory.BuildGroupsWithReductionDebug(GetDimensionSnapshots(viewId));
-        AttachDimensionContexts(debug, viewId);
-        return debug;
-    }
-
     public GetDimensionsResult GetDimensions(int? viewId) => GetDimensions(viewId, includeTextBounds: true);
 
     /// <summary>Batch/repeat facts do not depend on legacy grouping or reduction decisions.</summary>
@@ -800,34 +793,6 @@ public sealed partial class TeklaDrawingDimensionsApi
             referenceLine);
     }
 
-    private void AttachDimensionContexts(DimensionReductionDebugResult debug, int? requestedViewId)
-    {
-        var items = debug.Groups
-            .SelectMany(static group => group.Items)
-            .Select(static item => item.Item)
-            .Distinct()
-            .ToList();
-        if (items.Count == 0)
-        {
-            debug.DecisionContext = new DimensionDecisionContext();
-            return;
-        }
-
-        var decisionContext = BuildDecisionContext(items, requestedViewId, out var contexts);
-        debug.DecisionContext = decisionContext;
-
-        foreach (var group in debug.Groups)
-        {
-            foreach (var item in group.Items)
-            {
-                if (contexts.TryGetValue(item.Item, out var context))
-                    item.Context = context;
-            }
-        }
-
-        AttachLayoutPolicyDecisions(debug, contexts);
-    }
-
     private DimensionDecisionContext BuildDecisionContext(
         IReadOnlyList<DimensionItem> items,
         int? requestedViewId)
@@ -861,11 +826,6 @@ public sealed partial class TeklaDrawingDimensionsApi
         decisionContext.View = BuildDrawingViewContext(items, requestedViewId, decisionContext.Warnings);
         return decisionContext;
     }
-
-    private IReadOnlyList<DimensionContext> BuildDimensionContexts(
-        IReadOnlyList<DimensionItem> items,
-        out IReadOnlyList<string> warnings)
-        => BuildDimensionContexts(items, null, out warnings);
 
     private IReadOnlyList<DimensionContext> BuildDimensionContexts(
         IReadOnlyList<DimensionItem> items,
@@ -955,36 +915,5 @@ public sealed partial class TeklaDrawingDimensionsApi
 
         warnings.Add(distinct.Count == 0 ? "view_type_unavailable" : "view_type_inconsistent");
         return string.Empty;
-    }
-
-    private static void AttachLayoutPolicyDecisions(
-        DimensionReductionDebugResult debug,
-        IReadOnlyDictionary<DimensionItem, DimensionContext> contexts)
-    {
-        var reducedItems = debug.Groups
-            .SelectMany(static group => group.ReducedGroup.DimensionList)
-            .Distinct()
-            .Where(contexts.ContainsKey)
-            .ToList();
-        if (reducedItems.Count <= 1)
-            return;
-
-        var decisions = DimensionLayoutPolicyEvaluator.Evaluate(debug.DecisionContext, reducedItems);
-        var itemsByDimensionId = reducedItems.ToDictionary(static item => item.DimensionId);
-        foreach (var group in debug.Groups)
-        {
-            DimensionLayoutPolicyEvaluator.AttachCombineCandidates(itemsByDimensionId, decisions, group.CombineCandidates);
-        }
-
-        DimensionLayoutPolicyEvaluator.AttachRecommendedActions(decisions);
-
-        foreach (var group in debug.Groups)
-        {
-            foreach (var item in group.Items)
-            {
-                if (decisions.TryGetValue(item.Item, out var decision))
-                    item.LayoutPolicy = decision;
-            }
-        }
     }
 }

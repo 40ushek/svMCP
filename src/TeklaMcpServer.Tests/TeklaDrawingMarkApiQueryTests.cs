@@ -63,16 +63,16 @@ public sealed class TeklaDrawingMarkApiQueryTests
         var geometry = new MarkGeometryContext
         {
             Bounds = TeklaDrawingDimensionsApi.CreateBoundsInfo(10, 20, 30, 40),
-            Center = new DrawingPointInfo { X = 20, Y = 30 },
+            Center = Point(20, 30, 0),
             Width = 20,
             Height = 10,
             Source = "Context",
             IsReliable = true,
         };
-        geometry.Corners.Add(new DrawingPointInfo { X = 10, Y = 20, Order = 0 });
-        geometry.Corners.Add(new DrawingPointInfo { X = 30, Y = 20, Order = 1 });
-        geometry.Corners.Add(new DrawingPointInfo { X = 30, Y = 40, Order = 2 });
-        geometry.Corners.Add(new DrawingPointInfo { X = 10, Y = 40, Order = 3 });
+        geometry.Corners.Add(Point(10, 20, 0));
+        geometry.Corners.Add(Point(30, 20, 1));
+        geometry.Corners.Add(Point(30, 40, 2));
+        geometry.Corners.Add(Point(10, 40, 3));
 
         var info = TeklaDrawingMarkApi.CreateResolvedGeometryInfo(geometry);
 
@@ -93,8 +93,8 @@ public sealed class TeklaDrawingMarkApiQueryTests
     {
         var axis = new MarkAxisContext
         {
-            Start = new DrawingPointInfo { X = 10.123, Y = 20.456 },
-            End = new DrawingPointInfo { X = 30.789, Y = 40.012 },
+            Start = Point(10.123, 20.456, 0),
+            End = Point(30.789, 40.012, 0),
             Direction = new DrawingVectorInfo { X = 0.707106, Y = 0.707106 },
             Length = 15.678,
             AngleDeg = 45.123,
@@ -129,27 +129,27 @@ public sealed class TeklaDrawingMarkApiQueryTests
             Geometry = new MarkGeometryContext
             {
                 Bounds = TeklaDrawingDimensionsApi.CreateBoundsInfo(10, 20, 40, 60),
-                Center = new DrawingPointInfo { X = 25, Y = 40 },
+                Center = Point(25, 40, 0),
                 Width = 30,
                 Height = 40,
                 Source = "Context",
                 IsReliable = true,
             },
-            Anchor = new DrawingPointInfo { X = 100.126, Y = 200.874 },
+            Anchor = Point(100.126, 200.874, 0),
             Axis = new MarkAxisContext
             {
-                Start = new DrawingPointInfo { X = 10, Y = 20 },
-                End = new DrawingPointInfo { X = 40, Y = 20 },
+                Start = Point(10, 20, 0),
+                End = Point(40, 20, 0),
                 Direction = new DrawingVectorInfo { X = 1, Y = 0 },
                 Length = 30,
                 AngleDeg = 0,
                 IsReliable = true,
             },
         };
-        context.Geometry.Corners.Add(new DrawingPointInfo { X = 10, Y = 20, Order = 0 });
-        context.Geometry.Corners.Add(new DrawingPointInfo { X = 40, Y = 20, Order = 1 });
-        context.Geometry.Corners.Add(new DrawingPointInfo { X = 40, Y = 60, Order = 2 });
-        context.Geometry.Corners.Add(new DrawingPointInfo { X = 10, Y = 60, Order = 3 });
+        context.Geometry.Corners.Add(Point(10, 20, 0));
+        context.Geometry.Corners.Add(Point(40, 20, 1));
+        context.Geometry.Corners.Add(Point(40, 60, 2));
+        context.Geometry.Corners.Add(Point(10, 60, 3));
         context.Properties.Add(new MarkContextProperty { Name = "PREFIX", Value = "B1" });
 
         var leaderLines = new List<MarkLeaderLineInfo>
@@ -209,21 +209,21 @@ public sealed class TeklaDrawingMarkApiQueryTests
             RotationAngle = 10,
             TextAlignment = "Center",
             HasLeaderLine = false,
-            Anchor = new DrawingPointInfo { X = 150, Y = 250 },
+            Anchor = Point(150, 250, 0),
             Geometry = new MarkGeometryContext
             {
                 Bounds = TeklaDrawingDimensionsApi.CreateBoundsInfo(0, 0, 20, 10),
-                Center = new DrawingPointInfo { X = 10, Y = 5 },
+                Center = Point(10, 5, 0),
                 Width = 20,
                 Height = 10,
                 Source = "Context",
                 IsReliable = true,
             },
         };
-        context.Geometry.Corners.Add(new DrawingPointInfo { X = 0, Y = 0, Order = 0 });
-        context.Geometry.Corners.Add(new DrawingPointInfo { X = 20, Y = 0, Order = 1 });
-        context.Geometry.Corners.Add(new DrawingPointInfo { X = 20, Y = 10, Order = 2 });
-        context.Geometry.Corners.Add(new DrawingPointInfo { X = 0, Y = 10, Order = 3 });
+        context.Geometry.Corners.Add(Point(0, 0, 0));
+        context.Geometry.Corners.Add(Point(20, 0, 1));
+        context.Geometry.Corners.Add(Point(20, 10, 2));
+        context.Geometry.Corners.Add(Point(0, 10, 3));
 
         var info = TeklaDrawingMarkApi.CreateDrawingMarkInfo(
             markId: 7,

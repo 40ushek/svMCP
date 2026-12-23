@@ -192,13 +192,7 @@ public sealed class ViewShorteningCoordinateMapperTests
             new ViewShorteningVisibleBox(300, 0, 500, 500)
         });
 
-        var converted = mapper.ConvertPolygon(new List<double[]>
-        {
-            new[] { 320.0, 10.0 },
-            new[] { 360.0, 10.0 },
-            new[] { 360.0, 30.0 },
-            new[] { 320.0, 30.0 }
-        });
+        var converted = mapper.ConvertPolygon(Rectangle(320, 10, 360, 30));
 
         Assert.Equal(4, converted.Count);
         Assert.Equal(120, converted[0][0], 6);
@@ -215,13 +209,7 @@ public sealed class ViewShorteningCoordinateMapperTests
             new ViewShorteningVisibleBox(300, 0, 500, 500)
         });
 
-        var raw = mapper.ConvertPolygonToRaw(new List<double[]>
-        {
-            new[] { 120.0, 10.0 },
-            new[] { 160.0, 10.0 },
-            new[] { 160.0, 30.0 },
-            new[] { 120.0, 30.0 }
-        });
+        var raw = mapper.ConvertPolygonToRaw(Rectangle(120, 10, 160, 30));
 
         Assert.Equal(4, raw.Count);
         Assert.Equal(320, raw[0][0], 6);

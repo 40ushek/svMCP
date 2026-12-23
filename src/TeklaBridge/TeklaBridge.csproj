@@ -39,4 +39,18 @@
 		      Condition="Exists('$(McpBridgeDir)')" />
 	</Target>
 
+	<!-- Runs only when asked for: dotnet build src/TeklaBridge/TeklaBridge.csproj -c Release -t:DeployToExtensions
+	     The bridge must be stopped first, a running one locks the files.
+	     TeklaBridge.exe.config is left out on purpose. The one in the extensions folder was written by
+	     hand: its codeBase entries point at the installed Tekla assemblies, and without them the NuGet
+	     copies load, the remoting channel gets a wrong version and nothing connects. -->
+	<PropertyGroup>
+		<TeklaExtensionsDir Condition="'$(TeklaExtensionsDir)' == ''">C:\TeklaStructures\2025.0\Environments\common\extensions\svMCP\</TeklaExtensionsDir>
+	</PropertyGroup>
+	<Target Name="DeployToExtensions" DependsOnTargets="Build">
+		<Error Condition="!Exists('$(TeklaExtensionsDir)')" Text="No extensions folder: $(TeklaExtensionsDir)" />
+		<Copy SourceFiles="$(OutputPath)TeklaBridge.exe;$(OutputPath)TeklaMcpServer.Api.dll;$(OutputPath)SolidContacts.Core.dll"
+		      DestinationFolder="$(TeklaExtensionsDir)" />
+	</Target>
+
 </Project>

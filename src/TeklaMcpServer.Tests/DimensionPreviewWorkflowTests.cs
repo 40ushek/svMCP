@@ -227,10 +227,8 @@ public sealed class DimensionPreviewWorkflowTests
             DimensionType = "Horizontal", TopDirection = -1,
             Items = [new DimensionItemInfo {
                 Id = id, DimensionType = "Horizontal", TeklaDimensionType = "Relative", Distance = distance,
-                ReferenceLine = new DrawingLineInfo { StartY = -distance, EndY = -distance },
-                PointList = Enumerable.Range(0, points.Length / 3).Select(i => new DrawingPointInfo {
-                    X = points[3 * i], Y = points[3 * i + 1], Order = i
-                }).ToList()
+                ReferenceLine = Line(0, -distance, 0, -distance),
+                PointList = Enumerable.Range(0, points.Length / 3).Select(i => Point(points[3 * i], points[3 * i + 1], i)).ToList()
             }]
         }]
     };

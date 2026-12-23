@@ -101,7 +101,7 @@ public sealed class MarksViewContextBuilderTests
     {
         var geometry = new MarkGeometryContext
         {
-            Center = new DrawingPointInfo { X = 50, Y = 25 },
+            Center = Point(50, 25, 0),
         };
 
         var anchor = MarksViewContextBuilder.CreateAnchor(geometry, true, 10, 20);
@@ -115,7 +115,7 @@ public sealed class MarksViewContextBuilderTests
     {
         var geometry = new MarkGeometryContext
         {
-            Center = new DrawingPointInfo { X = 50, Y = 25 },
+            Center = Point(50, 25, 0),
         };
 
         var anchor = MarksViewContextBuilder.CreateAnchor(geometry, false, 10, 20);
@@ -127,20 +127,20 @@ public sealed class MarksViewContextBuilderTests
     [Fact]
     public void CreateLeaderSnapshot_UsesPrimaryLeaderLineAndPreservesDelta()
     {
-        var anchor = new DrawingPointInfo { X = 10, Y = 20 };
+        var anchor = Point(10, 20, 0);
         var leaderLines = new List<LeaderLineSnapshot>
         {
             new()
             {
                 Type = "SupportLeaderLine",
-                StartPoint = new DrawingPointInfo { X = 1, Y = 2 },
-                EndPoint = new DrawingPointInfo { X = 3, Y = 4 },
+                StartPoint = Point(1, 2, 0),
+                EndPoint = Point(3, 4, 0),
             },
             new()
             {
                 Type = "NormalLeaderLine",
-                StartPoint = new DrawingPointInfo { X = 10, Y = 20 },
-                EndPoint = new DrawingPointInfo { X = 30, Y = 40 },
+                StartPoint = Point(10, 20, 0),
+                EndPoint = Point(30, 40, 0),
             }
         };
 

@@ -24,8 +24,6 @@ events useful for investigating MCP and Tekla operation timings.
   `%LOCALAPPDATA%\svMCP\logs`, but the tray menu still opens `C:\temp`.
 - `TeklaBridge/Program.cs` writes startup/channel diagnostics directly to
   `C:\temp\teklabridge_log.txt` and `C:\temp\tekla_channel.txt`.
-- `TeklaMcpServer.Host` has probe-specific temporary log files. These are
-  diagnostic artifacts, not part of the normal application trace stream.
 - Tekla 2025 loads `TeklaBridge.exe` from
   `C:\TeklaStructures\2025.0\Environments\common\extensions\svMCP\`.
   Its manually maintained `TeklaBridge.exe.config` contains Tekla binding and
@@ -68,8 +66,6 @@ events useful for investigating MCP and Tekla operation timings.
   initialization.
 - Update the tray `Open log` action to open the managed log directory so all
   domain streams are easy to reach.
-- Keep Host probe logs separate unless a probe becomes a supported runtime
-  feature.
 
 ## Implementation phases
 
@@ -101,8 +97,6 @@ events useful for investigating MCP and Tekla operation timings.
   diagnostics through it where initialization permits.
 - Update the tray `Open log` menu to use the shared log-directory/path provider
   instead of hard-coded `C:\temp` paths.
-- Preserve diagnostic probe outputs in `TeklaMcpServer.Host` as separate
-  temporary artifacts.
 
 ### 4. Update deployment and documentation
 
@@ -185,5 +179,5 @@ events useful for investigating MCP and Tekla operation timings.
   `TeklaBridge.exe.config` can break the Tekla IPC channel. Deployment
   instructions and verification must cover both.
 - The nominal 448 MiB budget covers the five managed streams; one oversized
-  record can exceed a per-file limit, and separate Host probe or startup
+  record can exceed a per-file limit, and separate startup
   fallback artifacts are outside this budget.

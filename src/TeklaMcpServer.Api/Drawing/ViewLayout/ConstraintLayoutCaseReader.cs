@@ -23,10 +23,8 @@ internal static class ConstraintLayoutCaseReader
     /// workspace. No side is recorded on them; the planner works those out itself.
     /// </summary>
     public static DrawingLayoutCandidate ReadViews(DrawingLayoutWorkspace workspace)
-        => DrawingLayoutCandidateBuilder.FromPlannedViews(
-            ViewsAsTheyStand,
-            workspace,
-            DrawingLayoutCandidateBuilder.ToPlannedViews(workspace, workspace.RuntimeViews, System.Array.Empty<ArrangedView>()));
+        => DrawingLayoutCandidateBuilder.FromArranged(
+            ViewsAsTheyStand, workspace, workspace.RuntimeViews, System.Array.Empty<ArrangedView>());
 
     /// <summary>
     /// The view the layout is built around: the base view as the current path picks

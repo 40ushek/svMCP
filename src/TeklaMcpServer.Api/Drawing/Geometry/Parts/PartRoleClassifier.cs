@@ -80,30 +80,6 @@ public sealed partial class PartRoleClassifier
         return rule;
     }
 
-    /// <summary>
-    /// Whether a part that arrived without a role can safely be given one now.
-    ///
-    /// With no exclusions the answer is always yes: every part is included, and that needs
-    /// no property at all. It only turns to no when an exclusion reads a property this
-    /// part does not carry - on a snapshot, a hand-built fixture or a geometry-only copy,
-    /// an absent prefix usually means nobody read it, and including a part because its
-    /// prefix was never read is the silent version of the mistake this whole area exists
-    /// to prevent.
-    /// </summary>
-    public bool CanReclassifyFromSnapshot(PartInView part)
-    {
-        if (part == null)
-            return false;
-
-        if (NeedsPrefix && string.IsNullOrWhiteSpace(part.PartPrefix))
-            return false;
-
-        if (NeedsMaterial && string.IsNullOrWhiteSpace(part.Material))
-            return false;
-
-        return true;
-    }
-
     public PartRoleResult Classify(PartInView part)
     {
         if (part is null) throw new ArgumentNullException(nameof(part));

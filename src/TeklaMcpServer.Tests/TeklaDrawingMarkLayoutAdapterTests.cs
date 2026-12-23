@@ -124,23 +124,17 @@ public sealed class TeklaDrawingMarkLayoutAdapterTests
         var firstContext = CreateMarkContext();
         var secondContext = CreateMarkContext();
         secondContext.MarkId = 8;
-        secondContext.Anchor = new DrawingPointInfo { X = 110, Y = 200 };
-        secondContext.CurrentCenter = new DrawingPointInfo { X = 120, Y = 200 };
-        secondContext.Geometry.Center = new DrawingPointInfo { X = 120, Y = 200 };
-        secondContext.Geometry.Bounds = new DrawingBoundsInfo
-        {
-            MinX = 100,
-            MinY = 190,
-            MaxX = 140,
-            MaxY = 210
-        };
+        secondContext.Anchor = Point(110, 200, 0);
+        secondContext.CurrentCenter = Point(120, 200, 0);
+        secondContext.Geometry.Center = Point(120, 200, 0);
+        secondContext.Geometry.Bounds = Bounds(100, 190, 140, 210);
         secondContext.Geometry.Corners.Clear();
         secondContext.Geometry.Corners.AddRange(
         [
-            new DrawingPointInfo { X = 100, Y = 190, Order = 0 },
-            new DrawingPointInfo { X = 140, Y = 190, Order = 1 },
-            new DrawingPointInfo { X = 140, Y = 210, Order = 2 },
-            new DrawingPointInfo { X = 100, Y = 210, Order = 3 }
+            Point(100, 190, 0),
+            Point(140, 190, 1),
+            Point(140, 210, 2),
+            Point(100, 210, 3)
         ]);
 
         Assert.True(TeklaDrawingMarkLayoutAdapter.TryCreateLayoutItem(firstContext, marksViewContext, viewContext: null, out var firstItem));
@@ -175,7 +169,7 @@ public sealed class TeklaDrawingMarkLayoutAdapterTests
     [Fact]
     public void TryResolvePreferredLeaderAnchorTarget_UsesBestCandidateFromLeaderSnapshot()
     {
-        var polygon = TeklaDrawingMarkLayoutAdapterTestFactory.CreateRectangle(width: 100.0, height: 50.0);
+        var polygon = Rectangle(0, 0, 100.0, 50.0);
         var markContext = TeklaDrawingMarkLayoutAdapterTestFactory.CreateLeaderMarkContext(
             anchorX: 90.0,
             anchorY: 2.0,
@@ -199,7 +193,7 @@ public sealed class TeklaDrawingMarkLayoutAdapterTests
     [Fact]
     public void TryResolvePreferredLeaderAnchorTarget_FallsBackToDirectResolver_WhenLeaderSnapshotMissing()
     {
-        var polygon = TeklaDrawingMarkLayoutAdapterTestFactory.CreateRectangle(width: 100.0, height: 50.0);
+        var polygon = Rectangle(0, 0, 100.0, 50.0);
         var markContext = TeklaDrawingMarkLayoutAdapterTestFactory.CreateLeaderMarkContext(
             anchorX: 90.0,
             anchorY: 25.0,
@@ -224,7 +218,7 @@ public sealed class TeklaDrawingMarkLayoutAdapterTests
     [Fact]
     public void TryResolvePreferredLeaderAnchorTarget_SkipsCandidateThatWouldLengthenLine()
     {
-        var polygon = TeklaDrawingMarkLayoutAdapterTestFactory.CreateRectangle(width: 100.0, height: 50.0);
+        var polygon = Rectangle(0, 0, 100.0, 50.0);
         var markContext = TeklaDrawingMarkLayoutAdapterTestFactory.CreateLeaderMarkContext(
             anchorX: 97.0,
             anchorY: 25.0,
@@ -246,13 +240,7 @@ public sealed class TeklaDrawingMarkLayoutAdapterTests
     private static MarksViewContext CreateMarksViewContext() => new()
     {
         ViewId = 11,
-        ViewBounds = new DrawingBoundsInfo
-        {
-            MinX = -60,
-            MinY = -40,
-            MaxX = 60,
-            MaxY = 40
-        }
+        ViewBounds = Bounds(-60, -40, 60, 40)
     };
 
     private static MarkLayoutPlacement CreatePlacement(MarkLayoutItem item) => new()
@@ -293,20 +281,14 @@ public sealed class TeklaDrawingMarkLayoutAdapterTests
         ViewId = 11,
         ViewScale = 1.0,
         PlacingType = "BaseLinePlacing",
-        Anchor = new DrawingPointInfo { X = 90, Y = 200 },
-        CurrentCenter = new DrawingPointInfo { X = 100, Y = 200 },
+        Anchor = Point(90, 200, 0),
+        CurrentCenter = Point(100, 200, 0),
         HasLeaderLine = false,
         CanMove = true,
         Geometry = new MarkGeometryContext
         {
-            Bounds = new DrawingBoundsInfo
-            {
-                MinX = 80,
-                MinY = 190,
-                MaxX = 120,
-                MaxY = 210
-            },
-            Center = new DrawingPointInfo { X = 100, Y = 200 },
+            Bounds = Bounds(80, 190, 120, 210),
+            Center = Point(100, 200, 0),
             Width = 40,
             Height = 20,
             IsReliable = true
@@ -316,10 +298,10 @@ public sealed class TeklaDrawingMarkLayoutAdapterTests
             Direction = new DrawingVectorInfo { X = 1, Y = 0 }
         }
     }.WithCorners(
-        new DrawingPointInfo { X = 80, Y = 190, Order = 0 },
-        new DrawingPointInfo { X = 120, Y = 190, Order = 1 },
-        new DrawingPointInfo { X = 120, Y = 210, Order = 2 },
-        new DrawingPointInfo { X = 80, Y = 210, Order = 3 });
+        Point(80, 190, 0),
+        Point(120, 190, 1),
+        Point(120, 210, 2),
+        Point(80, 210, 3));
 }
 
 internal static class TeklaDrawingMarkLayoutAdapterTestExtensions
@@ -347,20 +329,14 @@ internal static partial class TeklaDrawingMarkLayoutAdapterTestFactory
             ViewId = 11,
             ViewScale = 1.0,
             PlacingType = "LeaderLinePlacing",
-            Anchor = new DrawingPointInfo { X = anchorX, Y = anchorY },
-            CurrentCenter = new DrawingPointInfo { X = 140.0, Y = leaderEndY },
+            Anchor = Point(anchorX, anchorY, 0),
+            CurrentCenter = Point(140.0, leaderEndY, 0),
             HasLeaderLine = true,
             CanMove = true,
             Geometry = new MarkGeometryContext
             {
-                Bounds = new DrawingBoundsInfo
-                {
-                    MinX = 120.0,
-                    MinY = leaderEndY - 10.0,
-                    MaxX = 160.0,
-                    MaxY = leaderEndY + 10.0
-                },
-                Center = new DrawingPointInfo { X = 140.0, Y = leaderEndY },
+                Bounds = Bounds(120.0, leaderEndY - 10.0, 160.0, leaderEndY + 10.0),
+                Center = Point(140.0, leaderEndY, 0),
                 Width = 40.0,
                 Height = 20.0,
                 IsReliable = true
@@ -368,28 +344,17 @@ internal static partial class TeklaDrawingMarkLayoutAdapterTestFactory
             LeaderSnapshot = new LeaderSnapshot
             {
                 MarkId = 17,
-                AnchorPoint = new DrawingPointInfo { X = anchorX, Y = anchorY },
-                LeaderEndPoint = new DrawingPointInfo { X = leaderEndX, Y = leaderEndY },
-                InsertionPoint = new DrawingPointInfo { X = 160.0, Y = leaderEndY + 5.0 },
+                AnchorPoint = Point(anchorX, anchorY, 0),
+                LeaderEndPoint = Point(leaderEndX, leaderEndY, 0),
+                InsertionPoint = Point(160.0, leaderEndY + 5.0, 0),
                 LeaderLength = System.Math.Sqrt(System.Math.Pow(anchorX - leaderEndX, 2) + System.Math.Pow(anchorY - leaderEndY, 2)),
                 Delta = new DrawingVectorInfo { X = 20.0, Y = 5.0 }
             }
         }.WithCorners(
-            new DrawingPointInfo { X = 120.0, Y = leaderEndY - 10.0, Order = 0 },
-            new DrawingPointInfo { X = 160.0, Y = leaderEndY - 10.0, Order = 1 },
-            new DrawingPointInfo { X = 160.0, Y = leaderEndY + 10.0, Order = 2 },
-            new DrawingPointInfo { X = 120.0, Y = leaderEndY + 10.0, Order = 3 });
-    }
-
-    internal static double[][] CreateRectangle(double width, double height)
-    {
-        return
-        [
-            [0.0, 0.0],
-            [width, 0.0],
-            [width, height],
-            [0.0, height],
-        ];
+            Point(120.0, leaderEndY - 10.0, 0),
+            Point(160.0, leaderEndY - 10.0, 1),
+            Point(160.0, leaderEndY + 10.0, 2),
+            Point(120.0, leaderEndY + 10.0, 3));
     }
 }
 

@@ -27,9 +27,9 @@ dotnet test src/TeklaMcpServer.Tests/TeklaMcpServer.Tests.csproj
     `dotnet test src/TeklaMcpServer.Tests/TeklaMcpServer.Tests.csproj -c Release -p:BaseOutputPath=E:/repos/svMCP/.codex-build/<name>/`
     (use forward slashes — backslashes get mangled and MSBuild creates junk directories)
 - Deployment to `C:\TeklaStructures\2025.0\Environments\common\extensions\svMCP\` is **not** fully automatic:
-  - the `DeployToExtensions` target in Host .csproj copies `@(HostOutput)` — this covers `TeklaMcpServer.Api.dll` but **not** `TeklaBridge.exe`
-  - `TeklaBridge.exe` must be copied by hand after a bridge rebuild — see [README.md](../README.md) "Деплой TeklaBridge для TS2025"
-  - the manual step is deliberate: `TeklaBridge.exe.config` (with `<codeBase>` entries) lives in that folder and is created once by hand
+  - an ordinary build copies nothing there; with the bridge stopped, `dotnet build src/TeklaBridge/TeklaBridge.csproj -c Release -t:DeployToExtensions` copies the three files named below
+  - the three files can also be copied by hand — see [README.md](../README.md) "Деплой TeklaBridge для TS2025"
+  - `TeklaBridge.exe.config` (with `<codeBase>` entries) lives in that folder, is created once by hand and is never copied over
   - after changing anything in `TeklaMcpServer.Api` that the bridge returns, copy **all three** of `TeklaBridge.exe`, `TeklaMcpServer.Api.dll` and `SolidContacts.Core.dll`, or the bridge keeps answering from the stale DLL with no error
   - `SolidContacts.Core.dll` joined that list when `TeklaMcpServer.Api` took a direct reference on it; missing, it is not a stale answer but a `FileNotFoundException` on the first contact call
   - reading layout tables (title block, parts list) needs two more files beside `TeklaBridge.exe`, copied by hand from `C:\TeklaStructures\2025.0\bin\`: `Tekla.Structures.GrpcContracts.dll` and `Microsoft.Win32.Registry.dll`. Missing, nothing fails loudly: `fit_views_to_sheet` and `get_drawing_reserved_areas` report `tableCount: 0` and lay views out as if the sheet had no tables. The views log then has `reserved_tables_skip reason=presentation_model_failed` with the missing assembly named in `inner=`. Found on a newly set-up machine on 2026-11-11, where restarting the bridge, Tekla and the computer did not help
@@ -174,7 +174,6 @@ src/
 | `get_part_geometry_in_view` | Read part geometry in view coordinates |
 | `get_contact_candidate_points` | Candidate dimension points where the parts of a view touch; names both parts; `draw=true` paints them into the drawing; optional `modelIds` searches pairs only within that named set |
 | `get_structural_chain_positions` | Four preliminary structural dimension chains with supported coordinates and completeness; the only coordinate source for dimension placement. Every part the view draws takes part unless the caller excludes it (`excludePrefixes`/`excludeMaterials`, echoed back as `exclusions`); the code ships no exclusions, since prefixes and material names are each plant’s own convention in its own language. `mainPartModelIds` names the assembly’s main part and `mainPartUnresolvedModelIds` keeps “could not ask the assembly” apart from “not the main part” |
-| `get_part_degrees_of_freedom` | Read-only contact diagnostic per part: axes without an observed qualifying `FaceToFace`/`Touching` contact; never selects or creates dimensions |
 | `draw_structural_chain_positions` | Dev/debug: draw one preliminary structural chain side (`Top`/`Bottom`/`Left`/`Right`; default `Bottom`) as lines; takes the same exclusions and echoes them on both exits; it never creates dimensions |
 | `get_grid_axes` | Read drawing grid axes for a specific view |
 
@@ -210,7 +209,7 @@ direction = `"-dy,dx,0"` (перпендикуляр к диагонали)
 - `textBounds` — оценка по полигону текста; `null`, если построить его не удалось
 - measured value пока не торчит в публичный JSON; compile-spike подтверждён через `StraightDimension.Value.GetUnformattedString()`
 - dimensions arrangement сейчас перепроектируется по эталону `E:\repos\svMCP\dim`
-- `arrange_dimensions` — публичный MCP-инструмент; `get_dimension_arrangement_debug` есть только как команда моста
+- `arrange_dimensions` — публичный MCP-инструмент
 - контракт для будущего arrange:
   - входной gap задаётся в бумажных единицах
   - внутри он переводится в drawing units как `paperGap * viewScale`

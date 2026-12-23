@@ -7,86 +7,44 @@ namespace TeklaMcpServer.Tests;
 
 public sealed class ForceDirectedMarkPlacerTests
 {
-    [Fact]
-    public void CreateEquilibriumForViewScale_ScalesDistancePolicyOnly()
-    {
-        var options = ForcePassOptions.CreateEquilibriumForViewScale(25.0);
-
-        Assert.Equal(100.0, options.IdealDist, 6);
-        Assert.Equal(50.0, options.MarkGapMm, 6);
-        Assert.Equal(200.0, options.PartRepelRadius, 6);
-        Assert.Equal(18.75, options.PartRepelSoftening, 6);
-        Assert.Equal(6.25, options.StopEpsilon, 6);
-        Assert.Equal(150.0, options.LeaderIdealDist, 6);
-        Assert.Equal(200.0, options.LeaderComfortDist, 6);
-        Assert.Equal(25.0, options.ViewScale, 6);
-        Assert.Equal(0.8, options.LeaderKExtraAttract, 6);
-        Assert.Equal(40.0, options.LeaderMaxExtraAttract, 6);
-        AssertForceCoefficientsEqual(ForcePassOptions.EquilibriumDefault, options);
-    }
-
-    [Fact]
-    public void CreateMarkSeparationForViewScale_ScalesDistancePolicyOnly()
-    {
-        var options = ForcePassOptions.CreateMarkSeparationForViewScale(25.0);
-
-        Assert.Equal(100.0, options.IdealDist, 6);
-        Assert.Equal(50.0, options.MarkGapMm, 6);
-        Assert.Equal(200.0, options.PartRepelRadius, 6);
-        Assert.Equal(18.75, options.PartRepelSoftening, 6);
-        Assert.Equal(6.25, options.StopEpsilon, 6);
-        Assert.Equal(150.0, options.LeaderIdealDist, 6);
-        Assert.Equal(200.0, options.LeaderComfortDist, 6);
-        Assert.Equal(25.0, options.ViewScale, 6);
-        Assert.Equal(0.8, options.LeaderKExtraAttract, 6);
-        Assert.Equal(40.0, options.LeaderMaxExtraAttract, 6);
-        AssertForceCoefficientsEqual(ForcePassOptions.MarkSeparationDefault, options);
-    }
+    private static readonly ForceDirectedMarkPlacer Placer = new();
 
     [Theory]
-    [InlineData(0.0)]
-    [InlineData(-25.0)]
-    public void CreateForceOptionsForNonPositiveScale_UsesIdentityScale(double viewScale)
+    [InlineData(25.0, 25.0)]
+    [InlineData(0.0, 1.0)]
+    [InlineData(-25.0, 1.0)]
+    public void CreateOptionsForViewScale_ScalesDistancePolicyOnly(double viewScale, double usedScale)
     {
-        var equilibrium = ForcePassOptions.CreateEquilibriumForViewScale(viewScale);
-        var markSeparation = ForcePassOptions.CreateMarkSeparationForViewScale(viewScale);
+        AssertScaled(ForcePassOptions.EquilibriumDefault, ForcePassOptions.CreateEquilibriumForViewScale(viewScale));
+        AssertScaled(ForcePassOptions.MarkSeparationDefault, ForcePassOptions.CreateMarkSeparationForViewScale(viewScale));
 
-        Assert.Equal(4.0, equilibrium.IdealDist, 6);
-        Assert.Equal(2.0, equilibrium.MarkGapMm, 6);
-        Assert.Equal(8.0, equilibrium.PartRepelRadius, 6);
-        Assert.Equal(0.75, equilibrium.PartRepelSoftening, 6);
-        Assert.Equal(0.25, equilibrium.StopEpsilon, 6);
-        Assert.Equal(6.0, equilibrium.LeaderIdealDist, 6);
-        Assert.Equal(8.0, equilibrium.LeaderComfortDist, 6);
-        Assert.Equal(1.0, equilibrium.ViewScale, 6);
-        AssertForceCoefficientsEqual(ForcePassOptions.EquilibriumDefault, equilibrium);
-
-        Assert.Equal(4.0, markSeparation.IdealDist, 6);
-        Assert.Equal(2.0, markSeparation.MarkGapMm, 6);
-        Assert.Equal(8.0, markSeparation.PartRepelRadius, 6);
-        Assert.Equal(0.75, markSeparation.PartRepelSoftening, 6);
-        Assert.Equal(0.25, markSeparation.StopEpsilon, 6);
-        Assert.Equal(6.0, markSeparation.LeaderIdealDist, 6);
-        Assert.Equal(8.0, markSeparation.LeaderComfortDist, 6);
-        Assert.Equal(1.0, markSeparation.ViewScale, 6);
-        AssertForceCoefficientsEqual(ForcePassOptions.MarkSeparationDefault, markSeparation);
+        void AssertScaled(ForcePassOptions unscaled, ForcePassOptions options)
+        {
+            Assert.Equal(4.0 * usedScale, options.IdealDist, 6);
+            Assert.Equal(2.0 * usedScale, options.MarkGapMm, 6);
+            Assert.Equal(8.0 * usedScale, options.PartRepelRadius, 6);
+            Assert.Equal(0.75 * usedScale, options.PartRepelSoftening, 6);
+            Assert.Equal(0.25 * usedScale, options.StopEpsilon, 6);
+            Assert.Equal(6.0 * usedScale, options.LeaderIdealDist, 6);
+            Assert.Equal(8.0 * usedScale, options.LeaderComfortDist, 6);
+            Assert.Equal(usedScale, options.ViewScale, 6);
+            Assert.Equal(0.8, options.LeaderKExtraAttract, 6);
+            Assert.Equal(40.0, options.LeaderMaxExtraAttract, 6);
+            AssertForceCoefficientsEqual(unscaled, options);
+        }
     }
 
     [Fact]
     public void Relax_LeaderMarkBeyondComfortDistance_GetsExtraAttractionAndMovesCloser()
     {
-        var leader = CreateMark(id: 1, x: 260.0, y: 0.0);
-        leader.HasLeaderLine = true;
-        leader.OwnPolygon = CreateRectangle(-100.0, -10.0, 0.0, 10.0);
+        var leader = CreateLeaderMark(id: 1, x: 260.0, y: 0.0, own: Rectangle(-100.0, -10.0, 0.0, 10.0));
         var nonLeader = CreateMark(id: 2, x: 260.0, y: 0.0);
-        nonLeader.OwnPolygon = CreateRectangle(-100.0, -10.0, 0.0, 10.0);
+        nonLeader.OwnPolygon = Rectangle(-100.0, -10.0, 0.0, 10.0);
         var options = CreateOneIterationLeaderOptions();
         ForceIterationDebugInfo? leaderDebug = null;
         ForceIterationDebugInfo? nonLeaderDebug = null;
-        var placer = new ForceDirectedMarkPlacer();
-
-        placer.Relax([leader], [], options, debugSink: debug => leaderDebug = debug);
-        placer.Relax([nonLeader], [], options, debugSink: debug => nonLeaderDebug = debug);
+        Placer.Relax([leader], [], options, debugSink: debug => leaderDebug = debug);
+        Placer.Relax([nonLeader], [], options, debugSink: debug => nonLeaderDebug = debug);
 
         Assert.True(leader.Cx < nonLeader.Cx);
         Assert.True(leaderDebug!.Value.HasLeaderLine);
@@ -99,13 +57,9 @@ public sealed class ForceDirectedMarkPlacerTests
     [Fact]
     public void Relax_LeaderMarkInsideComfortDistance_UsesBaseSpringWithoutExtraAttraction()
     {
-        var leader = CreateMark(id: 1, x: 200.0, y: 0.0);
-        leader.HasLeaderLine = true;
-        leader.OwnPolygon = CreateRectangle(-100.0, -10.0, 0.0, 10.0);
+        var leader = CreateLeaderMark(id: 1, x: 200.0, y: 0.0, own: Rectangle(-100.0, -10.0, 0.0, 10.0));
         ForceIterationDebugInfo? captured = null;
-        var placer = new ForceDirectedMarkPlacer();
-
-        placer.Relax([leader], [], CreateOneIterationLeaderOptions(), debugSink: debug => captured = debug);
+        Placer.Relax([leader], [], CreateOneIterationLeaderOptions(), debugSink: debug => captured = debug);
 
         Assert.True(leader.Cx < 200.0);
         Assert.Equal(10.0, captured!.Value.LeaderDistPaper, 6);
@@ -116,13 +70,9 @@ public sealed class ForceDirectedMarkPlacerTests
     [Fact]
     public void Relax_LeaderMarkInsideOwnPolygon_StillPushesOutward()
     {
-        var leader = CreateMark(id: 1, x: 0.0, y: 0.0);
-        leader.HasLeaderLine = true;
-        leader.OwnPolygon = CreateRectangle(-100.0, -10.0, 100.0, 10.0);
+        var leader = CreateLeaderMark(id: 1, x: 0.0, y: 0.0, own: Rectangle(-100.0, -10.0, 100.0, 10.0));
         ForceIterationDebugInfo? captured = null;
-        var placer = new ForceDirectedMarkPlacer();
-
-        placer.Relax([leader], [], CreateOneIterationLeaderOptions(), debugSink: debug => captured = debug);
+        Placer.Relax([leader], [], CreateOneIterationLeaderOptions(), debugSink: debug => captured = debug);
 
         Assert.True(leader.Cy < 0.0);
         Assert.True(captured!.Value.LeaderInsideOwnPart);
@@ -132,12 +82,8 @@ public sealed class ForceDirectedMarkPlacerTests
     [Fact]
     public void Relax_LeaderMarkDeepInsideOwnPolygon_MovesTowardsNearestEdge()
     {
-        var leader = CreateMark(id: 1, x: 0.0, y: -100.0);
-        leader.HasLeaderLine = true;
-        leader.OwnPolygon = CreateRectangle(-1000.0, -500.0, 1000.0, 500.0);
-        var placer = new ForceDirectedMarkPlacer();
-
-        placer.Relax([leader], [], CreateOneIterationLeaderOptions());
+        var leader = CreateLeaderMark(id: 1, x: 0.0, y: -100.0, own: Rectangle(-1000.0, -500.0, 1000.0, 500.0));
+        Placer.Relax([leader], [], CreateOneIterationLeaderOptions());
 
         Assert.True(leader.Cy < -100.0);
     }
@@ -151,9 +97,8 @@ public sealed class ForceDirectedMarkPlacerTests
             CreateMark(id: 2, x: 0.0, y: 1.0)
         };
         var movableIds = new HashSet<int> { 1, 2 };
-        var placer = new ForceDirectedMarkPlacer();
 
-        var result = placer.Relax(
+        var result = Placer.Relax(
             items,
             [],
             ForcePassOptions.MarkSeparationDefault,
@@ -170,13 +115,9 @@ public sealed class ForceDirectedMarkPlacerTests
     [Fact]
     public void Relax_WhenOverlapCallbackNeverClears_DoesNotReturnOverlapsCleared()
     {
-        var items = new List<ForceDirectedMarkItem>
-        {
-            CreateMark(id: 1, x: 0.0, y: 0.0)
-        };
-        var placer = new ForceDirectedMarkPlacer();
+        var items = new List<ForceDirectedMarkItem> { CreateMark(id: 1, x: 0.0, y: 0.0) };
 
-        var result = placer.Relax(
+        var result = Placer.Relax(
             items,
             [],
             ForcePassOptions.MarkSeparationDefault,
@@ -215,9 +156,7 @@ public sealed class ForceDirectedMarkPlacerTests
             dtDecay: 1.0,
             stopEpsilon: 0.0,
             maxIterations: 1);
-        var placer = new ForceDirectedMarkPlacer();
-
-        placer.Relax(
+        Placer.Relax(
             items,
             [],
             options,
@@ -233,18 +172,11 @@ public sealed class ForceDirectedMarkPlacerTests
     [Fact]
     public void CleanupForeignPartOverlaps_MovesPartialOverlapAndReducesSeverity()
     {
-        var items = new List<ForceDirectedMarkItem>
-        {
-            CreateMark(id: 1, ownModelId: 10, x: 0.0, y: 0.0, localCorners: CreateRectangle(-5.0, -5.0, 5.0, 5.0))
-        };
-        var parts = new List<PartBbox>
-        {
-            new(20, 0.0, -5.0, 10.0, 5.0, CreateRectangle(0.0, -5.0, 10.0, 5.0))
-        };
+        var items = new List<ForceDirectedMarkItem> { CreateMark(id: 1, ownModelId: 10, x: 0.0, y: 0.0) };
+        var parts = new List<PartBbox> { Part(20, 0.0, -5.0, 10.0, 5.0) };
         var before = ForeignPartOverlapAnalyzer.Analyze(items, parts, threshold: 0.0);
-        var placer = new ForceDirectedMarkPlacer();
 
-        var result = placer.CleanupForeignPartOverlaps(items, parts, threshold: 0.0, maxStep: 5.0, maxStepsPerMark: 1);
+        var result = Placer.CleanupForeignPartOverlaps(items, parts, threshold: 0.0, maxStep: 5.0, maxStepsPerMark: 1);
         var after = ForeignPartOverlapAnalyzer.Analyze(items, parts, threshold: 0.0);
 
         Assert.Equal(1, before.PartialConflicts);
@@ -256,18 +188,11 @@ public sealed class ForceDirectedMarkPlacerTests
     [Fact]
     public void CleanupForeignPartOverlaps_AllowsGradualStepsBeforeFinalImprovement()
     {
-        var items = new List<ForceDirectedMarkItem>
-        {
-            CreateMark(id: 1, ownModelId: 10, x: 0.0, y: 0.0, localCorners: CreateRectangle(-5.0, -5.0, 5.0, 5.0))
-        };
-        var parts = new List<PartBbox>
-        {
-            new(20, 0.0, -5.0, 12.0, 5.0, CreateRectangle(0.0, -5.0, 12.0, 5.0))
-        };
+        var items = new List<ForceDirectedMarkItem> { CreateMark(id: 1, ownModelId: 10, x: 0.0, y: 0.0) };
+        var parts = new List<PartBbox> { Part(20, 0.0, -5.0, 12.0, 5.0) };
         var before = ForeignPartOverlapAnalyzer.Analyze(items, parts, threshold: 0.0);
-        var placer = new ForceDirectedMarkPlacer();
 
-        var result = placer.CleanupForeignPartOverlaps(items, parts, threshold: 0.0, maxStep: 1.0, maxStepsPerMark: 6);
+        var result = Placer.CleanupForeignPartOverlaps(items, parts, threshold: 0.0, maxStep: 1.0, maxStepsPerMark: 6);
         var after = ForeignPartOverlapAnalyzer.Analyze(items, parts, threshold: 0.0);
 
         Assert.True(result.Iterations > 1);
@@ -280,17 +205,16 @@ public sealed class ForceDirectedMarkPlacerTests
     {
         var items = new List<ForceDirectedMarkItem>
         {
-            CreateMark(id: 1, ownModelId: 10, x: 0.0, y: 0.0, localCorners: CreateRectangle(-5.0, -5.0, 5.0, 5.0)),
-            CreateMark(id: 2, ownModelId: 30, x: 40.0, y: 0.0, localCorners: CreateRectangle(-5.0, -5.0, 5.0, 5.0))
+            CreateMark(id: 1, ownModelId: 10, x: 0.0, y: 0.0),
+            CreateMark(id: 2, ownModelId: 30, x: 40.0, y: 0.0)
         };
         var parts = new List<PartBbox>
         {
-            new(20, 0.0, -5.0, 12.0, 5.0, CreateRectangle(0.0, -5.0, 12.0, 5.0)),
-            new(40, 42.0, -5.0, 50.0, 5.0, CreateRectangle(42.0, -5.0, 50.0, 5.0))
+            Part(20, 0.0, -5.0, 12.0, 5.0),
+            Part(40, 42.0, -5.0, 50.0, 5.0)
         };
-        var placer = new ForceDirectedMarkPlacer();
 
-        var result = placer.CleanupForeignPartOverlaps(items, parts, threshold: 0.0, maxStep: 1.0, maxStepsPerMark: 4);
+        var result = Placer.CleanupForeignPartOverlaps(items, parts, threshold: 0.0, maxStep: 1.0, maxStepsPerMark: 4);
 
         Assert.True(result.Iterations > result.MovedMarks);
         Assert.Equal(-4.0, items[0].Cx, 6);
@@ -300,19 +224,15 @@ public sealed class ForceDirectedMarkPlacerTests
     [Fact]
     public void CleanupForeignPartOverlaps_CanUseOffAxisStepWhenAxisStepDoesNotImprove()
     {
-        var mark = CreateMark(id: 1, ownModelId: 10, x: 0.0, y: 0.0, localCorners: CreateRectangle(-5.0, -5.0, 5.0, 5.0));
+        var mark = CreateMark(id: 1, ownModelId: 10, x: 0.0, y: 0.0);
         mark.ConstrainToAxis = true;
         mark.AxisDx = 0.0;
         mark.AxisDy = 1.0;
         var items = new List<ForceDirectedMarkItem> { mark };
-        var parts = new List<PartBbox>
-        {
-            new(20, 0.0, -5.0, 12.0, 5.0, CreateRectangle(0.0, -5.0, 12.0, 5.0))
-        };
+        var parts = new List<PartBbox> { Part(20, 0.0, -5.0, 12.0, 5.0) };
         var before = ForeignPartOverlapAnalyzer.Analyze(items, parts, threshold: 0.0);
-        var placer = new ForceDirectedMarkPlacer();
 
-        var result = placer.CleanupForeignPartOverlaps(items, parts, threshold: 0.0, maxStep: 1.0, maxStepsPerMark: 3);
+        var result = Placer.CleanupForeignPartOverlaps(items, parts, threshold: 0.0, maxStep: 1.0, maxStepsPerMark: 3);
         var after = ForeignPartOverlapAnalyzer.Analyze(items, parts, threshold: 0.0);
 
         Assert.True(result.MovedMarks > 0);
@@ -323,17 +243,10 @@ public sealed class ForceDirectedMarkPlacerTests
     [Fact]
     public void CleanupForeignPartOverlaps_DoesNotMoveMarkInsideForeignPart()
     {
-        var items = new List<ForceDirectedMarkItem>
-        {
-            CreateMark(id: 1, ownModelId: 10, x: 0.0, y: 0.0, localCorners: CreateRectangle(-5.0, -5.0, 5.0, 5.0))
-        };
-        var parts = new List<PartBbox>
-        {
-            new(20, -20.0, -20.0, 20.0, 20.0, CreateRectangle(-20.0, -20.0, 20.0, 20.0))
-        };
-        var placer = new ForceDirectedMarkPlacer();
+        var items = new List<ForceDirectedMarkItem> { CreateMark(id: 1, ownModelId: 10, x: 0.0, y: 0.0) };
+        var parts = new List<PartBbox> { Part(20, -20.0, -20.0, 20.0, 20.0) };
 
-        var result = placer.CleanupForeignPartOverlaps(items, parts, threshold: 0.0, maxStep: 5.0, maxStepsPerMark: 3);
+        var result = Placer.CleanupForeignPartOverlaps(items, parts, threshold: 0.0, maxStep: 5.0, maxStepsPerMark: 3);
 
         Assert.Equal(0, result.MovedMarks);
         Assert.Equal(0.0, items[0].Cx, 6);
@@ -345,16 +258,11 @@ public sealed class ForceDirectedMarkPlacerTests
     {
         var items = new List<ForceDirectedMarkItem>
         {
-            CreateMark(id: 1, ownModelId: 10, x: 0.0, y: 0.0, localCorners: CreateRectangle(-5.0, -5.0, 5.0, 5.0)),
-            CreateMark(id: 2, ownModelId: 30, x: -12.0, y: 0.0, localCorners: CreateRectangle(-5.0, -5.0, 5.0, 5.0))
+            CreateMark(id: 1, ownModelId: 10, x: 0.0, y: 0.0),
+            CreateMark(id: 2, ownModelId: 30, x: -12.0, y: 0.0)
         };
-        var parts = new List<PartBbox>
-        {
-            new(20, 0.0, -5.0, 10.0, 5.0, CreateRectangle(0.0, -5.0, 10.0, 5.0))
-        };
-        var placer = new ForceDirectedMarkPlacer();
-
-        placer.CleanupForeignPartOverlaps(items, parts, threshold: 0.0, maxStep: 5.0, maxStepsPerMark: 1);
+        var parts = new List<PartBbox> { Part(20, 0.0, -5.0, 10.0, 5.0) };
+        Placer.CleanupForeignPartOverlaps(items, parts, threshold: 0.0, maxStep: 5.0, maxStepsPerMark: 1);
 
         Assert.False(RectanglesOverlap(items[0], items[1]));
     }
@@ -422,22 +330,24 @@ public sealed class ForceDirectedMarkPlacerTests
         CanMove = true
     };
 
-    private static ForceDirectedMarkItem CreateMark(
-        int id,
-        int ownModelId,
-        double x,
-        double y,
-        List<double[]> localCorners) => new()
+    private static ForceDirectedMarkItem CreateLeaderMark(int id, double x, double y, List<double[]> own)
     {
-        Id = id,
-        OwnModelId = ownModelId,
-        Cx = x,
-        Cy = y,
-        Width = 10.0,
-        Height = 10.0,
-        CanMove = true,
-        LocalCorners = localCorners
-    };
+        var mark = CreateMark(id, x, y);
+        mark.HasLeaderLine = true;
+        mark.OwnPolygon = own;
+        return mark;
+    }
+
+    private static ForceDirectedMarkItem CreateMark(int id, int ownModelId, double x, double y)
+    {
+        var mark = CreateMark(id, x, y);
+        mark.OwnModelId = ownModelId;
+        mark.LocalCorners = Rectangle(-5.0, -5.0, 5.0, 5.0);
+        return mark;
+    }
+
+    private static PartBbox Part(int modelId, double minX, double minY, double maxX, double maxY) =>
+        new(modelId, minX, minY, maxX, maxY, Rectangle(minX, minY, maxX, maxY));
 
     private static ForceDirectedMarkItem CreateAxisMark(
         int id,
@@ -455,7 +365,7 @@ public sealed class ForceDirectedMarkPlacerTests
         ConstrainToAxis = true,
         AxisDx = axisDx,
         AxisDy = axisDy,
-        LocalCorners = CreateRectangle(-5.0, -20.0, 5.0, 20.0)
+        LocalCorners = Rectangle(-5.0, -20.0, 5.0, 20.0)
     };
 
     private static void AssertForceCoefficientsEqual(ForcePassOptions expected, ForcePassOptions actual)
@@ -493,15 +403,6 @@ public sealed class ForceDirectedMarkPlacerTests
         leaderComfortDist: 240.0,
         leaderKExtraAttract: 0.8,
         leaderMaxExtraAttract: 40.0);
-
-    private static List<double[]> CreateRectangle(double minX, double minY, double maxX, double maxY) =>
-        new()
-        {
-            new[] { minX, minY },
-            new[] { maxX, minY },
-            new[] { maxX, maxY },
-            new[] { minX, maxY }
-        };
 
     private static int CountOverlappingTrackedIds(
         IReadOnlyList<ForceDirectedMarkItem> items,

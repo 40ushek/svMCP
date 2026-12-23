@@ -134,9 +134,7 @@ public sealed class BoltDimensionWriteTests
             readDimensions: _ => writes.Count == 0 ? new GetDimensionsResult() : new() {
                 Groups = [new() { DimensionType = "Horizontal", TopDirection = -1,
                     Items = [new() { Id = 123, DimensionType = "Horizontal", TeklaDimensionType = "Relative", Distance = 80,
-                        PointList = Enumerable.Range(0, writes[0].Points.Length / 3).Select(index => new DrawingPointInfo {
-                            X = writes[0].Points[index * 3], Y = writes[0].Points[index * 3 + 1], Order = index
-                        }).ToList() }] }]
+                        PointList = Enumerable.Range(0, writes[0].Points.Length / 3).Select(index => Point(writes[0].Points[index * 3], writes[0].Points[index * 3 + 1], index)).ToList() }] }]
             }, validateAttributes: _ => { });
         provider.Get(7);
         return provider;

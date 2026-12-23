@@ -42,32 +42,6 @@ internal sealed class ViewTopologyGraph
             ? Neighbors.ResidualProjected
             : (IReadOnlyList<View>)System.Array.Empty<View>();
 
-    public ProjectionMethod GetProjectionMethod(View view)
-    {
-        var viewId = view.GetIdentifier().ID;
-        return ResolveProjectionMethod(
-            SemanticViews.GetKind(viewId),
-            Neighbors?.GetRole(viewId) ?? NeighborRole.Unknown,
-            DetailRelations.TryGet(viewId, out _));
-    }
-
-    internal static ProjectionMethod ResolveProjectionMethod(
-        ViewSemanticKind semanticKind,
-        NeighborRole neighborRole,
-        bool hasDetailRelation)
-    {
-        if (hasDetailRelation)
-            return ProjectionMethod.DetailAnchor;
-
-        if (semanticKind == ViewSemanticKind.Section)
-            return ProjectionMethod.SectionSide;
-
-        if (neighborRole != NeighborRole.Unknown)
-            return ProjectionMethod.NeighborAxis;
-
-        return ProjectionMethod.None;
-    }
-
     public static ViewTopologyGraph Build(IReadOnlyList<View> views)
     {
         var baseSelection = BaseViewSelection.Select(views);

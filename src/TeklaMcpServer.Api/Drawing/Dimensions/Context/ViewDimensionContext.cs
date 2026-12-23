@@ -57,10 +57,6 @@ public sealed partial class ViewDimensionContext
     /// <summary>What this context was built from, in a form that can be saved and rebuilt without Tekla.</summary>
     internal ViewDimensionContextCase ToCase() => _toCase();
 
-    /// <summary>Returns an isolated copy of a captured part solid, or null when it was not read.</summary>
-    public PartSolidGeometryInViewResult? GetPartSolidGeometry(int modelId) =>
-        _partSolids.TryGetValue(modelId, out var geometry) ? Clone(geometry) : null;
-
     // Internal geometry consumers can reuse the stored DTO without cloning it.
     // Treat it as immutable; public callers use the defensive-copy method above.
     internal PartSolidGeometryInViewResult? GetPartSolidGeometrySnapshot(int modelId) =>
@@ -478,41 +474,6 @@ public sealed partial class ViewDimensionContext
         s.AxisAlignedModelExtent == null ? null : side.RunsAlongX()
             ? s.AxisAlignedModelExtent.MaxX - s.AxisAlignedModelExtent.MinX
             : s.AxisAlignedModelExtent.MaxY - s.AxisAlignedModelExtent.MinY;
-
-    private static PartSolidGeometryInViewResult Clone(PartSolidGeometryInViewResult source) => new()
-    {
-        Success = source.Success,
-        ViewId = source.ViewId,
-        ModelId = source.ModelId,
-        Error = source.Error,
-        StartPoint = (double[])source.StartPoint.Clone(),
-        EndPoint = (double[])source.EndPoint.Clone(),
-        CoordinateSystemOrigin = (double[])source.CoordinateSystemOrigin.Clone(),
-        AxisX = (double[])source.AxisX.Clone(),
-        AxisY = (double[])source.AxisY.Clone(),
-        Solid = new PartSolidGeometry
-        {
-            BboxMin = (double[])source.Solid.BboxMin.Clone(),
-            BboxMax = (double[])source.Solid.BboxMax.Clone(),
-            SolidGeometryComplete = source.Solid.SolidGeometryComplete,
-            ViewHull = source.Solid.ViewHull.Select(point => (double[])point.Clone()).ToList(),
-            Vertices = source.Solid.Vertices.Select(vertex => new PartVertexGeometry
-            {
-                Index = vertex.Index,
-                Point = (double[])vertex.Point.Clone()
-            }).ToList(),
-            Faces = source.Solid.Faces.Select(face => new PartFaceGeometry
-            {
-                Index = face.Index,
-                Normal = face.Normal == null ? null : (double[])face.Normal.Clone(),
-                Loops = face.Loops.Select(loop => new PartLoopGeometry
-                {
-                    Index = loop.Index,
-                    VertexIndexes = new List<int>(loop.VertexIndexes)
-                }).ToList()
-            }).ToList()
-        }
-    };
 
     internal static JsonElement Freeze(object value, bool display = false) => DimensionPreviewProjection.Freeze(value, display);
 

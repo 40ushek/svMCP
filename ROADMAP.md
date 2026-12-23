@@ -49,7 +49,7 @@ tekla): на M.394 удалил 18 и поставил 19 размеров, ок
 | `move_view` / `set_view_scale` / `fit_views_to_sheet` | Управление видами |
 | `get_drawing_marks` / `create_part_marks` / `set_mark_content` / `delete_all_marks` | Марки, их bbox/OBB/resolvedGeometry, content, arrowhead и leader line данные |
 | `resolve_mark_overlaps` / `arrange_marks` / `arrange_marks_no_collisions` | Расстановка марок |
-| `get_drawing_dimensions` / `get_dimension_contexts` / `arrange_dimensions` / `combine_dimensions` / `create_dimension` / `move_dimension` / `delete_dimension` / `place_control_diagonals` | Размеры: rich line-based read API, context layer, arrange/combine, создание/сдвиг/удаление, контрольные диагонали |
+| `get_drawing_dimensions` / `get_dimension_contexts` / `arrange_dimensions` / `create_dimension` / `move_dimension` / `delete_dimension` / `place_control_diagonals` | Размеры: rich line-based read API, context layer, arrange, создание/сдвиг/удаление, контрольные диагонали |
 | `get_dimension_chain_coverage` | Точечная проверка одного размера: попадают ли его точки на реальную геометрию детали, per-point `matched`/`fallbackOnly`/missing; для review, не для массового прохода |
 | `get_part_geometry_in_view` / `get_all_parts_geometry_in_view` | Геометрия деталей в виде |
 | `get_assembly_outline` | Реальный 2D-контур сборки в виде: внешние кольца, отверстия, компоненты, плюс контур каждой детали |
@@ -57,7 +57,6 @@ tekla): на M.394 удалил 18 и поставил 19 размеров, ок
 | `get_structural_chain_positions` | Четыре предварительные цепочки позиций по структурной геометрии; позиции несут опоры, а результат — признак полноты, эхо `exclusions` и главную деталь сборки (`mainPartModelIds`, отдельно `mainPartUnresolvedModelIds` — «сборку спросить не удалось», а не «не главная») |
 | `draw_structural_chain_positions` | Dev-only просмотр одной предварительной стороны цепочки линиями по структурному габариту; принимает те же исключения и сообщает их; выбор/создание размеров не выполняет |
 | `get_contact_candidate_points` | Точки, где детали вида касаются друг друга, как кандидаты для размера: обе детали у каждой точки, контакт «с ребра» приходит отрезком с двумя концами, а не пятном с четырьмя углами. `draw=true` рисует результат в чертеже; `modelIds` ограничивает поиск парами внутри названного набора |
-| `get_part_degrees_of_freedom` | Read-only диагностика: оси деталей без наблюдаемого подходящего контакта `FaceToFace`/`Touching`; не является политикой выбора или постановки размеров |
 | `get_drawing_parts` / `get_grid_axes` | Объекты и сетка. `get_drawing_parts` отдаёт `partPrefix` с признаком `partPrefixKnown` — по этой колонке и пишется фильтр исключений |
 | `draw_debug_overlay` / `clear_debug_overlay` / `draw_selected_mark_part_axis_geometry` | Dev-only overlay слой и debug-геометрия марок |
 
@@ -103,7 +102,6 @@ tekla): на M.394 удалил 18 и поставил 19 размеров, ок
 - `get_drawing_dimensions` — rich line-based read API, группировка геометрически (Phase 3 done)
 - `get_dimension_contexts` — отдельный внутренний/context read path уже введён
 - `arrange_dimensions` — реализован, но **не является полноценным layout-движком**: сейчас это базовая раздвижка параллельных стеков через `Distance`, без нормализации distance и без полного учёта текста/меток
-- `combine_dimensions` — реализован как controlled combine path поверх grouping/reduction logic
 - Состояние болтовых цепочек и проверки: [roadmap размеров](src/TeklaMcpServer.Api/Drawing/Dimensions/ROADMAP_DIMENSIONS.md#bolt-chains-and-composition-current-work-order-2026-10-02).
 - Автоматический выбор цепочек по болтам (классы «в плане / сбоку / под углом», настройки как в Tekla): [roadmap цепочек болтов](src/TeklaMcpServer.Api/Drawing/Dimensions/ROADMAP_BOLT_CHAINS.md). Первый выпуск реализован (коммит `8c71946`) и поставлен на M.502 холодным прогоном Haiku; уточнённое правило краёв реализовано, открыты его приёмка новой расстановкой и разрезы M.81.
 - Контракт предложений, read-only план композиции и дальнейшее расширение:

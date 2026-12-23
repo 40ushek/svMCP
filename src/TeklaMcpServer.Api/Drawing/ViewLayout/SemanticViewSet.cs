@@ -18,9 +18,6 @@ internal sealed class SemanticViewSet
 
     private readonly Dictionary<int, ViewSemanticKind> _kindById = new();
 
-    public ViewSemanticKind GetKind(int viewId)
-        => _kindById.TryGetValue(viewId, out var k) ? k : ViewSemanticKind.Other;
-
     public static SemanticViewSet Build(IEnumerable<View> views)
     {
         var set = new SemanticViewSet();

@@ -197,7 +197,6 @@ internal static class ConstraintLayoutShadow
             Reference = new DrawingLayoutScorer().Evaluate(new DrawingLayoutCandidate
             {
                 Name = reference.Name,
-                Source = reference.Source,
                 Drawing = reference.Drawing,
                 Sheet = reference.Sheet,
                 ReservedLayout = reference.ReservedLayout,
@@ -222,10 +221,10 @@ internal static class ConstraintLayoutShadow
         var cheapest = plan.Candidates
             .Where(candidate => candidate.RankCost <= plan.Candidates[0].RankCost + 1e-9)
             .ToList();
-        var selection = new DrawingLayoutCandidateSelector().SelectBest(
+        var selection = DrawingLayoutCandidateSelector.SelectBest(
             cheapest.Select(candidate => ToCandidate(reference, included, candidate, ownSides)));
         result.Best = selection.Selected;
-        result.BestPlan = cheapest[selection.Items.First(static item => item.IsSelected).Index];
+        result.BestPlan = cheapest[selection.SelectedIndex];
         return result;
     }
 
@@ -381,14 +380,16 @@ internal static class ConstraintLayoutShadow
         IReadOnlyList<DrawingLayoutCandidateView> included,
         ConstraintLayoutPlanCandidate candidate,
         IReadOnlyDictionary<int, SectionPlacementSide> ownSides)
-        => DrawingLayoutCandidateFactory.FromPlannedViews(
-            CandidateName,
-            reference.Drawing,
-            reference.Sheet,
-            reference.ReservedLayout,
-            included.Select(view => ToPlannedView(view, candidate, ownSides)).ToList());
+        => new()
+        {
+            Name = CandidateName,
+            Drawing = reference.Drawing,
+            Sheet = reference.Sheet,
+            ReservedLayout = reference.ReservedLayout,
+            Views = included.Select(view => ToPlacedView(view, candidate, ownSides)).ToList()
+        };
 
-    private static DrawingLayoutPlannedView ToPlannedView(
+    private static DrawingLayoutCandidateView ToPlacedView(
         DrawingLayoutCandidateView view,
         ConstraintLayoutPlanCandidate candidate,
         IReadOnlyDictionary<int, SectionPlacementSide> ownSides)
@@ -404,7 +405,7 @@ internal static class ConstraintLayoutShadow
             ? ownSide.ToString()
             : view.PreferredPlacementSide;
 
-        return new DrawingLayoutPlannedView
+        return new DrawingLayoutCandidateView
         {
             Id = view.Id,
             ViewType = view.ViewType,

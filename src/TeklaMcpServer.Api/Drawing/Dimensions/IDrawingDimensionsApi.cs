@@ -35,7 +35,6 @@ public interface IDrawingDimensionsApi
     /// it renumbers the chain too, but does not rebuild it.
     /// </summary>
     RecreateDimensionResult RecreateDimension(int dimensionId, double[] points, string direction, double? distance = null);
-    CombineDimensionsResult CombineDimensions(int? viewId, IReadOnlyList<int>? dimensionIds, bool previewOnly);
     PlaceControlDiagonalsResult PlaceControlDiagonals(int? viewId, double distance, string attributesFile, int[] includeMaterialTypes);
     PlaceContourAngleDimensionsResult PlaceContourAngleDimensions(int? viewId, double distance, string attributesFile, bool skipRightAngles);
     PlaceContourRadiusDimensionsResult PlaceContourRadiusDimensions(int? viewId, double distance, string attributesFile);

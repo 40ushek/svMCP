@@ -207,85 +207,12 @@ public sealed class AngleDimensionRadiusCandidateInfo
     public DrawingPointInfo BisectorPoint { get; set; } = new();
 }
 
-public sealed class DimensionTextPlacementDebugResult
-{
-    public int? ViewId { get; set; }
-    public int Total { get; set; }
-    public List<DimensionTextPlacementDebugInfo> Dimensions { get; set; } = new();
-}
-
-public sealed class DimensionTextPlacementDebugInfo
-{
-    public int DimensionId { get; set; }
-    public string DimensionType { get; set; } = string.Empty;
-    public string TextPlacing { get; set; } = string.Empty;
-    public string ShortDimension { get; set; } = string.Empty;
-    public int PlacingDirectionSign { get; set; }
-    public double LeftTagLineOffset { get; set; }
-    public double RightTagLineOffset { get; set; }
-    public List<DimensionSegmentTextPlacementDebugInfo> Segments { get; set; } = new();
-}
-
-public sealed class DimensionSegmentTextPlacementDebugInfo
-{
-    public int SegmentId { get; set; }
-    public string ExpectedText { get; set; } = string.Empty;
-    public DrawingLineInfo? DimensionLine { get; set; }
-    public string SelectedSource { get; set; } = string.Empty;
-    public List<RelatedTextCandidateDebugInfo> RelatedTextCandidates { get; set; } = new();
-}
-
-public sealed class RelatedTextCandidateDebugInfo
-{
-    public string Owner { get; set; } = string.Empty;
-    public string Type { get; set; } = string.Empty;
-    public string Text { get; set; } = string.Empty;
-    public bool MatchesExpected { get; set; }
-    public double Score { get; set; }
-    public double CenterX { get; set; }
-    public double CenterY { get; set; }
-}
-
 public sealed class DeleteDimensionResult
 {
     public bool HasActiveDrawing { get; set; }
     public bool Found { get; set; }
     public bool Deleted { get; set; }
     public int DimensionId { get; set; }
-}
-
-public sealed class DimensionSourceDebugResult
-{
-    public int? ViewId { get; set; }
-    public int Total { get; set; }
-    public List<DimensionSourceDebugInfo> Dimensions { get; set; } = new();
-}
-
-public sealed class DimensionSourceDebugInfo
-{
-    public int DimensionId { get; set; }
-    public string DimensionType { get; set; } = string.Empty;
-    public string TeklaDimensionType { get; set; } = string.Empty;
-    public List<DrawingPointInfo> MeasuredPoints { get; set; } = new();
-    public List<DimensionPointObjectMappingInfo> PointMappings { get; set; } = new();
-    public List<DimensionSourceCandidateInfo> Candidates { get; set; } = new();
-}
-
-public sealed class DimensionPointObjectMappingInfo
-{
-    public int Order { get; set; }
-    public double X { get; set; }
-    public double Y { get; set; }
-    public string Status { get; set; } = string.Empty;
-    public string MatchedOwner { get; set; } = string.Empty;
-    public int? MatchedDrawingObjectId { get; set; }
-    public int? MatchedModelId { get; set; }
-    public string MatchedType { get; set; } = string.Empty;
-    public string MatchedSourceKind { get; set; } = string.Empty;
-    public double? DistanceToGeometry { get; set; }
-    public DrawingPointInfo? NearestGeometryPoint { get; set; }
-    public int CandidateCount { get; set; }
-    public string Warning { get; set; } = string.Empty;
 }
 
 public sealed class DimensionSourceCandidateInfo

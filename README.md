@@ -118,8 +118,10 @@ cp src/TeklaBridge/bin/Release/net48/TeklaBridge.exe \
 > и обновить только `TeklaBridge.exe`, мост продолжит отвечать из старой `TeklaMcpServer.Api.dll` —
 > без ошибки, просто без новых данных. `SolidContacts.Core.dll` попал в этот список позже:
 > `TeklaMcpServer.Api` теперь ссылается на него напрямую, и без него мост упадёт на
-> `FileNotFoundException` при первом же обращении к геометрии контактов. Цель `DeployToExtensions` в `Host.csproj` копирует
-> `@(HostOutput)` и `TeklaBridge.exe` туда не включает, поэтому шаг ручной.
+> `FileNotFoundException` при первом же обращении к геометрии контактов.
+> То же одной командой, при остановленном мосте:
+> `dotnet build src/TeklaBridge/TeklaBridge.csproj -c Release -t:DeployToExtensions`.
+> Обычная сборка в папку Tekla ничего не копирует.
 
 **exe.config:** создаётся вручную один раз и хранится в extensions-папке.
 Содержит `<bindingRedirect>` + `<codeBase>` для всех Tekla DLL, указывающие на `C:\TeklaStructures\2025.0\bin\`.
@@ -218,7 +220,6 @@ src/
 │   └── Commands/
 │       ├── ModelCommandHandler.cs
 │       └── DrawingCommandHandler*.cs
-├── TeklaMcpServer.Host/      # Локальная debug-утилита (net48) для проверки геометрии в открытом чертеже
 └── TeklaMcpServer.Tests/     # Тесты (xunit, net8.0-windows)
 ```
 
@@ -296,7 +297,6 @@ src/
 | `get_dimension_contexts` | Internal/context read path для размеров по виду |
 | `get_dimension_chain_coverage` | Проверка одного размера на конкретный вопрос: попадают ли его точки на реальную геометрию детали (`matched`/`fallbackOnly`/missing); read-only, для точечной проверки в review, не для массового прохода |
 | `arrange_dimensions` | Детерминированная раздвижка параллельных стеков размеров через `Distance` |
-| `combine_dimensions` | Controlled combine path для совместимых наборов размеров |
 | `move_dimension` | Сдвинуть размерную линию на delta (изменяет `StraightDimensionSet.Distance`) |
 | `create_dimension` | Создать `StraightDimensionSet` по набору точек |
 | `delete_dimension` | Удалить `StraightDimensionSet` по ID |
@@ -310,7 +310,6 @@ src/
 | `get_all_part_points_in_view` | То же для всех деталей вида |
 | `get_structural_chain_positions` | Четыре предварительные цепочки позиций по конструктивной геометрии; единственный источник координат для постановки размеров, с опорами и признаком полноты. В геометрию входят **все** детали вида; необязательные `excludePrefixes`/`excludeMaterials` убирают лишнее (для деревянной модели — `R,S,M`) и возвращаются в ответе полем `exclusions`. `mainPartModelIds` называет главную деталь сборки, `mainPartUnresolvedModelIds` — детали, у которых сборку не удалось спросить |
 | `get_contact_candidate_points` | Точки касания деталей вида как кандидаты для размера; каждая точка называет обе детали; `draw=true` рисует формы и точки в чертеже; `modelIds` ограничивает поиск парами внутри названного набора |
-| `get_part_degrees_of_freedom` | Read-only диагностика контактов: для каждой детали показывает оси без наблюдаемого подходящего контакта `FaceToFace`/`Touching`; не выбирает и не создаёт размеры |
 | `draw_structural_chain_positions` | Dev/debug: показать одну предварительную сторону (`Top`/`Bottom`/`Left`/`Right`, по умолчанию `Bottom`) линиями по структурному контуру; размеры не создаёт. Принимает те же `excludePrefixes`/`excludeMaterials` и сообщает их на обоих выходах |
 | `get_grid_axes` | Получить оси сетки в заданном виде чертежа |
 | `resolve_mark_overlaps` | Автоматически разрешить перекрытия текстовых блоков марок внутри каждого вида — минимальные локальные сдвиги |
@@ -361,10 +360,9 @@ src/
 - `get_drawing_dimensions` уже возвращает line-based read model: `dimensionType`, `viewId/viewType`, `orientation`, `direction`, `topDirection`, `referenceLine`, bbox set/segments и `dimensionLine/leadLineMain/leadLineSecond`
 - `get_dimension_contexts` даёт отдельный context path поверх того же drawing/view-level слоя
 - `arrange_dimensions` уже работает, но это не полный layout engine, а conservative deterministic spacing path для параллельных стеков
-- `combine_dimensions` уже работает как controlled combine path и не тождественен обычной группировке
 - `TextBounds` пока остаётся `null`, пока Tekla-side text geometry не подтверждена runtime-spike'ом
 - блок `Drawing/Dimensions` сейчас перепроектируется по эталону `E:\repos\svMCP\dim`
-- `arrange_dimensions` — публичный MCP-инструмент; `get_dimension_arrangement_debug` есть только как команда моста
+- `arrange_dimensions` — публичный MCP-инструмент
 
 ## Диагностика
 

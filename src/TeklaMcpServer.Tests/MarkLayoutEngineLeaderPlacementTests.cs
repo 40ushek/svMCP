@@ -44,12 +44,7 @@ public sealed class MarkLayoutEngineLeaderPlacementTests
                 PartPolygonsByModelId = new Dictionary<int, List<double[]>>
                 {
                     [42] =
-                    [
-                        [0.0, 0.0],
-                        [100.0, 0.0],
-                        [100.0, 20.0],
-                        [0.0, 20.0]
-                    ]
+                    Rectangle(0, 0, 100, 20)
                 }
             });
 

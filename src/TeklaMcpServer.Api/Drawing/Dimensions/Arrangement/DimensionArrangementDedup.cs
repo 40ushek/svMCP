@@ -19,15 +19,13 @@ internal static class DimensionArrangementDedup
     {
         return DimensionOperations.EliminateRedundantItemsWithDebug(
             groups,
-            CreatePolicy(),
-            DimensionCombinePolicy.Default);
+            CreatePolicy());
     }
 
     internal static List<DimensionGroup> Reduce(IReadOnlyList<DimensionGroup> groups)
     {
         return DimensionOperations.EliminateRedundantItems(
             groups,
-            CreatePolicy(),
-            DimensionCombinePolicy.Default);
+            CreatePolicy());
     }
 }

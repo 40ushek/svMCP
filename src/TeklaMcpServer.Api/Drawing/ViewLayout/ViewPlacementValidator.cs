@@ -46,29 +46,6 @@ internal static class ViewPlacementValidator
         double maxX,
         double minY,
         double maxY,
-        IReadOnlyList<ReservedRect>? reservedAreas = null,
-        IReadOnlyList<ReservedRect>? otherViewRects = null)
-    {
-        if (!IsWithinArea(rect, minX, maxX, minY, maxY))
-            return new ViewPlacementValidationResult(false, "out-of-bounds");
-
-        var reservedBlockers = GetReservedBlockers(rect, reservedAreas);
-        if (reservedBlockers.Count > 0)
-            return new ViewPlacementValidationResult(false, "reserved-overlap", reservedBlockers);
-
-        var viewBlockers = GetViewBlockers(rect, otherViewRects);
-        if (viewBlockers.Count > 0)
-            return new ViewPlacementValidationResult(false, "view-overlap", viewBlockers);
-
-        return new ViewPlacementValidationResult(true, string.Empty);
-    }
-
-    public static ViewPlacementValidationResult Validate(
-        ReservedRect rect,
-        double minX,
-        double maxX,
-        double minY,
-        double maxY,
         IReadOnlyList<ReservedRect>? reservedAreas,
         IReadOnlyDictionary<int, ReservedRect>? otherViewRectsById)
     {
@@ -105,19 +82,6 @@ internal static class ViewPlacementValidator
         return reservedAreas
             .Where(area => Intersects(rect, area))
             .Select(area => new ViewPlacementBlocker(ViewPlacementBlockerKind.ReservedArea, area))
-            .ToList();
-    }
-
-    private static List<ViewPlacementBlocker> GetViewBlockers(
-        ReservedRect rect,
-        IReadOnlyList<ReservedRect>? otherViewRects)
-    {
-        if (otherViewRects == null || otherViewRects.Count == 0)
-            return new List<ViewPlacementBlocker>();
-
-        return otherViewRects
-            .Where(other => Intersects(rect, other))
-            .Select(other => new ViewPlacementBlocker(ViewPlacementBlockerKind.View, other))
             .ToList();
     }
 

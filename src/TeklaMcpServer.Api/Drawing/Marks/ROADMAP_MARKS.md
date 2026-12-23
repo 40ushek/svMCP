@@ -294,17 +294,16 @@ raw/visual coordinate hypotheses на shortened views. Production default сей
   читает `view.Attributes.Shortening.Offset` и переводит в координаты вида;
   результат — `SpaceBetweenCutPartsInViewCoordinates`, который надо передать
   вторым аргументом в `FromAabbs(boxes, spaceBetweenCutParts)`.
-- `TeklaMcpServer.Api/Drawing/Dimensions/Placement/DimensionDrawingTextBoxDebugReader.cs` —
+- `TeklaMcpServer.Api/Drawing/Dimensions/Placement/DimensionDrawingTextBoxDebugReader.cs` (удалён 2026-12-23 вместе с Host) —
   public debug facade, переиспользует `DimensionTextBoxContextLoader`.
 - `TeklaMcpServer.Tests/ViewShorteningCoordinateMapperTests.cs` — 11 тестов:
   identity, X-only, Y-only, X+Y, polygon, точка в gap, точка на границе,
   invalid input.
-- `TeklaMcpServer.Host/DrawingViewRestrictionBoxProbe.cs` — visual probe для
+- `TeklaMcpServer.Host/DrawingViewRestrictionBoxProbe.cs` (удалён 2026-12-23, есть в истории git) — visual probe для
   эмпирической проверки raw/visual hypotheses. Mapper overlay используется
   только для сравнения координатных систем; текущий force default для
   presentation segment boxes — без mapper. Mark geometry и part blocker
-  geometry проверяются без mapper. Сейчас Host тестовый: probe запускается из
-  `Program.cs` напрямую, без аргумента командной строки.
+  geometry проверяются без mapper.
 
 #### Current production use: presentation-first blockers
 

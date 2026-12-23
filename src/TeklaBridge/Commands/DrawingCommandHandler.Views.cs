@@ -24,12 +24,6 @@ internal sealed partial class DrawingCommandHandler
             case "get_drawing_section_sides":
                 return HandleGetDrawingSectionSides(GetApi());
 
-            case "get_drawing_detail_marks":
-                return HandleGetDrawingDetailMarks(GetApi());
-
-            case "get_drawing_section_marks":
-                return HandleGetDrawingSectionMarks(GetApi());
-
             case "move_view":
                 return HandleMoveView(GetApi(), args);
 
@@ -94,52 +88,6 @@ internal sealed partial class DrawingCommandHandler
                 viewAxisX = section.ViewAxisX,
                 viewAxisY = section.ViewAxisY,
                 viewNormal = section.ViewNormal
-            })
-        });
-        return true;
-    }
-
-    private bool HandleGetDrawingDetailMarks(TeklaDrawingViewApi api)
-    {
-        var result = api.GetDetailMarks();
-        WriteJson(new
-        {
-            sheetWidth = result.SheetWidth,
-            sheetHeight = result.SheetHeight,
-            detailMarks = result.DetailMarks.Select(mark => new
-            {
-                id = mark.Id,
-                ownerViewId = mark.OwnerViewId,
-                ownerViewType = mark.OwnerViewType,
-                ownerViewName = mark.OwnerViewName,
-                markName = mark.MarkName,
-                detailViewId = mark.DetailViewId,
-                detailViewType = mark.DetailViewType,
-                detailViewName = mark.DetailViewName,
-                detailViewScale = mark.DetailViewScale,
-                relatedObjects = mark.RelatedObjects.Select(SerializeRelatedObject),
-                centerPoint = mark.CenterPoint,
-                boundaryPoint = mark.BoundaryPoint,
-                labelPoint = mark.LabelPoint
-            })
-        });
-        return true;
-    }
-
-    private bool HandleGetDrawingSectionMarks(TeklaDrawingViewApi api)
-    {
-        var result = api.GetSectionMarks();
-        WriteJson(new
-        {
-            sheetWidth = result.SheetWidth,
-            sheetHeight = result.SheetHeight,
-            sectionMarks = result.SectionMarks.Select(mark => new
-            {
-                id = mark.Id,
-                ownerViewId = mark.OwnerViewId,
-                ownerViewType = mark.OwnerViewType,
-                ownerViewName = mark.OwnerViewName,
-                relatedObjects = mark.RelatedObjects.Select(SerializeRelatedObject)
             })
         });
         return true;
@@ -388,13 +336,5 @@ internal sealed partial class DrawingCommandHandler
         minY = rect.MinY,
         maxX = rect.MaxX,
         maxY = rect.MaxY
-    };
-
-    private static object SerializeRelatedObject(RelatedDrawingObjectInfo related) => new
-    {
-        id = related.Id,
-        objectType = related.ObjectType,
-        viewType = related.ViewType,
-        viewName = related.ViewName
     };
 }

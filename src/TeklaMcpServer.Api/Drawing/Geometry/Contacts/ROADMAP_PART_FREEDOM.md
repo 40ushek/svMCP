@@ -1,5 +1,7 @@
 # Part degrees of freedom
 
+> 2026-12-23: the analyzer and the `get_part_degrees_of_freedom` command were removed as unused; the code is in git history.
+
 ## The question
 
 For each part visible in a view: is its position on the sheet already settled by

@@ -148,7 +148,7 @@ delete in a placement run.
   `mismatch` fails verification before deleting the original; `not verified`
   includes a reason (shortened view, tied base or unavailable presentation).
   It does not mean a match. Neighbours and drafting sufficiency remain separate
-  checks. Older bridges need the Host presentation probe or a screenshot.
+  checks. Older bridges need a screenshot.
 - Omit `distance` in `create_dimension` for automatic offset from the captured
   outline (default 8 paper mm, override `paperGapMm`). Pass the same exclusion
   filters as the candidate read. External geometry/view edits require explicit

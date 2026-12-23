@@ -6,29 +6,15 @@ namespace TeklaMcpServer.Tests;
 
 public sealed class DrawingLayoutScorerTests
 {
+    private static readonly DrawingLayoutScorer Scorer = new();
+
     [Fact]
     public void Evaluate_RejectsViewOutsideUsableSheetBounds()
     {
-        var candidate = new DrawingLayoutCandidate
-        {
-            Sheet = new DrawingSheetContext { Width = 100, Height = 100 },
-            ReservedLayout = new DrawingReservedLayoutContext { Margin = 10 },
-            Views =
-            [
-                new DrawingLayoutCandidateView
-                {
-                    Id = 7,
-                    ViewType = "DetailView",
-                    SemanticKind = "Detail",
-                    Scale = 10,
-                    Width = 20,
-                    Height = 20,
-                    LayoutRect = new ReservedRect(95, 40, 115, 60)
-                }
-            ]
-        };
+        var candidate = CreateCandidate(CandidateView(7, "DetailView", new ReservedRect(95, 40, 115, 60), "Detail"));
+        candidate.ReservedLayout = new DrawingReservedLayoutContext { Margin = 10 };
 
-        var evaluation = new DrawingLayoutScorer().Evaluate(candidate);
+        var evaluation = Scorer.Evaluate(candidate);
 
         Assert.False(evaluation.IsFeasible);
         Assert.Equal(1, evaluation.Validation.OutOfBoundsCount);
@@ -38,172 +24,79 @@ public sealed class DrawingLayoutScorerTests
     [Fact]
     public void Score_UsesBoundingBox_WhenAvailable()
     {
-        var context = CreateContext(
-            sheetWidth: 200,
-            sheetHeight: 100,
-            views:
-            [
-                CreateView(
-                    id: 1,
-                    semanticKind: "BaseProjected",
-                    scale: 20,
-                    originX: 100,
-                    originY: 100,
-                    width: 80,
-                    height: 40,
-                    bboxMinX: 10,
-                    bboxMinY: 20,
-                    bboxMaxX: 30,
-                    bboxMaxY: 50)
-            ]);
+        var breakdown = Scorer.Score(CreateContext(200, 100,
+            [CreateView(1, "BaseProjected", 20, 100, 100, 80, 40, new ReservedRect(10, 20, 30, 50))])).Breakdown;
 
-        var score = new DrawingLayoutScorer().Score(context);
-
-        Assert.Equal(1, score.Breakdown.ScoredViewCount);
-        Assert.Equal(1, score.Breakdown.BBoxRectCount);
-        Assert.Equal(0, score.Breakdown.FallbackRectCount);
-        Assert.Equal(600, score.Breakdown.TotalViewArea, 3);
+        Assert.Equal(1, breakdown.ScoredViewCount);
+        Assert.Equal(1, breakdown.BBoxRectCount);
+        Assert.Equal(0, breakdown.FallbackRectCount);
+        Assert.Equal(600, breakdown.TotalViewArea, 3);
     }
 
     [Fact]
     public void Score_FallsBackToOriginAndSize_WhenBoundingBoxIsMissing()
     {
-        var context = CreateContext(
-            sheetWidth: 200,
-            sheetHeight: 100,
-            views:
-            [
-                CreateView(
-                    id: 1,
-                    semanticKind: "BaseProjected",
-                    scale: 20,
-                    originX: 50,
-                    originY: 40,
-                    width: 20,
-                    height: 10)
-            ]);
+        var breakdown = Scorer.Score(CreateContext(200, 100, [CreateView(1, "BaseProjected", 20, 50, 40, 20, 10)])).Breakdown;
 
-        var score = new DrawingLayoutScorer().Score(context);
-
-        Assert.Equal(1, score.Breakdown.ScoredViewCount);
-        Assert.Equal(0, score.Breakdown.BBoxRectCount);
-        Assert.Equal(1, score.Breakdown.FallbackRectCount);
-        Assert.Equal(200, score.Breakdown.TotalViewArea, 3);
+        Assert.Equal(1, breakdown.ScoredViewCount);
+        Assert.Equal(0, breakdown.BBoxRectCount);
+        Assert.Equal(1, breakdown.FallbackRectCount);
+        Assert.Equal(200, breakdown.TotalViewArea, 3);
     }
 
     [Fact]
     public void Score_UsesUnionArea_ForReservedLayoutInFillRatio()
     {
-        var context = CreateContext(
-            sheetWidth: 100,
-            sheetHeight: 100,
-            views:
-            [
-                CreateView(
-                    id: 1,
-                    semanticKind: "BaseProjected",
-                    scale: 20,
-                    originX: 35,
-                    originY: 25,
-                    width: 70,
-                    height: 50,
-                    bboxMinX: 0,
-                    bboxMinY: 0,
-                    bboxMaxX: 70,
-                    bboxMaxY: 50)
-            ],
-            reservedAreas:
-            [
-                new ReservedRect(0, 0, 20, 100),
-                new ReservedRect(10, 0, 30, 100)
-            ]);
+        var breakdown = Scorer.Score(CreateContext(100, 100,
+            [CreateView(1, "BaseProjected", 20, 35, 25, 70, 50, new ReservedRect(0, 0, 70, 50))],
+            [new ReservedRect(0, 0, 20, 100), new ReservedRect(10, 0, 30, 100)])).Breakdown;
 
-        var score = new DrawingLayoutScorer().Score(context);
-
-        Assert.Equal(10_000, score.Breakdown.SheetArea, 3);
-        Assert.Equal(3_000, score.Breakdown.ReservedAreaUnion, 3);
-        Assert.Equal(7_000, score.Breakdown.AvailableSheetArea, 3);
-        Assert.Equal(3_500, score.Breakdown.TotalViewArea, 3);
-        Assert.Equal(0.5, score.Breakdown.FillRatioRaw, 3);
-        Assert.Equal(0.5, score.Breakdown.FillRatioScore, 3);
+        Assert.Equal(10_000, breakdown.SheetArea, 3);
+        Assert.Equal(3_000, breakdown.ReservedAreaUnion, 3);
+        Assert.Equal(7_000, breakdown.AvailableSheetArea, 3);
+        Assert.Equal(3_500, breakdown.TotalViewArea, 3);
+        Assert.Equal(0.5, breakdown.FillRatioRaw, 3);
+        Assert.Equal(0.5, breakdown.FillRatioScore, 3);
     }
 
     [Fact]
     public void Score_ExcludesDetailViews_FromUniformScale()
     {
-        var context = CreateContext(
-            sheetWidth: 200,
-            sheetHeight: 100,
-            views:
-            [
-                CreateView(1, "BaseProjected", 10, 10, 10, 20, 20, 0, 0, 20, 20),
-                CreateView(2, "Section", 10, 40, 10, 20, 20, 30, 0, 50, 20),
-                CreateView(3, "Detail", 2, 70, 10, 20, 20, 60, 0, 80, 20)
-            ]);
+        var breakdown = Scorer.Score(CreateContext(200, 100,
+        [
+            CreateView(1, "BaseProjected", 10, 10, 10, 20, 20, new ReservedRect(0, 0, 20, 20)),
+            CreateView(2, "Section", 10, 40, 10, 20, 20, new ReservedRect(30, 0, 50, 20)),
+            CreateView(3, "Detail", 2, 70, 10, 20, 20, new ReservedRect(60, 0, 80, 20))
+        ])).Breakdown;
 
-        var score = new DrawingLayoutScorer().Score(context);
-
-        Assert.Equal(2, score.Breakdown.NonDetailViewCount);
-        Assert.Equal(1.0, score.Breakdown.UniformScaleScore, 6);
+        Assert.Equal(2, breakdown.NonDetailViewCount);
+        Assert.Equal(1.0, breakdown.UniformScaleScore, 6);
     }
 
     [Fact]
     public void Score_Detects_ViewAndReservedOverlaps()
     {
-        var context = CreateContext(
-            sheetWidth: 100,
-            sheetHeight: 100,
-            views:
+        var breakdown = Scorer.Score(CreateContext(100, 100,
             [
-                CreateView(1, "BaseProjected", 10, 20, 20, 30, 30, 10, 10, 40, 40),
-                CreateView(2, "BaseProjected", 10, 35, 35, 30, 30, 25, 25, 55, 55)
+                CreateView(1, "BaseProjected", 10, 20, 20, 30, 30, new ReservedRect(10, 10, 40, 40)),
+                CreateView(2, "BaseProjected", 10, 35, 35, 30, 30, new ReservedRect(25, 25, 55, 55))
             ],
-            reservedAreas:
-            [
-                new ReservedRect(0, 0, 15, 15),
-                new ReservedRect(5, 5, 20, 20)
-            ]);
+            [new ReservedRect(0, 0, 15, 15), new ReservedRect(5, 5, 20, 20)])).Breakdown;
 
-        var score = new DrawingLayoutScorer().Score(context);
-
-        Assert.Equal(1, score.Breakdown.ViewOverlapCount);
-        Assert.Equal(225, score.Breakdown.ViewOverlapArea, 3);
-        Assert.Equal(1, score.Breakdown.ReservedOverlapCount);
-        Assert.Equal(100, score.Breakdown.ReservedOverlapArea, 3);
-        Assert.True(score.Breakdown.ViewOverlapPenalty > 0);
-        Assert.True(score.Breakdown.ReservedOverlapPenalty > 0);
+        Assert.Equal(1, breakdown.ViewOverlapCount);
+        Assert.Equal(225, breakdown.ViewOverlapArea, 3);
+        Assert.Equal(1, breakdown.ReservedOverlapCount);
+        Assert.Equal(100, breakdown.ReservedOverlapArea, 3);
+        Assert.True(breakdown.ViewOverlapPenalty > 0);
+        Assert.True(breakdown.ReservedOverlapPenalty > 0);
     }
 
     [Fact]
     public void Evaluate_Ignores_ViewOverlap_WhenModel3DIsInvolved()
     {
-        var candidate = new DrawingLayoutCandidate
-        {
-            Sheet = new DrawingSheetContext
-            {
-                Width = 100,
-                Height = 100
-            },
-            Views =
-            [
-                new DrawingLayoutCandidateView
-                {
-                    Id = 1,
-                    SemanticKind = "BaseProjected",
-                    Scale = 10,
-                    LayoutRect = new ReservedRect(10, 10, 50, 50)
-                },
-                new DrawingLayoutCandidateView
-                {
-                    Id = 2,
-                    SemanticKind = "Model3D",
-                    Scale = 10,
-                    LayoutRect = new ReservedRect(30, 30, 70, 70)
-                }
-            ]
-        };
-
-        var evaluation = new DrawingLayoutScorer().Evaluate(candidate);
+        var evaluation = Scorer.Evaluate(CreateCandidate(
+            CandidateView(1, "", new ReservedRect(10, 10, 50, 50)),
+            CandidateView(2, "", new ReservedRect(30, 30, 70, 70), "Model3D")));
 
         Assert.True(evaluation.IsFeasible);
         Assert.Equal(0, evaluation.Validation.ViewOverlapCount);
@@ -213,72 +106,43 @@ public sealed class DrawingLayoutScorerTests
     [Fact]
     public void Score_PenalizesViewsTouchingUsableEdge()
     {
-        var centered = CreateContext(
-            sheetWidth: 100,
-            sheetHeight: 100,
-            views:
-            [
-                CreateView(1, "BaseProjected", 20, 50, 50, 30, 30, 35, 35, 65, 65)
-            ],
-            reservedMargin: 10);
-        var touching = CreateContext(
-            sheetWidth: 100,
-            sheetHeight: 100,
-            views:
-            [
-                CreateView(1, "BaseProjected", 20, 25, 50, 30, 30, 10, 35, 40, 65)
-            ],
-            reservedMargin: 10);
+        var centered = CreateContext(100, 100,
+            [CreateView(1, "BaseProjected", 20, 50, 50, 30, 30, new ReservedRect(35, 35, 65, 65))], reservedMargin: 10);
+        var touching = CreateContext(100, 100,
+            [CreateView(1, "BaseProjected", 20, 25, 50, 30, 30, new ReservedRect(10, 35, 40, 65))], reservedMargin: 10);
 
-        var centeredScore = new DrawingLayoutScorer().Score(centered);
-        var touchingScore = new DrawingLayoutScorer().Score(touching);
-
-        Assert.True(touchingScore.Breakdown.EdgeMarginPenalty > centeredScore.Breakdown.EdgeMarginPenalty);
-        Assert.True(centeredScore.TotalScore > touchingScore.TotalScore);
+        AssertPenalized(Scorer.Score(centered), Scorer.Score(touching), score => score.Breakdown.EdgeMarginPenalty);
     }
 
     [Fact]
     public void Score_PenalizesCandidatePreferredSideMismatch()
     {
-        var strict = CreateCandidateWithPlacementSides("Top", "Top");
-        var fallback = CreateCandidateWithPlacementSides("Top", "Left");
-
-        var scorer = new DrawingLayoutScorer();
-        var strictScore = scorer.Score(strict);
-        var fallbackScore = scorer.Score(fallback);
+        var strictScore = Scorer.Score(SectionPlacedAt("Top"));
+        var fallbackScore = Scorer.Score(SectionPlacedAt("Left"));
 
         Assert.Equal(0.0, strictScore.Breakdown.PreferredSidePenalty, 6);
         Assert.Equal(1.0, fallbackScore.Breakdown.PreferredSidePenalty, 6);
         Assert.True(strictScore.TotalScore > fallbackScore.TotalScore);
+
+        static DrawingLayoutCandidate SectionPlacedAt(string actualSide) => CreateCandidate(
+            CandidateView(1, "FrontView", new ReservedRect(35, 35, 65, 65)),
+            CandidateView(2, "SectionView", new ReservedRect(40, 70, 60, 80), "Section", "Top", actualSide));
     }
 
     [Fact]
     public void Score_PenalizesLessCompactCandidate()
     {
-        var compact = CreateCandidateWithRects(
-            new ReservedRect(20, 20, 40, 40),
-            new ReservedRect(45, 20, 65, 40));
-        var spread = CreateCandidateWithRects(
-            new ReservedRect(5, 5, 25, 25),
-            new ReservedRect(75, 75, 95, 95));
+        var compact = CreateCandidateWithRects(new ReservedRect(20, 20, 40, 40), new ReservedRect(45, 20, 65, 40));
+        var spread = CreateCandidateWithRects(new ReservedRect(5, 5, 25, 25), new ReservedRect(75, 75, 95, 95));
 
-        var scorer = new DrawingLayoutScorer();
-        var compactScore = scorer.Score(compact);
-        var spreadScore = scorer.Score(spread);
-
-        Assert.True(spreadScore.Breakdown.CompactnessPenalty > compactScore.Breakdown.CompactnessPenalty);
-        Assert.True(compactScore.TotalScore > spreadScore.TotalScore);
+        AssertPenalized(Scorer.Score(compact), Scorer.Score(spread), score => score.Breakdown.CompactnessPenalty);
     }
 
     [Fact]
     public void Score_PenalizesCandidateFallbackStackOrderInversions()
     {
-        var ordered = CreateCandidateWithStackOrder([10, 20], [10, 20]);
-        var inverted = CreateCandidateWithStackOrder([10, 20], [20, 10]);
-
-        var scorer = new DrawingLayoutScorer();
-        var orderedScore = scorer.Score(ordered);
-        var invertedScore = scorer.Score(inverted);
+        var orderedScore = Scorer.Score(CreateCandidateWithStackOrder([10, 20], [10, 20]));
+        var invertedScore = Scorer.Score(CreateCandidateWithStackOrder([10, 20], [20, 10]));
 
         Assert.Equal(0.0, orderedScore.Breakdown.StackOrderPenalty, 6);
         Assert.Equal(1.0, invertedScore.Breakdown.StackOrderPenalty, 6);
@@ -286,48 +150,31 @@ public sealed class DrawingLayoutScorerTests
         Assert.Contains(invertedScore.Diagnostics, item => item.Contains("score:stack-order"));
     }
 
-    [Fact]
-    public void Score_PenalizesProjectedMainViewsOffAxis()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)] // without a front view the top view is the axis the others are held to
+    public void Score_PenalizesProjectedMainViewsOffAxis(bool withFront)
     {
-        var aligned = CreateProjectedAxisCandidate(topCenterX: 50, backCenterY: 50);
-        var shifted = CreateProjectedAxisCandidate(topCenterX: 80, backCenterY: 80);
-
-        var scorer = new DrawingLayoutScorer();
-        var alignedScore = scorer.Score(aligned);
-        var shiftedScore = scorer.Score(shifted);
+        var alignedScore = Scorer.Score(ProjectedViews(center: 50));
+        var shiftedScore = Scorer.Score(ProjectedViews(center: 80));
 
         Assert.Equal(0.0, alignedScore.Breakdown.ProjectedAxisPenalty, 6);
-        Assert.True(shiftedScore.Breakdown.ProjectedAxisPenalty > alignedScore.Breakdown.ProjectedAxisPenalty);
-        Assert.True(alignedScore.TotalScore > shiftedScore.TotalScore);
-    }
+        AssertPenalized(alignedScore, shiftedScore, score => score.Breakdown.ProjectedAxisPenalty);
 
-    [Fact]
-    public void Score_UsesTopViewAsProjectedAxisReference_WhenFrontViewIsMissing()
-    {
-        var aligned = CreateProjectedAxisCandidateWithoutFront(bottomCenterX: 50);
-        var shifted = CreateProjectedAxisCandidateWithoutFront(bottomCenterX: 80);
-
-        var scorer = new DrawingLayoutScorer();
-        var alignedScore = scorer.Score(aligned);
-        var shiftedScore = scorer.Score(shifted);
-
-        Assert.Equal(0.0, alignedScore.Breakdown.ProjectedAxisPenalty, 6);
-        Assert.True(shiftedScore.Breakdown.ProjectedAxisPenalty > alignedScore.Breakdown.ProjectedAxisPenalty);
-        Assert.True(alignedScore.TotalScore > shiftedScore.TotalScore);
+        DrawingLayoutCandidate ProjectedViews(double center) => withFront
+            ? CreateCandidate(
+                CandidateView(1, "FrontView", new ReservedRect(40, 40, 60, 60)),
+                CandidateView(2, "TopView", new ReservedRect(center - 10, 70, center + 10, 80), preferredSide: "Top"),
+                CandidateView(3, "BackView", new ReservedRect(20, center - 10, 30, center + 10), preferredSide: "Left"))
+            : CreateCandidate(
+                CandidateView(2, "TopView", new ReservedRect(40, 70, 60, 80), preferredSide: "Top"),
+                CandidateView(3, "BottomView", new ReservedRect(center - 10, 20, center + 10, 30), preferredSide: "Bottom"));
     }
 
     [Fact]
     public void Score_ReportsMissingViewRect_WhenWorkspaceCannotBuildLayoutRect()
     {
-        var context = CreateContext(
-            sheetWidth: 100,
-            sheetHeight: 100,
-            views:
-            [
-                CreateView(1, "BaseProjected", 10, 20, 20, 0, 30)
-            ]);
-
-        var score = new DrawingLayoutScorer().Score(context);
+        var score = Scorer.Score(CreateContext(100, 100, [CreateView(1, "BaseProjected", 10, 20, 20, 0, 30)]));
 
         Assert.Equal(0, score.Breakdown.ScoredViewCount);
         Assert.Contains("score:view-rect-missing:view=1", score.Diagnostics);
@@ -336,32 +183,7 @@ public sealed class DrawingLayoutScorerTests
     [Fact]
     public void Score_AcceptsLayoutCandidate()
     {
-        var candidate = new DrawingLayoutCandidate
-        {
-            Name = "passive",
-            Sheet = new DrawingSheetContext
-            {
-                Width = 100,
-                Height = 100
-            },
-            Views =
-            [
-                new DrawingLayoutCandidateView
-                {
-                    Id = 1,
-                    ViewType = "FrontView",
-                    SemanticKind = "BaseProjected",
-                    Scale = 20,
-                    OriginX = 20,
-                    OriginY = 20,
-                    Width = 30,
-                    Height = 30,
-                    LayoutRect = new ReservedRect(5, 5, 35, 35)
-                }
-            ]
-        };
-
-        var score = new DrawingLayoutScorer().Score(candidate);
+        var score = Scorer.Score(CreateCandidate(CandidateView(1, "FrontView", new ReservedRect(5, 5, 35, 35))));
 
         Assert.Equal(1, score.Breakdown.ScoredViewCount);
         Assert.Equal(900, score.Breakdown.TotalViewArea, 3);
@@ -370,60 +192,14 @@ public sealed class DrawingLayoutScorerTests
     [Fact]
     public void Evaluate_ReportsCandidateFeasibilityDiagnostics()
     {
-        var candidate = new DrawingLayoutCandidate
-        {
-            Name = "overlap",
-            Sheet = new DrawingSheetContext
-            {
-                Width = 100,
-                Height = 100
-            },
-            ReservedLayout = new DrawingReservedLayoutContext
-            {
-                Areas =
-                [
-                    new ReservedRect(0, 0, 20, 20)
-                ]
-            },
-            Diagnostics =
-            [
-                "candidate:source=test"
-            ],
-            Views =
-            [
-                new DrawingLayoutCandidateView
-                {
-                    Id = 1,
-                    ViewType = "FrontView",
-                    SemanticKind = "BaseProjected",
-                    Scale = 20,
-                    Width = 30,
-                    Height = 30,
-                    LayoutRect = new ReservedRect(10, 10, 40, 40)
-                },
-                new DrawingLayoutCandidateView
-                {
-                    Id = 2,
-                    ViewType = "TopView",
-                    SemanticKind = "BaseProjected",
-                    Scale = 20,
-                    Width = 30,
-                    Height = 30,
-                    LayoutRect = new ReservedRect(25, 25, 55, 55)
-                },
-                new DrawingLayoutCandidateView
-                {
-                    Id = 3,
-                    ViewType = "SectionView",
-                    SemanticKind = "Section",
-                    Scale = 20,
-                    Width = 0,
-                    Height = 30
-                }
-            ]
-        };
+        var candidate = CreateCandidate(
+            CandidateView(1, "FrontView", new ReservedRect(10, 10, 40, 40)),
+            CandidateView(2, "TopView", new ReservedRect(25, 25, 55, 55)),
+            CandidateView(3, "SectionView", null, "Section"));
+        candidate.ReservedLayout = new DrawingReservedLayoutContext { Areas = [new ReservedRect(0, 0, 20, 20)] };
+        candidate.Diagnostics = ["candidate:source=test"];
 
-        var evaluation = new DrawingLayoutScorer().Evaluate(candidate);
+        var evaluation = Scorer.Evaluate(candidate);
 
         Assert.False(evaluation.IsFeasible);
         Assert.Equal(candidate, evaluation.Candidate);
@@ -434,28 +210,24 @@ public sealed class DrawingLayoutScorerTests
         Assert.Contains("score:view-rect-missing:view=3", evaluation.Validation.Diagnostics);
     }
 
+    private static void AssertPenalized(
+        DrawingLayoutScore better, DrawingLayoutScore worse, Func<DrawingLayoutScore, double> penalty)
+    {
+        Assert.True(penalty(worse) > penalty(better));
+        Assert.True(better.TotalScore > worse.TotalScore);
+    }
+
     private static DrawingContext CreateContext(
         double sheetWidth,
         double sheetHeight,
-        IReadOnlyList<DrawingViewInfo> views,
-        IReadOnlyList<ReservedRect>? reservedAreas = null,
-        double reservedMargin = 0.0)
+        List<DrawingViewInfo> views,
+        List<ReservedRect>? reservedAreas = null,
+        double reservedMargin = 0.0) => new()
     {
-        return new DrawingContext
-        {
-            Sheet = new DrawingSheetContext
-            {
-                Width = sheetWidth,
-                Height = sheetHeight
-            },
-            Views = views.ToList(),
-            ReservedLayout = new DrawingReservedLayoutContext
-            {
-                Margin = reservedMargin,
-                Areas = reservedAreas?.ToList() ?? []
-            }
-        };
-    }
+        Sheet = new DrawingSheetContext { Width = sheetWidth, Height = sheetHeight },
+        Views = views,
+        ReservedLayout = new DrawingReservedLayoutContext { Margin = reservedMargin, Areas = reservedAreas ?? [] }
+    };
 
     private static DrawingViewInfo CreateView(
         int id,
@@ -465,102 +237,54 @@ public sealed class DrawingLayoutScorerTests
         double originY,
         double width,
         double height,
-        double? bboxMinX = null,
-        double? bboxMinY = null,
-        double? bboxMaxX = null,
-        double? bboxMaxY = null)
+        ReservedRect? bbox = null) => new()
     {
-        return new DrawingViewInfo
-        {
-            Id = id,
-            ViewType = "FrontView",
-            SemanticKind = semanticKind,
-            Name = $"view-{id}",
-            OriginX = originX,
-            OriginY = originY,
-            Scale = scale,
-            Width = width,
-            Height = height,
-            BBoxMinX = bboxMinX,
-            BBoxMinY = bboxMinY,
-            BBoxMaxX = bboxMaxX,
-            BBoxMaxY = bboxMaxY
-        };
-    }
+        Id = id,
+        ViewType = "FrontView",
+        SemanticKind = semanticKind,
+        Name = $"view-{id}",
+        OriginX = originX,
+        OriginY = originY,
+        Scale = scale,
+        Width = width,
+        Height = height,
+        BBoxMinX = bbox?.MinX,
+        BBoxMinY = bbox?.MinY,
+        BBoxMaxX = bbox?.MaxX,
+        BBoxMaxY = bbox?.MaxY
+    };
 
-    private static DrawingLayoutCandidate CreateCandidateWithRects(params ReservedRect[] rects)
+    private static DrawingLayoutCandidate CreateCandidate(params DrawingLayoutCandidateView[] views) => new()
     {
-        var candidate = new DrawingLayoutCandidate
-        {
-            Name = "candidate",
-            Sheet = new DrawingSheetContext
-            {
-                Width = 100,
-                Height = 100
-            }
-        };
+        Name = "candidate",
+        Sheet = new DrawingSheetContext { Width = 100, Height = 100 },
+        Views = views.ToList()
+    };
 
-        for (var i = 0; i < rects.Length; i++)
-        {
-            var rect = rects[i];
-            candidate.Views.Add(new DrawingLayoutCandidateView
-            {
-                Id = i + 1,
-                ViewType = "FrontView",
-                SemanticKind = "BaseProjected",
-                Scale = 20,
-                Width = rect.Width,
-                Height = rect.Height,
-                LayoutRect = rect
-            });
-        }
-
-        return candidate;
-    }
-
-    private static DrawingLayoutCandidate CreateCandidateWithPlacementSides(
-        string preferredPlacementSide,
-        string actualPlacementSide)
+    /// <summary>A view standing on its preferred side unless <paramref name="actualSide"/> says otherwise.</summary>
+    private static DrawingLayoutCandidateView CandidateView(
+        int id,
+        string viewType,
+        ReservedRect? rect,
+        string semanticKind = "BaseProjected",
+        string preferredSide = "",
+        string? actualSide = null) => new()
     {
-        return new DrawingLayoutCandidate
-        {
-            Name = "candidate",
-            Sheet = new DrawingSheetContext
-            {
-                Width = 100,
-                Height = 100
-            },
-            Views =
-            [
-                new DrawingLayoutCandidateView
-                {
-                    Id = 1,
-                    ViewType = "FrontView",
-                    SemanticKind = "BaseProjected",
-                    Scale = 20,
-                    Width = 30,
-                    Height = 30,
-                    LayoutRect = new ReservedRect(35, 35, 65, 65)
-                },
-                new DrawingLayoutCandidateView
-                {
-                    Id = 2,
-                    ViewType = "SectionView",
-                    SemanticKind = "Section",
-                    Scale = 20,
-                    Width = 20,
-                    Height = 10,
-                    LayoutRect = new ReservedRect(40, 70, 60, 80),
-                    PreferredPlacementSide = preferredPlacementSide,
-                    ActualPlacementSide = actualPlacementSide
-                }
-            ]
-        };
-    }
+        Id = id,
+        ViewType = viewType,
+        SemanticKind = semanticKind,
+        Scale = 20,
+        Width = rect?.Width ?? 0,
+        Height = rect?.Height ?? 30,
+        LayoutRect = rect,
+        PreferredPlacementSide = preferredSide,
+        ActualPlacementSide = actualSide ?? preferredSide
+    };
 
-    private static DrawingLayoutCandidate CreateCandidateWithStackOrder(
-        List<int> expectedViewIds,
-        List<int> actualViewIds)
+    private static DrawingLayoutCandidate CreateCandidateWithRects(params ReservedRect[] rects) =>
+        CreateCandidate(rects.Select((rect, index) => CandidateView(index + 1, "FrontView", rect)).ToArray());
+
+    private static DrawingLayoutCandidate CreateCandidateWithStackOrder(List<int> expectedViewIds, List<int> actualViewIds)
     {
         var candidate = CreateCandidateWithRects(
             new ReservedRect(35, 35, 65, 65),
@@ -577,95 +301,5 @@ public sealed class DrawingLayoutScorerTests
         });
 
         return candidate;
-    }
-
-    private static DrawingLayoutCandidate CreateProjectedAxisCandidate(double topCenterX, double backCenterY)
-    {
-        return new DrawingLayoutCandidate
-        {
-            Name = "projected-axis",
-            Sheet = new DrawingSheetContext
-            {
-                Width = 100,
-                Height = 100
-            },
-            Views =
-            [
-                new DrawingLayoutCandidateView
-                {
-                    Id = 1,
-                    ViewType = "FrontView",
-                    SemanticKind = "BaseProjected",
-                    Scale = 20,
-                    Width = 20,
-                    Height = 20,
-                    LayoutRect = new ReservedRect(40, 40, 60, 60)
-                },
-                new DrawingLayoutCandidateView
-                {
-                    Id = 2,
-                    ViewType = "TopView",
-                    SemanticKind = "BaseProjected",
-                    Scale = 20,
-                    Width = 20,
-                    Height = 10,
-                    LayoutRect = new ReservedRect(topCenterX - 10, 70, topCenterX + 10, 80),
-                    PreferredPlacementSide = "Top",
-                    ActualPlacementSide = "Top"
-                },
-                new DrawingLayoutCandidateView
-                {
-                    Id = 3,
-                    ViewType = "BackView",
-                    SemanticKind = "BaseProjected",
-                    Scale = 20,
-                    Width = 10,
-                    Height = 20,
-                    LayoutRect = new ReservedRect(20, backCenterY - 10, 30, backCenterY + 10),
-                    PreferredPlacementSide = "Left",
-                    ActualPlacementSide = "Left"
-                }
-            ]
-        };
-    }
-
-    private static DrawingLayoutCandidate CreateProjectedAxisCandidateWithoutFront(double bottomCenterX)
-    {
-        return new DrawingLayoutCandidate
-        {
-            Name = "projected-axis-no-front",
-            Sheet = new DrawingSheetContext
-            {
-                Width = 100,
-                Height = 100
-            },
-            Views =
-            [
-                new DrawingLayoutCandidateView
-                {
-                    Id = 2,
-                    ViewType = "TopView",
-                    SemanticKind = "BaseProjected",
-                    Scale = 20,
-                    Width = 20,
-                    Height = 10,
-                    LayoutRect = new ReservedRect(40, 70, 60, 80),
-                    PreferredPlacementSide = "Top",
-                    ActualPlacementSide = "Top"
-                },
-                new DrawingLayoutCandidateView
-                {
-                    Id = 3,
-                    ViewType = "BottomView",
-                    SemanticKind = "BaseProjected",
-                    Scale = 20,
-                    Width = 20,
-                    Height = 10,
-                    LayoutRect = new ReservedRect(bottomCenterX - 10, 20, bottomCenterX + 10, 30),
-                    PreferredPlacementSide = "Bottom",
-                    ActualPlacementSide = "Bottom"
-                }
-            ]
-        };
     }
 }

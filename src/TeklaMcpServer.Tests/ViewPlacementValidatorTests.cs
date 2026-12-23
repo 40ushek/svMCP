@@ -19,7 +19,7 @@ public sealed class ViewPlacementValidatorTests
             minY: 10,
             maxY: 100,
             reservedAreas: null,
-            otherViewRects: null);
+            otherViewRectsById: null);
 
         Assert.False(result.Fits);
         Assert.Equal("out-of-bounds", result.Reason);
@@ -39,7 +39,7 @@ public sealed class ViewPlacementValidatorTests
             minY: 0,
             maxY: 100,
             reservedAreas: reserved,
-            otherViewRects: null);
+            otherViewRectsById: null);
 
         Assert.False(result.Fits);
         Assert.Equal("reserved-overlap", result.Reason);

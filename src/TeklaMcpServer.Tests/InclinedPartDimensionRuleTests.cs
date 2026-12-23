@@ -194,8 +194,7 @@ public sealed class InclinedPartDimensionRuleTests
                 sheet.Groups.Add(new DimensionGroupInfo { ViewId = 7, DimensionType = "Free",
                     Direction = new DrawingVectorInfo { X = -Up.Y, Y = Up.X },
                     Items = [new DimensionItemInfo { Id = 101, Distance = distance, TeklaDimensionType = "Relative",
-                        PointList = Enumerable.Range(0, request.Points.Length / 3).Select(i => new DrawingPointInfo {
-                            X = request.Points[3 * i], Y = request.Points[3 * i + 1], Order = i }).ToList() }] });
+                        PointList = Enumerable.Range(0, request.Points.Length / 3).Select(i => Point(request.Points[3 * i], request.Points[3 * i + 1], i)).ToList() }] });
                 return new() { Created = true, DimensionId = 101 };
             },
             readDimensions: _ => sheet, validateAttributes: _ => { });

@@ -72,7 +72,7 @@ public sealed class DimensionArrangementDedupTests
         Assert.Equal(new[] { 1, 3 }, planningUnits.Select(static unit => unit.AnchorDimensionId).OrderBy(static id => id).ToArray());
     }
 
-    private static DimensionGroup CreateGroup(params DimensionGroupMember[] members)
+    private static DimensionGroup CreateGroup(params DimensionItem[] members)
     {
         var group = new DimensionGroup
         {
@@ -92,7 +92,7 @@ public sealed class DimensionArrangementDedupTests
         return group;
     }
 
-    private static DimensionGroupMember CreateSimpleItem(
+    private static DimensionItem CreateSimpleItem(
         int dimensionId,
         DimensionSourceKind sourceKind,
         double yOffset,
@@ -104,15 +104,15 @@ public sealed class DimensionArrangementDedupTests
             distance,
             points:
             [
-                new DrawingPointInfo { X = 0, Y = 0, Order = 0 },
-                new DrawingPointInfo { X = 100, Y = 0, Order = 1 }
+                Point(0, 0, 0),
+                Point(100, 0, 1)
             ],
-            referenceLine: new DrawingLineInfo { StartX = 0, StartY = yOffset, EndX = 100, EndY = yOffset },
-            leadLineMain: new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = yOffset },
-            leadLineSecond: new DrawingLineInfo { StartX = 100, StartY = 0, EndX = 100, EndY = yOffset });
+            referenceLine: Line(0, yOffset, 100, yOffset),
+            leadLineMain: Line(0, 0, 0, yOffset),
+            leadLineSecond: Line(100, 0, 100, yOffset));
     }
 
-    private static DimensionGroupMember CreateChainItem(
+    private static DimensionItem CreateChainItem(
         int dimensionId,
         DimensionSourceKind sourceKind,
         double yOffset,
@@ -124,16 +124,16 @@ public sealed class DimensionArrangementDedupTests
             distance,
             points:
             [
-                new DrawingPointInfo { X = 0, Y = 0, Order = 0 },
-                new DrawingPointInfo { X = 100, Y = 0, Order = 1 },
-                new DrawingPointInfo { X = 220, Y = 0, Order = 2 }
+                Point(0, 0, 0),
+                Point(100, 0, 1),
+                Point(220, 0, 2)
             ],
-            referenceLine: new DrawingLineInfo { StartX = 0, StartY = yOffset, EndX = 220, EndY = yOffset },
-            leadLineMain: new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = yOffset },
-            leadLineSecond: new DrawingLineInfo { StartX = 220, StartY = 0, EndX = 220, EndY = yOffset });
+            referenceLine: Line(0, yOffset, 220, yOffset),
+            leadLineMain: Line(0, 0, 0, yOffset),
+            leadLineSecond: Line(220, 0, 220, yOffset));
     }
 
-    private static DimensionGroupMember CreateItem(
+    private static DimensionItem CreateItem(
         int dimensionId,
         DimensionSourceKind sourceKind,
         double distance,
@@ -142,7 +142,7 @@ public sealed class DimensionArrangementDedupTests
         DrawingLineInfo leadLineMain,
         DrawingLineInfo leadLineSecond)
     {
-        var item = new DimensionGroupMember
+        var item = new DimensionItem
         {
             DimensionId = dimensionId,
             ViewId = 10,

@@ -262,7 +262,8 @@ that has the wrong orientation.
 
 ## Host diagnostic and controlled apply
 
-The Host supports the following commands:
+The Host project was removed on 2026-12-23; its probes are in git history
+(`037f036`). It supported the following commands:
 
 ```text
 TeklaMcpServer.Host.exe --view-stitch-probe <baseViewId> <targetViewId>

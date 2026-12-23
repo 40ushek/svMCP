@@ -17,26 +17,13 @@ public sealed class DrawingLayoutCandidateSelectorTests
             new ReservedRect(0, 0, 70, 70),
             new ReservedRect(10, 10, 80, 80));
 
-        var selection = new DrawingLayoutCandidateSelector().SelectBest(
+        var selection = DrawingLayoutCandidateSelector.SelectBest(
             [infeasible, feasible]);
 
         Assert.Equal(2, selection.Evaluations.Count);
         Assert.Equal(feasible, selection.Selected?.Candidate);
         Assert.True(selection.Selected?.IsFeasible);
-        Assert.Equal(2, selection.Items.Count);
-        Assert.Equal(feasible, selection.Items[0].Evaluation.Candidate);
-        Assert.Equal(1, selection.Items[0].Rank);
-        Assert.True(selection.Items[0].IsSelected);
-        Assert.Equal(DrawingLayoutCandidateSelectionReason.Selected, selection.Items[0].Reason);
-        Assert.Equal(infeasible, selection.Items[1].Evaluation.Candidate);
-        Assert.Equal(2, selection.Items[1].Rank);
-        Assert.False(selection.Items[1].IsSelected);
-        Assert.Equal(DrawingLayoutCandidateSelectionReason.RejectedFeasibility, selection.Items[1].Reason);
-        Assert.Contains(
-            selection.Diagnostics,
-            diagnostic => diagnostic.StartsWith(
-                "candidate-selection:selected:index=1:name=feasible",
-                StringComparison.Ordinal));
+        Assert.Equal(1, selection.SelectedIndex);
     }
 
     [Fact]
@@ -49,11 +36,10 @@ public sealed class DrawingLayoutCandidateSelectorTests
             "second",
             new ReservedRect(0, 0, 20, 20));
 
-        var selection = new DrawingLayoutCandidateSelector().SelectBest(
+        var selection = DrawingLayoutCandidateSelector.SelectBest(
             [first, second]);
 
         Assert.Equal(first, selection.Selected?.Candidate);
-        Assert.Equal(DrawingLayoutCandidateSelectionReason.RejectedInputOrder, selection.Items[1].Reason);
     }
 
     [Fact]
@@ -66,42 +52,19 @@ public sealed class DrawingLayoutCandidateSelectorTests
             "fit_views_to_sheet:planned-final",
             new ReservedRect(0, 0, 20, 20));
 
-        var selection = new DrawingLayoutCandidateSelector().SelectBest(
+        var selection = DrawingLayoutCandidateSelector.SelectBest(
             [planned, final]);
 
         Assert.Equal(final, selection.Selected?.Candidate);
-        Assert.Equal(DrawingLayoutCandidateSelectionReason.RejectedCandidatePriority, selection.Items[1].Reason);
     }
 
     [Fact]
-    public void SelectBest_ReportsNoCandidates()
+    public void SelectBest_SelectsNothing_WhenThereAreNoCandidates()
     {
-        var selection = new DrawingLayoutCandidateSelector().SelectBest([]);
+        var selection = DrawingLayoutCandidateSelector.SelectBest([]);
 
         Assert.Null(selection.Selected);
         Assert.Empty(selection.Evaluations);
-        Assert.Empty(selection.Items);
-        Assert.Contains("candidate-selection:no-candidates", selection.Diagnostics);
-    }
-
-    [Fact]
-    public void SelectionReasonFormatter_ReturnsStableTraceStrings()
-    {
-        Assert.Equal(
-            "selected",
-            DrawingLayoutCandidateSelectionReasonFormatter.ToTraceString(DrawingLayoutCandidateSelectionReason.Selected));
-        Assert.Equal(
-            "rejected-feasibility",
-            DrawingLayoutCandidateSelectionReasonFormatter.ToTraceString(DrawingLayoutCandidateSelectionReason.RejectedFeasibility));
-        Assert.Equal(
-            "rejected-score",
-            DrawingLayoutCandidateSelectionReasonFormatter.ToTraceString(DrawingLayoutCandidateSelectionReason.RejectedScore));
-        Assert.Equal(
-            "rejected-candidate-priority",
-            DrawingLayoutCandidateSelectionReasonFormatter.ToTraceString(DrawingLayoutCandidateSelectionReason.RejectedCandidatePriority));
-        Assert.Equal(
-            "rejected-input-order",
-            DrawingLayoutCandidateSelectionReasonFormatter.ToTraceString(DrawingLayoutCandidateSelectionReason.RejectedInputOrder));
     }
 
     private static DrawingLayoutCandidate CreateCandidate(

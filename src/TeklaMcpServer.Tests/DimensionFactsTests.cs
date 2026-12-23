@@ -108,9 +108,7 @@ public sealed class DimensionFactsTests
             DimensionType = dimension.Type,
             Items = [new DimensionItemInfo {
                 Id = 100 + index, DimensionType = dimension.Type,
-                PointList = dimension.At.Select((at, i) => new DrawingPointInfo {
-                    X = dimension.Type == "Horizontal" ? at : 0, Y = dimension.Type == "Horizontal" ? 0 : at, Order = i
-                }).ToList()
+                PointList = dimension.At.Select((at, i) => Point(dimension.Type == "Horizontal" ? at : 0, dimension.Type == "Horizontal" ? 0 : at, i)).ToList()
             }]
         }).ToList()
     };

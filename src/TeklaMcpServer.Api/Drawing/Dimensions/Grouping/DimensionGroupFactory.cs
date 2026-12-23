@@ -39,30 +39,26 @@ internal static class DimensionGroupFactory
     public static List<DimensionGroup> BuildGroups(
         IEnumerable<TeklaDimensionSetSnapshot> dimensions,
         DimensionGroupingPolicy? groupingPolicy = null,
-        DimensionReductionPolicy? reductionPolicy = null,
-        DimensionCombinePolicy? combinePolicy = null)
+        DimensionReductionPolicy? reductionPolicy = null)
     {
-        return BuildGroupsWithReductionDebug(dimensions, groupingPolicy, reductionPolicy, combinePolicy).ReducedGroups;
+        return BuildGroupsWithReductionDebug(dimensions, groupingPolicy, reductionPolicy).ReducedGroups;
     }
 
     public static List<DimensionGroup> BuildGroups(
         IEnumerable<DrawingDimensionInfo> dimensions,
         DimensionGroupingPolicy? groupingPolicy = null,
-        DimensionReductionPolicy? reductionPolicy = null,
-        DimensionCombinePolicy? combinePolicy = null)
+        DimensionReductionPolicy? reductionPolicy = null)
     {
-        return BuildGroupsWithReductionDebug(dimensions, groupingPolicy, reductionPolicy, combinePolicy).ReducedGroups;
+        return BuildGroupsWithReductionDebug(dimensions, groupingPolicy, reductionPolicy).ReducedGroups;
     }
 
     public static DimensionReductionDebugResult BuildGroupsWithReductionDebug(
         IEnumerable<TeklaDimensionSetSnapshot> dimensions,
         DimensionGroupingPolicy? groupingPolicy = null,
-        DimensionReductionPolicy? reductionPolicy = null,
-        DimensionCombinePolicy? combinePolicy = null)
+        DimensionReductionPolicy? reductionPolicy = null)
     {
         groupingPolicy ??= DimensionGroupingPolicy.Default;
         reductionPolicy ??= DimensionReductionPolicy.Default;
-        combinePolicy ??= DimensionCombinePolicy.Default;
 
         var items = BuildItems(dimensions, groupingPolicy);
         var groups = BuildConnectedGroups(items, groupingPolicy);
@@ -74,16 +70,15 @@ internal static class DimensionGroupFactory
             group.RawItemCount = group.DimensionList.Count;
         }
 
-        return DimensionOperations.EliminateRedundantItemsWithDebug(groups, reductionPolicy, combinePolicy);
+        return DimensionOperations.EliminateRedundantItemsWithDebug(groups, reductionPolicy);
     }
 
     public static DimensionReductionDebugResult BuildGroupsWithReductionDebug(
         IEnumerable<DrawingDimensionInfo> dimensions,
         DimensionGroupingPolicy? groupingPolicy = null,
-        DimensionReductionPolicy? reductionPolicy = null,
-        DimensionCombinePolicy? combinePolicy = null)
+        DimensionReductionPolicy? reductionPolicy = null)
     {
-        return BuildGroupsWithReductionDebug(dimensions.Select(DimensionSnapshotProjection.FromReadModel), groupingPolicy, reductionPolicy, combinePolicy);
+        return BuildGroupsWithReductionDebug(dimensions.Select(DimensionSnapshotProjection.FromReadModel), groupingPolicy, reductionPolicy);
     }
 
     private static List<DimensionGroup> BuildConnectedGroups(

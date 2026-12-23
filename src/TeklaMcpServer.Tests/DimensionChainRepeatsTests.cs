@@ -175,7 +175,7 @@ public sealed class DimensionChainRepeatsTests
     {
         var group = new DimensionGroupInfo { ViewId = 5, ViewType = "TopView", DimensionType = "Horizontal" };
         group.Items.Add(new DimensionItemInfo { Id = 3, PointList = [
-            new DrawingPointInfo { X = 300, Y = 9 }, new DrawingPointInfo { X = 0, Y = 7 }, new DrawingPointInfo { X = 100, Y = 8 } ] });
+            Point(300, 9, 0), Point(0, 7, 0), Point(100, 8, 0) ] });
 
         var placed = Assert.Single(FromSheet(new GetDimensionsResult { Groups = [group] }));
 
@@ -191,8 +191,8 @@ public sealed class DimensionChainRepeatsTests
         var group = new DimensionGroupInfo { ViewId = 5, ViewType = "TopView", DimensionType = type,
             Direction = new DrawingVectorInfo { X = dx, Y = dy } };
         group.Items.Add(new DimensionItemInfo { Id = 3, PointList = [
-            new DrawingPointInfo { X = 300 * dx + 9 * dy, Y = 300 * dy + 9 * dx }, new DrawingPointInfo { X = 7 * dy, Y = 7 * dx },
-            new DrawingPointInfo { X = 100 * dx + 8 * dy, Y = 100 * dy + 8 * dx } ] });
+            Point(300 * dx + 9 * dy, 300 * dy + 9 * dx, 0), Point(7 * dy, 7 * dx, 0),
+            Point(100 * dx + 8 * dy, 100 * dy + 8 * dx, 0) ] });
 
         var placed = Assert.Single(FromSheet(new GetDimensionsResult { Groups = [group] }));
 
@@ -206,7 +206,7 @@ public sealed class DimensionChainRepeatsTests
         var group = new DimensionGroupInfo { ViewId = 5, ViewType = "TopView", DimensionType = "Free",
             Direction = new DrawingVectorInfo { X = 3, Y = 4 } };
         group.Items.Add(new DimensionItemInfo { Id = 3, PointList = [
-            new DrawingPointInfo { X = 0, Y = 0 }, new DrawingPointInfo { X = 30, Y = 40 } ] });
+            Point(0, 0, 0), Point(30, 40, 0) ] });
 
         var placed = Assert.Single(FromSheet(new GetDimensionsResult { Groups = [group] }));
 

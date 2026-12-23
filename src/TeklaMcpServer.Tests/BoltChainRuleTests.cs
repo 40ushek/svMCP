@@ -91,8 +91,7 @@ public sealed class BoltChainRuleTests
     public void OverlappingChainsOfTwoGroupsStandOnSeparateRows()
     {
         var context = DimensionChainPreviewTests.Context(76, bolts: SnapshotOf(Group(42, 20, -40), Sized(Group(43, 300, -40), 20)));
-        var bolt = context.Query("chain").GetProperty("chainPreview").EnumerateArray()
-            .Single(row => row.GetProperty("side").GetString() == "Bolt").GetProperty("chains").EnumerateArray()
+        var bolt = BoltRow(context.Query("chain")).GetProperty("chains").EnumerateArray()
             .Where(chain => chain.GetProperty("direction").GetString() == "0,-1,0" && !chain.GetProperty("incomplete").GetBoolean())
             .ToDictionary(chain => chain.GetProperty("key").GetString()!, chain => chain.GetProperty("distance").GetDouble());
         Assert.Equal(80, bolt["bolt-part-10-groups-42-Bottom"], 6);
@@ -108,13 +107,9 @@ public sealed class BoltChainRuleTests
         // local: two bolts on the plate 500..510 that has its own Local chain beside it;
         // side: two bolts near the beam end, whose edge chain stands next to the Right rows.
         var group = mode == "local"
-            ? new BoltGroupGeometry { ModelId = 42, Shape = "BoltArray", FirstPosition = [505, 40, 0], SecondPosition = [505, 100, 0],
-                Axis = [0, 0, 1], PartToBeBoltedId = 16,
-                Positions = [new() { Index = 0, Point = [505, 40, 0] }, new() { Index = 1, Point = [505, 100, 0] }] }
+            ? TwoBolts(16, (505, 40), (505, 100))
             : Group(42, 900, -40);
-        var snapshot = ViewBoltGeometrySnapshot.Capture(7, [16, 10], id => new() {
-            Success = true, ViewId = 7, PartId = id, BoltGroups = id == group.PartToBeBoltedId ? [group] : []
-        }, new DepthBox(-2000, -2000, -2000, 2000, 2000, 2000), point => point, true);
+        var snapshot = OnPart(group.PartToBeBoltedId!.Value, group, [16, 10]);
         var context = DimensionChainPreviewTests.Context(76, upperPlate: true, bolts: snapshot);
         var rows = context.Query("chain").GetProperty("chainPreview").EnumerateArray().ToArray();
         var gap = 8 * 10;
@@ -155,15 +150,10 @@ public sealed class BoltChainRuleTests
     public void OnASectionAnEdgeTheSectionChainUsesIsConfirmed()
     {
         // Bolts on the end plate -130..130; the section chain locates the plate by both edges.
-        var group = new BoltGroupGeometry { ModelId = 42, Shape = "BoltArray", FirstPosition = [-100, 150, 0],
-            SecondPosition = [100, 150, 0], Axis = [0, 0, 1], PartToBeBoltedId = 11,
-            Positions = [new() { Index = 0, Point = [-100, 150, 0] }, new() { Index = 1, Point = [100, 150, 0] }] };
-        var snapshot = ViewBoltGeometrySnapshot.Capture(7, [11], id => new() {
-            Success = true, ViewId = 7, PartId = id, BoltGroups = [group]
-        }, new DepthBox(-2000, -2000, -2000, 2000, 2000, 2000), point => point, true);
+        var group = TwoBolts(11, (-100, 150), (100, 150));
+        var snapshot = OnPart(11, group, [11]);
         var answer = DimensionChainPreviewTests.ISectionContext(endPlate: true, bolts: snapshot).Query("chain");
-        var bolt = answer.GetProperty("chainPreview").EnumerateArray()
-            .Single(row => row.GetProperty("side").GetString() == "Bolt").GetProperty("chains").EnumerateArray().ToArray();
+        var bolt = BoltRow(answer).GetProperty("chains").EnumerateArray().ToArray();
         var edge = bolt.Single(chain => chain.GetProperty("key").GetString() == "bolt-part-11-groups-42-Top");
         Assert.False(edge.GetProperty("incomplete").GetBoolean(), answer.GetRawText());
         Assert.Equal(new[] { 30d, 200d, 30d }, edge.GetProperty("segments").EnumerateArray().Select(v => v.GetDouble()));
@@ -224,15 +214,11 @@ public sealed class BoltChainRuleTests
     {
         // A fin plate: top edge -20..130 at y 296, right edge square at x 130, slanted edge down to
         // the tip at (-130, 130). Two bolts one above the other at x 90.
-        var group = new BoltGroupGeometry { ModelId = 42, Shape = "BoltArray", FirstPosition = [90, 171, 0],
-            SecondPosition = [90, 261, 0], Axis = [0, 0, 1], PartToBeBoltedId = 11,
-            Positions = [new() { Index = 0, Point = [90, 171, 0] }, new() { Index = 1, Point = [90, 261, 0] }] };
+        var group = TwoBolts(11, (90, 171), (90, 261));
         var contours = new Dictionary<int, IReadOnlyList<OutlineTreeNodeResult>> {
             [11] = [new OutlineTreeNodeResult { Polygon = [[-130, 130], [130, 130], [130, 296], [-20, 296]] }]
         };
-        var snapshot = ViewBoltGeometrySnapshot.Capture(7, [11], id => new() {
-            Success = true, ViewId = 7, PartId = id, BoltGroups = [group]
-        }, new DepthBox(-1000, -1000, -1000, 1000, 1000, 1000), point => point, true).Answer;
+        var snapshot = OnPart(11, group, [11]).Answer;
         var candidates = BoltChainCandidates.Build(snapshot, [11], [10], contours, (_, _, _) => true, new BoltChainSettings());
         var top = candidates.Single(c => c.Key == "bolt-part-11-groups-42-Top");
         Assert.Null(top.BuiltRefusal);
@@ -250,17 +236,13 @@ public sealed class BoltChainRuleTests
     {
         // M.116 section: a channel (web on the right, x 34..40) and a fin plate inside it whose
         // tongue, y -80..-20, runs out of the channel to x -160 with two bolts at x -140 and -90.
-        var group = new BoltGroupGeometry { ModelId = 42, Shape = "BoltArray", FirstPosition = [-140, -50, 0],
-            SecondPosition = [-90, -50, 0], Axis = [0, 0, 1], PartToBeBoltedId = 11,
-            Positions = [new() { Index = 0, Point = [-140, -50, 0] }, new() { Index = 1, Point = [-90, -50, 0] }] };
+        var group = TwoBolts(11, (-140, -50), (-90, -50));
         var contours = new Dictionary<int, IReadOnlyList<OutlineTreeNodeResult>> {
             [10] = [new OutlineTreeNodeResult { Polygon = [[-40, -100], [40, -100], [40, 100], [-40, 100], [-40, 89], [34, 89], [34, -89], [-40, -89]] }],
             [11] = [new OutlineTreeNodeResult { Polygon = [[-40, -88], [21, -88], [34, -75], [34, 76], [21, 88], [-40, 88],
                 [-40, -20], [-160, -20], [-160, -80], [-40, -80]] }]
         };
-        var snapshot = ViewBoltGeometrySnapshot.Capture(7, [10, 11], id => new() {
-            Success = true, ViewId = 7, PartId = id, BoltGroups = id == 11 ? [group] : []
-        }, new DepthBox(-1000, -1000, -1000, 1000, 1000, 1000), point => point, true).Answer;
+        var snapshot = OnPart(11, group, [10, 11]).Answer;
 
         // No position chain runs on a section; Position bolts to: Main part still locates the plate's
         // bolts from the channel: the chain ends on the web's outer face, not on the plate's edge.
@@ -304,16 +286,12 @@ public sealed class BoltChainRuleTests
         // The main part 0..100 x 0..100; a secondary part 0..100 x -100..300 reaching far past its
         // bolts at y 150 on both sides, so the line would move beside them and take the ends along
         // the secondary part's edges to y 150, off the main part.
-        var group = new BoltGroupGeometry { ModelId = 42, Shape = "BoltArray", FirstPosition = [30, 150, 0],
-            SecondPosition = [70, 150, 0], Axis = [0, 0, 1], PartToBeBoltedId = 11,
-            Positions = [new() { Index = 0, Point = [30, 150, 0] }, new() { Index = 1, Point = [70, 150, 0] }] };
+        var group = TwoBolts(11, (30, 150), (70, 150));
         var contours = new Dictionary<int, IReadOnlyList<OutlineTreeNodeResult>> {
             [10] = [new OutlineTreeNodeResult { Polygon = [[0, 0], [100, 0], [100, 100], [0, 100]] }],
             [11] = [new OutlineTreeNodeResult { Polygon = [[0, -100], [100, -100], [100, 300], [0, 300]] }]
         };
-        var snapshot = ViewBoltGeometrySnapshot.Capture(7, [10, 11], id => new() {
-            Success = true, ViewId = 7, PartId = id, BoltGroups = id == 11 ? [group] : []
-        }, new DepthBox(-1000, -1000, -1000, 1000, 1000, 1000), point => point, true).Answer;
+        var snapshot = OnPart(11, group, [10, 11]).Answer;
         var candidates = BoltChainCandidates.Build(snapshot, [10, 11], [10], contours, (_, _, _) => true,
             new BoltChainSettings(), lineGap: 80, section: true);
         var fromMain = candidates.Where(c => c.MainPart && c.Kind == BoltChainCandidate.PartKind && c.Axis == 0).ToArray();
@@ -351,7 +329,7 @@ public sealed class BoltChainRuleTests
             _ => [new OutlineTreeNodeResult { Polygon = [[0, 0], [100, 0], [100, 100], [0, 100]] }]
         };
         var candidates = BoltChainCandidates.Build(Snapshot(group), [10], [10],
-            new Dictionary<int, IReadOnlyList<OutlineTreeNodeResult>> { [10] = outline }, (_, _, _) => true, new BoltChainSettings());
+            Outlines(outline), (_, _, _) => true, new BoltChainSettings());
         var chains = candidates.Where(c => c.Kind == BoltChainCandidate.PartKind).ToArray();
         Assert.Equal(2, chains.Length);
         Assert.All(chains, chain => {
@@ -365,14 +343,12 @@ public sealed class BoltChainRuleTests
     {
         // Bolts in the contour 0..100; a neighbour contour -10..-0.05 runs from y -200 to 200, within
         // the tolerance of the edge x 0. The corner must be (0, 100) of the bolts' own contour.
-        var group = new BoltGroupGeometry { ModelId = 42, Shape = "BoltArray", FirstPosition = [20, 50, 0],
-            SecondPosition = [80, 50, 0], Axis = [0, 0, 1], PartToBeBoltedId = 10,
-            Positions = [new() { Index = 0, Point = [20, 50, 0] }, new() { Index = 1, Point = [80, 50, 0] }] };
+        var group = TwoBolts(10, (20, 50), (80, 50));
         IReadOnlyList<OutlineTreeNodeResult> outline = [
             new OutlineTreeNodeResult { Polygon = [[0, 0], [100, 0], [100, 100], [0, 100]] },
             new OutlineTreeNodeResult { Polygon = [[-10, -200], [-0.05, -200], [-0.05, 200], [-10, 200]] }];
         var candidates = BoltChainCandidates.Build(Snapshot(group), [10], [10],
-            new Dictionary<int, IReadOnlyList<OutlineTreeNodeResult>> { [10] = outline }, (_, _, _) => true,
+            Outlines(outline), (_, _, _) => true,
             new BoltChainSettings(), new DimensionCoordinateSettings(0.1));
         var top = candidates.Single(c => c.Kind == BoltChainCandidate.PartKind && c.Axis == 0);
         Assert.Null(top.BuiltRefusal);
@@ -392,7 +368,7 @@ public sealed class BoltChainRuleTests
         IReadOnlyList<OutlineTreeNodeResult> outline = [new OutlineTreeNodeResult {
             Polygon = [[0, 0], [100, 0], [100, 80], [80, 100], [20, 100], [0, 80]] }];
         var top = BoltChainCandidates.Build(Snapshot(group), [10], [10],
-            new Dictionary<int, IReadOnlyList<OutlineTreeNodeResult>> { [10] = outline }, (_, _, _) => true, new BoltChainSettings())
+            Outlines(outline), (_, _, _) => true, new BoltChainSettings())
             .Single(c => c.Key == "bolt-part-10-groups-42-Top");
         Assert.Empty(top.Points);
         Assert.Contains("no part edge is confirmed", top.BuiltRefusal);
@@ -412,7 +388,7 @@ public sealed class BoltChainRuleTests
         group.Axis = [0, 1, 0];
         IReadOnlyList<OutlineTreeNodeResult> outline = [new OutlineTreeNodeResult { Polygon = [[0, 0], [100, 0], [100, 100], [0, 100]] }];
         var chain = BoltChainCandidates.Build(Snapshot(group), [10], [10],
-            new Dictionary<int, IReadOnlyList<OutlineTreeNodeResult>> { [10] = outline }, (_, _, _) => true, new BoltChainSettings())
+            Outlines(outline), (_, _, _) => true, new BoltChainSettings())
             .Single(c => c.Kind == BoltChainCandidate.PartKind);
         Assert.Null(chain.BuiltRefusal);
         Assert.Equal(new[] { 20d, 60d, 20d }, chain.Segments);
@@ -430,7 +406,7 @@ public sealed class BoltChainRuleTests
             new() { Index = 2, Point = [20, 0.09, 40] }, new() { Index = 3, Point = [80, 0.09, 40] }];
         IReadOnlyList<OutlineTreeNodeResult> outline = [new OutlineTreeNodeResult { Polygon = [[0, 0], [100, 0], [100, 100], [0, 100]] }];
         var chain = BoltChainCandidates.Build(Snapshot(group), [10], [10],
-            new Dictionary<int, IReadOnlyList<OutlineTreeNodeResult>> { [10] = outline }, (_, _, _) => true,
+            Outlines(outline), (_, _, _) => true,
             new BoltChainSettings(), new DimensionCoordinateSettings(0.1))
             .Single(c => c.Kind == BoltChainCandidate.PartKind);
         Assert.Null(chain.BuiltRefusal);
@@ -450,7 +426,7 @@ public sealed class BoltChainRuleTests
         group.Positions = [new() { Index = 0, Point = [10, -0.08, 0] }, new() { Index = 1, Point = [20, -0.08, 0] }];
         IReadOnlyList<OutlineTreeNodeResult> outline = [new OutlineTreeNodeResult { Polygon = [[0, 0], [100, 0.09], [100, 100], [0, 100]] }];
         var chain = BoltChainCandidates.Build(Snapshot(group), [10], [10],
-            new Dictionary<int, IReadOnlyList<OutlineTreeNodeResult>> { [10] = outline }, (_, _, _) => true,
+            Outlines(outline), (_, _, _) => true,
             new BoltChainSettings(), new DimensionCoordinateSettings(0.1))
             .Single(c => c.Kind == BoltChainCandidate.PartKind);
         Assert.Null(chain.BuiltRefusal);
@@ -464,7 +440,7 @@ public sealed class BoltChainRuleTests
     {
         IReadOnlyList<OutlineTreeNodeResult> outline = [new OutlineTreeNodeResult { Polygon = [[0, 0], [100, 0], [100, 100], [0, 100]] }];
         var chains = BoltChainCandidates.Build(Snapshot(Group(42, 20, 0.000001)), [10], [10],
-            new Dictionary<int, IReadOnlyList<OutlineTreeNodeResult>> { [10] = outline }, (_, _, _) => true, new BoltChainSettings())
+            Outlines(outline), (_, _, _) => true, new BoltChainSettings())
             .Where(c => c.Kind == BoltChainCandidate.PartKind).ToArray();
         Assert.Equal(2, chains.Length);
         Assert.All(chains, chain => {
@@ -488,8 +464,7 @@ public sealed class BoltChainRuleTests
         Assert.Contains(candidates, c => c.GroupId == 21 && c.Kind == BoltChainCandidate.PartKind && c.BuiltRefusal == null);
     }
 
-    private static JsonElement BoltChain(JsonElement answer, string key) => answer.GetProperty("chainPreview").EnumerateArray()
-        .Single(row => row.GetProperty("side").GetString() == "Bolt").GetProperty("chains").EnumerateArray()
+    private static JsonElement BoltChain(JsonElement answer, string key) => BoltRow(answer).GetProperty("chains").EnumerateArray()
         .Single(chain => chain.GetProperty("key").GetString() == key);
 
     [Fact]
@@ -512,18 +487,14 @@ public sealed class BoltChainRuleTests
             : new() { Success = true, ViewId = 7, PartId = id, BoltGroups = [Group(42, 20, -40)] },
             new DepthBox(-1000, -1000, -1000, 1000, 1000, 1000), point => point, true);
         var context = DimensionChainPreviewTests.Context(76, bolts: snapshot);
-        var row = context.Query("chain").GetProperty("chainPreview").EnumerateArray()
-            .Single(item => item.GetProperty("side").GetString() == "Bolt");
+        var row = BoltRow(context.Query("chain"));
         Assert.Contains("unread parts 11", row.GetProperty("readIncomplete").GetString());
         Assert.All(row.GetProperty("chains").EnumerateArray(), chain => {
             Assert.True(chain.GetProperty("incomplete").GetBoolean());
             Assert.Contains("read incompletely", chain.GetProperty("incompleteReason").GetString());
         });
         var writes = new List<CreateDimensionRequest>();
-        Assert.Throws<ArgumentException>(() => Provider(context, writes).CreateBatch(new CreateDimensionsBatchRequest {
-            ViewId = 7, ContextId = context.ContextId, RuleSet = "steel",
-            Chains = [new() { Preview = "bolt-part-10-groups-42-Bottom" }]
-        }));
+        Assert.Throws<ArgumentException>(() => Provider(context, writes).CreateBatch(SteelBatch(context, "bolt-part-10-groups-42-Bottom")));
         Assert.Empty(writes);
     }
 
@@ -594,10 +565,7 @@ public sealed class BoltChainRuleTests
             (request, distance) => { writes.Add((request, distance)); return new() { Created = true, DimensionId = 101 }; },
             readDimensions: _ => new GetDimensionsResult(), validateAttributes: _ => { });
         provider.Get(7);
-        provider.CreateBatch(new CreateDimensionsBatchRequest {
-            ViewId = 7, ContextId = context.ContextId, RuleSet = "steel",
-            Chains = [new() { Preview = "bolt-part-10-groups-42-Bottom" }]
-        });
+        provider.CreateBatch(SteelBatch(context, "bolt-part-10-groups-42-Bottom"));
         var write = Assert.Single(writes);
         Assert.Equal(12, write.Request.Points.Length);
         Assert.Equal(80, write.Distance, 6);
@@ -667,9 +635,8 @@ public sealed class BoltChainRuleTests
             DimensionType = "Horizontal", TopDirection = -1,
             Items = [new DimensionItemInfo {
                 Id = 100 + index + 1, DimensionType = "Horizontal", Distance = write.Distance,
-                ReferenceLine = new DrawingLineInfo { StartY = write.Request.Points[1] - write.Distance, EndY = write.Request.Points[1] - write.Distance },
-                PointList = Enumerable.Range(0, write.Request.Points.Length / 3).Select(i => new DrawingPointInfo {
-                    X = write.Request.Points[3 * i], Y = write.Request.Points[3 * i + 1], Order = i }).ToList(),
+                ReferenceLine = TestShapes.Line(0, write.Request.Points[1] - write.Distance, 0, write.Request.Points[1] - write.Distance),
+                PointList = Enumerable.Range(0, write.Request.Points.Length / 3).Select(i => Point(write.Request.Points[3 * i], write.Request.Points[3 * i + 1], i)).ToList(),
                 LengthList = [Math.Abs(write.Request.Points[3] - write.Request.Points[0])]
             }]
         }).ToList() };
@@ -713,18 +680,14 @@ public sealed class BoltChainRuleTests
         var skewed = Group(43, 200, -40);
         skewed.Axis = [0, Math.Sin(Math.PI / 6), Math.Cos(Math.PI / 6)];
         var context = DimensionChainPreviewTests.Context(76, bolts: SnapshotOf(Group(42, 20, -40), skewed));
-        var refused = context.Query("chain").GetProperty("chainPreview").EnumerateArray()
-            .Single(row => row.GetProperty("side").GetString() == "Bolt").GetProperty("chains").EnumerateArray()
+        var refused = BoltRow(context.Query("chain")).GetProperty("chains").EnumerateArray()
             .Single(chain => chain.GetProperty("key").GetString() == "bolt-43");
         Assert.True(refused.GetProperty("incomplete").GetBoolean());
         Assert.Contains("skewed", refused.GetProperty("incompleteReason").GetString());
 
         var writes = new List<CreateDimensionRequest>();
         var provider = Provider(context, writes);
-        var error = Assert.Throws<ArgumentException>(() => provider.CreateBatch(new CreateDimensionsBatchRequest {
-            ViewId = 7, ContextId = context.ContextId, RuleSet = "steel",
-            Chains = [new() { Preview = "bolt-part-10-groups-42-Bottom" }, new() { Preview = "bolt-43" }]
-        }));
+        var error = Assert.Throws<ArgumentException>(() => provider.CreateBatch(SteelBatch(context, "bolt-part-10-groups-42-Bottom", "bolt-43")));
         Assert.Contains("not to be created", error.Message);
         Assert.Empty(writes);
     }
@@ -733,17 +696,12 @@ public sealed class BoltChainRuleTests
     public void ARepeatWithPointIdsRejectsTheWholeBatchBeforeAnyWrite()
     {
         // Top-overall is a repeat of Bottom-overall here; its row is already given to the bolt line.
-        var group = new BoltGroupGeometry { ModelId = 42, Shape = "BoltArray", FirstPosition = [-15, 100, 0],
-            SecondPosition = [-5, 100, 0], Axis = [0, 0, 1], PartToBeBoltedId = 11,
-            Positions = [new() { Index = 0, Point = [-15, 100, 0] }, new() { Index = 1, Point = [-5, 100, 0] }] };
+        var group = TwoBolts(11, (-15, 100), (-5, 100));
         var context = DimensionChainPreviewTests.Context(76, bolts: SnapshotOf(group));
         context.Query("chain,repeats", readSheet: () => []);
         var writes = new List<CreateDimensionRequest>();
         var provider = Provider(context, writes);
-        var error = Assert.Throws<ArgumentException>(() => provider.CreateBatch(new CreateDimensionsBatchRequest {
-            ViewId = 7, ContextId = context.ContextId, RuleSet = "steel",
-            Chains = [new() { Preview = "bolt-part-11-groups-42-Top" }, new() { Preview = "Top-overall" }]
-        }));
+        var error = Assert.Throws<ArgumentException>(() => provider.CreateBatch(SteelBatch(context, "bolt-part-11-groups-42-Top", "Top-overall")));
         Assert.Contains("not to be created", error.Message);
         Assert.Contains("Bottom-overall", error.Message);
         Assert.Empty(writes);
@@ -902,9 +860,7 @@ public sealed class BoltChainRuleTests
         // M.298: a column of two bolts at x 440 of a beam 0..900 (y -100..100). Both ends are far
         // from it, so the line stands one gap past the column, not past the beam end; the edge
         // points move across to the column, on the flange edges running past it.
-        var group = new BoltGroupGeometry { ModelId = 42, Shape = "BoltArray", FirstPosition = [440, -40, 0],
-            SecondPosition = [440, 40, 0], Axis = [0, 0, 1], PartToBeBoltedId = 10,
-            Positions = [new() { Index = 0, Point = [440, -40, 0] }, new() { Index = 1, Point = [440, 40, 0] }] };
+        var group = TwoBolts(10, (440, -40), (440, 40));
         var contours = new Dictionary<int, IReadOnlyList<OutlineTreeNodeResult>> {
             [10] = [new OutlineTreeNodeResult { Polygon = [[0, -100], [900, -100], [900, 100], [0, 100]] }] };
         var cross = Assert.Single(BoltChainCandidates.Build(Snapshot(group), [10], [10], contours, (_, _, _) => true,
@@ -921,9 +877,7 @@ public sealed class BoltChainRuleTests
     private static BoltChainCandidate CrossBesideColumn(params (double X0, double X1, double Y0, double Y1)[] plates)
     {
         // A column of two bolts at x 440 of a beam 0..900 (y -100..100), plates beside it.
-        var group = new BoltGroupGeometry { ModelId = 42, Shape = "BoltArray", FirstPosition = [440, -40, 0],
-            SecondPosition = [440, 40, 0], Axis = [0, 0, 1], PartToBeBoltedId = 10,
-            Positions = [new() { Index = 0, Point = [440, -40, 0] }, new() { Index = 1, Point = [440, 40, 0] }] };
+        var group = TwoBolts(10, (440, -40), (440, 40));
         var contours = new Dictionary<int, IReadOnlyList<OutlineTreeNodeResult>> {
             [10] = [new OutlineTreeNodeResult { Polygon = [[0, -100], [900, -100], [900, 100], [0, 100]] }] };
         foreach (var (plate, index) in plates.Select((plate, index) => (plate, index)))
@@ -1189,8 +1143,7 @@ public sealed class BoltChainRuleTests
         // the old calculation from the smallest X also left a free row. All three lines must stay
         // one gap apart, in every batch order.
         var context = PositionBeam(reversed: true, halfHeight: 200);
-        var key = PositionChain(context.Query("chain").GetProperty("chainPreview").EnumerateArray()
-            .Single(row => row.GetProperty("side").GetString() == "Bolt").GetProperty("chains").EnumerateArray().ToArray())
+        var key = PositionChain(BoltRow(context.Query("chain")).GetProperty("chains").EnumerateArray().ToArray())
             .GetProperty("key").GetString()!;
         Assert.EndsWith("-Top", key);
         var lines = new List<double>();
@@ -1238,9 +1191,7 @@ public sealed class BoltChainRuleTests
     public void BoltsOnTheBeamEdgeStayOutOfThePositionChain()
     {
         // Bolts on the beam's top edge (y 100): the part chains refuse them; the position chain too.
-        var group = new BoltGroupGeometry { ModelId = 42, Shape = "BoltArray", FirstPosition = [20, 100, 0],
-            SecondPosition = [80, 100, 0], Axis = [0, 0, 1], PartToBeBoltedId = 10,
-            Positions = [new() { Index = 0, Point = [20, 100, 0] }, new() { Index = 1, Point = [80, 100, 0] }] };
+        var group = TwoBolts(10, (20, 100), (80, 100));
         var contours = new Dictionary<int, IReadOnlyList<OutlineTreeNodeResult>> {
             [10] = [new OutlineTreeNodeResult { Polygon = [[0, -100], [900, -100], [900, 100], [0, 100]] }] };
         Assert.DoesNotContain(BoltChainCandidates.Build(Snapshot(group), [10], [10], contours, (_, _, _) => true,
@@ -1401,8 +1352,7 @@ public sealed class BoltChainRuleTests
         // A back view: the front view already holds the same chain, read the other way.
         var answer = PositionBeam(viewType: "BackView").Query("chain,repeats",
             readSheet: () => [new DimensionChainRepeats.Placed(900, 99, "FrontView", [40, 340, 220, 260, 40], true)]);
-        var position = PositionChain(answer.GetProperty("chainPreview").EnumerateArray()
-            .Single(row => row.GetProperty("side").GetString() == "Bolt").GetProperty("chains").EnumerateArray().ToArray());
+        var position = PositionChain(BoltRow(answer).GetProperty("chains").EnumerateArray().ToArray());
         Assert.True(position.GetProperty("incomplete").GetBoolean());
         Assert.Equal("mirror", position.GetProperty("repeat").GetString());
     }
@@ -1424,12 +1374,9 @@ public sealed class BoltChainRuleTests
     {
         // Bolts near the top of the tall end plate 11 (x -20..0, y -170..170): their line meets the
         // Top rows, Top-location and Top-overall. Top-overall repeats Bottom-overall on this view.
-        var group = new BoltGroupGeometry { ModelId = 42, Shape = "BoltArray", FirstPosition = [-15, 100, 0],
-            SecondPosition = [-5, 100, 0], Axis = [0, 0, 1], PartToBeBoltedId = 11,
-            Positions = [new() { Index = 0, Point = [-15, 100, 0] }, new() { Index = 1, Point = [-5, 100, 0] }] };
+        var group = TwoBolts(11, (-15, 100), (-5, 100));
         var context = DimensionChainPreviewTests.Context(76, bolts: SnapshotOf(group));
-        double TopBolt(JsonElement answer) => answer.GetProperty("chainPreview").EnumerateArray()
-            .Single(row => row.GetProperty("side").GetString() == "Bolt").GetProperty("chains").EnumerateArray()
+        double TopBolt(JsonElement answer) => BoltRow(answer).GetProperty("chains").EnumerateArray()
             .Single(chain => chain.GetProperty("key").GetString() == "bolt-part-11-groups-42-Top").GetProperty("distance").GetDouble();
         var plain = TopBolt(context.Query("chain"));
         var answer = context.Query("chain,repeats", readSheet: () => []);
@@ -1461,9 +1408,7 @@ public sealed class BoltChainRuleTests
     {
         // Bolts at x 40 across a beam 0..1000 (y -80..80), near its end; an end plate 14 wide (y -85..85)
         // stands either at the beam end or 186 beyond it. The vertical chain stands on the Left, beside x 0.
-        var group = new BoltGroupGeometry { ModelId = 42, Shape = "BoltArray", FirstPosition = [40, -45, 0],
-            SecondPosition = [40, 45, 0], Axis = [0, 0, 1], PartToBeBoltedId = 10,
-            Positions = [new() { Index = 0, Point = [40, -45, 0] }, new() { Index = 1, Point = [40, 45, 0] }] };
+        var group = TwoBolts(10, (40, -45), (40, 45));
         var contours = new Dictionary<int, IReadOnlyList<OutlineTreeNodeResult>> {
             [10] = [new OutlineTreeNodeResult { Polygon = [[0, -80], [1000, -80], [1000, 80], [0, 80]] }],
             [11] = [new OutlineTreeNodeResult { Polygon = [[plateX, -85], [plateX + 14, -85], [plateX + 14, 85], [plateX, 85]] }] };
@@ -1478,9 +1423,7 @@ public sealed class BoltChainRuleTests
     {
         // M.156 front view: two bolts in plan along a slanted plate edge, (20, 30) and (50, 60) in
         // the plate 0..100 x 0..100. No skewed group: edge - bolt - bolt - edge on both axes.
-        var group = new BoltGroupGeometry { ModelId = 42, Shape = "BoltArray", FirstPosition = [20, 30, 0],
-            SecondPosition = [50, 60, 0], Axis = [0, 0, 1], PartToBeBoltedId = 10,
-            Positions = [new() { Index = 0, Point = [20, 30, 0] }, new() { Index = 1, Point = [50, 60, 0] }] };
+        var group = TwoBolts(10, (20, 30), (50, 60));
         var candidates = BoltChainCandidates.Build(Snapshot(group), [10], [10],
             new Dictionary<int, IReadOnlyList<OutlineTreeNodeResult>> { [10] = [new OutlineTreeNodeResult {
                 Polygon = [[0, 0], [100, 0], [100, 100], [0, 100]] }] }, (_, _, _) => true, new BoltChainSettings());
@@ -1499,9 +1442,7 @@ public sealed class BoltChainRuleTests
         // M.156 top view: a fin plate 800..950 standing on a beam 0..1000 (y -80..80), up to y 200;
         // bolts in the plate at x 830. The vertical chain stands beside the plate, not past the
         // beam's far end: the beam lies under the chain, it is not beside it.
-        var group = new BoltGroupGeometry { ModelId = 42, Shape = "BoltArray", FirstPosition = [830, 100, 0],
-            SecondPosition = [830, 150, 0], Axis = [0, 0, 1], PartToBeBoltedId = 11,
-            Positions = [new() { Index = 0, Point = [830, 100, 0] }, new() { Index = 1, Point = [830, 150, 0] }] };
+        var group = TwoBolts(11, (830, 100), (830, 150));
         var contours = new Dictionary<int, IReadOnlyList<OutlineTreeNodeResult>> {
             [10] = [new OutlineTreeNodeResult { Polygon = [[0, -80], [1000, -80], [1000, 80], [0, 80]] }],
             [11] = [new OutlineTreeNodeResult { Polygon = [[800, 0], [950, 0], [950, 200], [800, 200]] }] };
@@ -1518,9 +1459,7 @@ public sealed class BoltChainRuleTests
         // the next one at y 25..100 starts before that bound but outside the part's own bound 10:
         // it is in the way as well, not under the chain. The line clears both. Below, a part
         // reaching down to y -300 keeps the line on top, where it stands nearer the bolts.
-        var group = new BoltGroupGeometry { ModelId = 42, Shape = "BoltArray", FirstPosition = [20, 5, 0],
-            SecondPosition = [80, 5, 0], Axis = [0, 0, 1], PartToBeBoltedId = 10,
-            Positions = [new() { Index = 0, Point = [20, 5, 0] }, new() { Index = 1, Point = [80, 5, 0] }] };
+        var group = TwoBolts(10, (20, 5), (80, 5));
         var contours = new Dictionary<int, IReadOnlyList<OutlineTreeNodeResult>> {
             [10] = [new OutlineTreeNodeResult { Polygon = [[0, 0], [100, 0], [100, 10], [0, 10]] }],
             [11] = [new OutlineTreeNodeResult { Polygon = [[0, 15], [100, 15], [100, 30], [0, 30]] }],
@@ -1541,9 +1480,7 @@ public sealed class BoltChainRuleTests
         // bolts 35 from its outer face. The near bound of the plate faces the beam, and a line there
         // would be pushed past the whole beam; on the plate's own end it stands beside the bolts.
         var x = plateX0 < 0 ? plateX0 + 35 : plateX1 - 35;
-        var group = new BoltGroupGeometry { ModelId = 42, Shape = "BoltArray", FirstPosition = [x, -30, 0],
-            SecondPosition = [x, 30, 0], Axis = [0, 0, 1], PartToBeBoltedId = 11,
-            Positions = [new() { Index = 0, Point = [x, -30, 0] }, new() { Index = 1, Point = [x, 30, 0] }] };
+        var group = TwoBolts(11, (x, -30), (x, 30));
         var contours = new Dictionary<int, IReadOnlyList<OutlineTreeNodeResult>> {
             [10] = [new OutlineTreeNodeResult { Polygon = [[0, -80], [800, -80], [800, 80], [0, 80]] }],
             [11] = [new OutlineTreeNodeResult { Polygon = [[plateX0, -75], [plateX1, -75], [plateX1, 75], [plateX0, 75]] }] };
@@ -1588,9 +1525,7 @@ public sealed class BoltChainRuleTests
         // M.156 front view: a fin plate under the beam, pointed at the bottom (tip at x 550), its
         // edges slanted at the bolts' height; no edge of the plate ends the bolt chain. The bolts
         // go onto the Bottom location chain instead, as the detailer draws them.
-        var group = new BoltGroupGeometry { ModelId = 42, Shape = "BoltArray", FirstPosition = [530, -180, 0],
-            SecondPosition = [570, -180, 0], Axis = [0, 0, 1], PartToBeBoltedId = 30,
-            Positions = [new() { Index = 0, Point = [530, -180, 0] }, new() { Index = 1, Point = [570, -180, 0] }] };
+        var group = TwoBolts(30, (530, -180), (570, -180));
         var context = DimensionChainPreviewTests.Context(76, bolts: SnapshotOf(group),
             extraPolygons: [(30, [(500, -76), (600, -76), (600, -150), (550, -250), (500, -150)])]);
         var rows = context.Query("chain").GetProperty("chainPreview").EnumerateArray().ToArray();
@@ -1607,8 +1542,7 @@ public sealed class BoltChainRuleTests
             bolt.Single(chain => chain.GetProperty("key").GetString() == "bolt-part-30-groups-42-Bottom").GetProperty("incompleteReason").GetString());
         // The batch writes it like any chain with its own points.
         var writes = new List<CreateDimensionRequest>();
-        Provider(context, writes).CreateBatch(new CreateDimensionsBatchRequest {
-            ViewId = 7, ContextId = context.ContextId, RuleSet = "steel", Chains = [new() { Preview = "Bottom-location-bolts" }] });
+        Provider(context, writes).CreateBatch(SteelBatch(context, "Bottom-location-bolts"));
         Assert.Equal(xs.Length * 3, Assert.Single(writes).Points.Length);
     }
 
@@ -1617,9 +1551,7 @@ public sealed class BoltChainRuleTests
     {
         // As above, but the bolts of part 11 could not be read: no bolt dimension at all, so the
         // location chain keeps its place and nothing carried can be written.
-        var group = new BoltGroupGeometry { ModelId = 42, Shape = "BoltArray", FirstPosition = [530, -180, 0],
-            SecondPosition = [570, -180, 0], Axis = [0, 0, 1], PartToBeBoltedId = 30,
-            Positions = [new() { Index = 0, Point = [530, -180, 0] }, new() { Index = 1, Point = [570, -180, 0] }] };
+        var group = TwoBolts(30, (530, -180), (570, -180));
         var bolts = ViewBoltGeometrySnapshot.Capture(7, [10, 11], id => id == 11
                 ? throw new InvalidOperationException("bolt read failed")
                 : new() { Success = true, ViewId = 7, PartId = id, BoltGroups = [group] },
@@ -1633,8 +1565,7 @@ public sealed class BoltChainRuleTests
         Assert.False(rows.Single(row => row.GetProperty("side").GetString() == "Bottom").GetProperty("chains").EnumerateArray()
             .Single(chain => chain.GetProperty("key").GetString() == "Bottom-location").GetProperty("incomplete").GetBoolean());
         var writes = new List<CreateDimensionRequest>();
-        Assert.Throws<ArgumentException>(() => Provider(context, writes).CreateBatch(new CreateDimensionsBatchRequest {
-            ViewId = 7, ContextId = context.ContextId, RuleSet = "steel", Chains = [new() { Preview = "Bottom-location-bolts" }] }));
+        Assert.Throws<ArgumentException>(() => Provider(context, writes).CreateBatch(SteelBatch(context, "Bottom-location-bolts")));
         Assert.Empty(writes);
     }
 
@@ -1643,9 +1574,7 @@ public sealed class BoltChainRuleTests
     [InlineData(true)]
     public void TheOverallNeverLandsOnTheLineOfTheCarriedBoltChainWhateverTheBatchOrder(bool overallFirst)
     {
-        var group = new BoltGroupGeometry { ModelId = 42, Shape = "BoltArray", FirstPosition = [530, -180, 0],
-            SecondPosition = [570, -180, 0], Axis = [0, 0, 1], PartToBeBoltedId = 30,
-            Positions = [new() { Index = 0, Point = [530, -180, 0] }, new() { Index = 1, Point = [570, -180, 0] }] };
+        var group = TwoBolts(30, (530, -180), (570, -180));
         var context = DimensionChainPreviewTests.Context(76, bolts: SnapshotOf(group),
             extraPolygons: [(30, [(500, -76), (600, -76), (600, -150), (550, -250), (500, -150)])]);
         context.Query("chain");
@@ -1675,13 +1604,10 @@ public sealed class BoltChainRuleTests
     {
         // The context is a back view. The front view already holds the same carried chain, so its
         // mirror here is a repeat: not placed, and the batch refuses it.
-        var group = new BoltGroupGeometry { ModelId = 42, Shape = "BoltArray", FirstPosition = [530, -180, 0],
-            SecondPosition = [570, -180, 0], Axis = [0, 0, 1], PartToBeBoltedId = 30,
-            Positions = [new() { Index = 0, Point = [530, -180, 0] }, new() { Index = 1, Point = [570, -180, 0] }] };
+        var group = TwoBolts(30, (530, -180), (570, -180));
         var context = DimensionChainPreviewTests.Context(76, bolts: SnapshotOf(group),
             extraPolygons: [(30, [(500, -76), (600, -76), (600, -150), (550, -250), (500, -150)])]);
-        JsonElement Carried(JsonElement answer) => answer.GetProperty("chainPreview").EnumerateArray()
-            .Single(row => row.GetProperty("side").GetString() == "Bolt").GetProperty("chains").EnumerateArray()
+        JsonElement Carried(JsonElement answer) => BoltRow(answer).GetProperty("chains").EnumerateArray()
             .Single(chain => chain.GetProperty("key").GetString() == "Bottom-location-bolts");
         var segments = Carried(context.Query("chain")).GetProperty("segments").EnumerateArray().Select(value => value.GetDouble()).ToArray();
         var answer = context.Query("chain,repeats",
@@ -1702,12 +1628,8 @@ public sealed class BoltChainRuleTests
     // into that chain. The overall 1000 comes back on its own line, once.
     internal static ViewDimensionContext FullLengthFinPlate()
     {
-        var group = new BoltGroupGeometry { ModelId = 42, Shape = "BoltArray", FirstPosition = [450, -180, 0],
-            SecondPosition = [550, -180, 0], Axis = [0, 0, 1], PartToBeBoltedId = 30,
-            Positions = [new() { Index = 0, Point = [450, -180, 0] }, new() { Index = 1, Point = [550, -180, 0] }] };
-        var bolts = ViewBoltGeometrySnapshot.Capture(7, [10, 30],
-            id => new() { Success = true, ViewId = 7, PartId = id, BoltGroups = id == 30 ? [group] : [] },
-            new DepthBox(-1000, -1000, -1000, 1000, 1000, 1000), point => point, true);
+        var group = TwoBolts(30, (450, -180), (550, -180));
+        var bolts = OnPart(30, group, [10, 30]);
         return DimensionChainPreviewTests.Bare("FrontView", bolts, DimensionChainPreviewTests.Solid(10, 0, 1000, -76, 76),
             DimensionChainPreviewTests.Poly(30, (0, -76), (1000, -76), (1000, -150), (500, -250), (0, -150)));
     }
@@ -1726,7 +1648,7 @@ public sealed class BoltChainRuleTests
             && chain.GetProperty("segments").EnumerateArray().Select(value => value.GetDouble()).SequenceEqual([1000d])).ToArray();
         Assert.Equal("Bottom-overall", Assert.Single(whole).GetProperty("key").GetString());
         // The bolt steps stay in the carried chain.
-        var carried = answer.GetProperty("chainPreview").EnumerateArray().Single(row => row.GetProperty("side").GetString() == "Bolt")
+        var carried = BoltRow(answer)
             .GetProperty("chains").EnumerateArray().Single(chain => chain.GetProperty("key").GetString() == "Bottom-location-bolts");
         Assert.Equal(new[] { 450d, 100, 450 }, carried.GetProperty("segments").EnumerateArray().Select(value => value.GetDouble()));
         // The batch takes both and gives them different lines.
@@ -1739,8 +1661,7 @@ public sealed class BoltChainRuleTests
             },
             readDimensions: _ => new GetDimensionsResult(), validateAttributes: _ => { });
         provider.Get(7);
-        provider.CreateBatch(new CreateDimensionsBatchRequest { ViewId = 7, ContextId = context.ContextId, RuleSet = "steel",
-            Chains = [new() { Preview = "Bottom-overall" }, new() { Preview = "Bottom-location-bolts" }] });
+        provider.CreateBatch(SteelBatch(context, "Bottom-overall", "Bottom-location-bolts"));
         Assert.Equal(2, lines.Count);
         Assert.True(Math.Abs(lines[0] - lines[1]) >= 80 - 1e-6, $"lines {lines[0]} and {lines[1]}");
     }
@@ -1762,10 +1683,29 @@ public sealed class BoltChainRuleTests
         return group;
     }
 
-    private static BoltGroupGeometry Group(int id, double x, double y = 10) => new() {
-        ModelId = id, Shape = "BoltArray", FirstPosition = [x, y, 0], SecondPosition = [x + 60, y, 0],
-        Axis = [0, 0, 1], PartToBeBoltedId = 10,
-        Positions = [new() { Index = 0, Point = [x, y, 0] }, new() { Index = 1, Point = [x + 60, y, 0] }]
+    private static BoltGroupGeometry Group(int id, double x, double y = 10) => TwoBolts(10, (x, y), (x + 60, y), id);
+
+    private static BoltGroupGeometry TwoBolts(int partId, (double X, double Y) first, (double X, double Y) second, int id = 42) => new() {
+        ModelId = id, Shape = "BoltArray", FirstPosition = [first.X, first.Y, 0], SecondPosition = [second.X, second.Y, 0],
+        Axis = [0, 0, 1], PartToBeBoltedId = partId,
+        Positions = [new() { Index = 0, Point = [first.X, first.Y, 0] }, new() { Index = 1, Point = [second.X, second.Y, 0] }]
+    };
+
+    /// <summary>A complete read of the parts, of which only <paramref name="partId"/> has bolts.</summary>
+    private static ViewBoltGeometrySnapshot OnPart(int partId, BoltGroupGeometry group, int[] readParts) =>
+        ViewBoltGeometrySnapshot.Capture(7, readParts, id => new() {
+            Success = true, ViewId = 7, PartId = id, BoltGroups = id == partId ? [group] : []
+        }, new DepthBox(-2000, -2000, -2000, 2000, 2000, 2000), point => point, true);
+
+    private static JsonElement BoltRow(JsonElement answer) => answer.GetProperty("chainPreview").EnumerateArray()
+        .Single(row => row.GetProperty("side").GetString() == "Bolt");
+
+    private static Dictionary<int, IReadOnlyList<OutlineTreeNodeResult>> Outlines(IReadOnlyList<OutlineTreeNodeResult> ofPart10) =>
+        new() { [10] = ofPart10 };
+
+    private static CreateDimensionsBatchRequest SteelBatch(ViewDimensionContext context, params string[] keys) => new() {
+        ViewId = 7, ContextId = context.ContextId, RuleSet = "steel",
+        Chains = keys.Select(key => new BatchDimensionChain { Preview = key }).ToList()
     };
 
     private static ViewBoltGeometrySnapshot SnapshotOf(params BoltGroupGeometry[] groups) =>

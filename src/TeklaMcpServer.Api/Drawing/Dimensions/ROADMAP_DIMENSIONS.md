@@ -72,7 +72,6 @@ Grouping exists to support:
 - clustering
 - reduction
 - spacing analysis
-- combine-candidate detection
 - arrangement/orchestration
 
 Grouping must not imply:
@@ -179,7 +178,6 @@ This layer should continue to grow around:
 - `DimensionViewPlacementInfo`
 - source association and point-to-object mapping
 - `DimensionGeometryContext`
-- `LayoutPolicy`
 
 The context layer exists so future layout decisions are explainable instead of
 hard-coded special cases.
@@ -260,9 +258,6 @@ The current baseline already includes:
 - geometry-first grouping and conservative reduction
 - line-first `get_drawing_dimensions`
 - arrangement planning and `Distance`-based runtime apply
-- controlled `combine_dimensions`
-- rollback/failure reporting for combine
-- local post-combine arrange handoff
 - bounded stable reread after mutate
 - `DimensionContext`
 - `DrawingViewContext`
@@ -271,7 +266,6 @@ The current baseline already includes:
 - source association and point-to-object mapping
 - explicit typed source identity via `DimensionSourceReference`
 - no remaining flat source-id semantics in domain/context layers
-- debug-first `LayoutPolicy`
 - deterministic layout-policy evaluation through `DimensionDecisionContext`
 - deterministic orchestration/debug paths using `DimensionDecisionContext`
 - arrangement planning using `DimensionDecisionContext` for view-scale-aware gap translation
@@ -516,7 +510,6 @@ The following are intentionally not part of the current baseline.
 - exposing all debug/orchestration surfaces as public MCP tools right now
 - letting AI bypass the deterministic baseline and operate on raw Tekla DTOs
 - re-centering the module around DTOs, bounds or orientation summaries
-- transactional unification of combine commit and arrange handoff in the current phase
 
 ## Tekla API Limitation: AngleAtVertex Movement
 

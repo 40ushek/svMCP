@@ -3,17 +3,9 @@ using TeklaMcpServer.Api.Drawing.ViewLayout;
 
 namespace TeklaMcpServer.Api.Drawing;
 
-internal enum DrawingLayoutCandidateSource
-{
-    Runtime,
-    Planned
-}
-
 internal sealed class DrawingLayoutCandidate
 {
     public string Name { get; set; } = string.Empty;
-
-    public DrawingLayoutCandidateSource Source { get; set; }
 
     public DrawingInfo Drawing { get; set; } = new();
 
@@ -107,14 +99,6 @@ internal sealed class DrawingLayoutCandidateView
 
     public double Height { get; set; }
 
-    public double? BBoxMinX { get; set; }
-
-    public double? BBoxMinY { get; set; }
-
-    public double? BBoxMaxX { get; set; }
-
-    public double? BBoxMaxY { get; set; }
-
     public ReservedRect? LayoutRect { get; set; }
 
     public string PreferredPlacementSide { get; set; } = string.Empty;
@@ -141,9 +125,9 @@ internal sealed class DrawingLayoutCandidateView
             Scale = Scale,
             Width = Width,
             Height = Height,
-            BBoxMinX = LayoutRect?.MinX ?? BBoxMinX,
-            BBoxMinY = LayoutRect?.MinY ?? BBoxMinY,
-            BBoxMaxX = LayoutRect?.MaxX ?? BBoxMaxX,
-            BBoxMaxY = LayoutRect?.MaxY ?? BBoxMaxY
+            BBoxMinX = LayoutRect?.MinX,
+            BBoxMinY = LayoutRect?.MinY,
+            BBoxMaxX = LayoutRect?.MaxX,
+            BBoxMaxY = LayoutRect?.MaxY
         };
 }

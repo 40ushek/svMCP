@@ -166,7 +166,6 @@ public static partial class ModelTools
             "move_dimension" or "move_angle_dimension" => $"dimensionId={Arg(0)} delta={Arg(1)}",
             "add_dimension_points" or "recreate_dimension" => $"dimensionId={Arg(0)} direction={Arg(2)}",
             "arrange_dimensions" => $"{View()} targetGap={Arg(1)}",
-            "combine_dimensions" => $"{View()} previewOnly={Arg(2)}",
             "get_dimension_chain_coverage" => $"viewId={Arg(0)} dimensionId={Arg(1)}",
             "get_angle_dimension_debug" or "draw_angle_dimension_debug_geometry" =>
                 $"{View()} dimensionId={(string.IsNullOrWhiteSpace(Arg(1)) ? "all" : Arg(1))}",

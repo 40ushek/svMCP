@@ -118,13 +118,7 @@ public sealed class DimensionDrawingTextBoxMapperShorteningTests
             ViewPositionY = centerY - 5,
             ViewWidth = 10,
             ViewHeight = 10,
-            Polygon = new List<double[]>
-            {
-                new[] { centerX - 5, centerY - 5 },
-                new[] { centerX + 5, centerY - 5 },
-                new[] { centerX + 5, centerY + 5 },
-                new[] { centerX - 5, centerY + 5 }
-            }
+            Polygon = Rectangle(centerX - 5, centerY - 5, centerX + 5, centerY + 5)
         };
     }
 }
