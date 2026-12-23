@@ -428,6 +428,15 @@ public sealed class DimensionGroupArrangementPlannerTests
         return group;
     }
 
+    [Fact]
+    public void BuildPlan_ForStack_KeepsTouchingDimensionsOnOneLine()
+    {
+        var stack = Assert.Single(DimensionGroupSpacingAnalyzer.BuildStacks([
+            CreateReferenceLineGroup(1, "horizontal", 1, (1, 0), 100, 0, 1000, 100, 100),
+            CreateReferenceLineGroup(2, "horizontal", 1, (1, 0), 100, 1000, 2000, 100, 100)]));
+        Assert.False(DimensionGroupArrangementPlanner.BuildPlan(stack, 80).HasChanges);
+    }
+
     private static DimensionGroup CreateReferenceLineGroup(
         int dimensionId,
         string orientation,

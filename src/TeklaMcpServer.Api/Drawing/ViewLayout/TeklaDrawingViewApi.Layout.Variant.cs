@@ -173,7 +173,7 @@ public sealed partial class TeklaDrawingViewApi
         var finalCommitMs = allowTeklaMutation && detailScalesChanged ? commitSw.ElapsedMilliseconds : 0L;
 
         var postProjectionViews = allowTeklaMutation
-            ? EnumerateViews(drawing).ToList()
+            ? DrawingViewLookup.Enumerate(drawing).ToList()
             : ctx.CurrentViews;
         workspace.SetRuntimeViews(postProjectionViews);
 
@@ -217,7 +217,7 @@ public sealed partial class TeklaDrawingViewApi
             reserved, allowTeklaMutation);
         PerfTrace.Write("api-view", "layout_stage", 0, $"stage=center-group result=done arranged={arranged.Count}");
 
-        var finalViews = allowTeklaMutation ? EnumerateViews(drawing).ToList() : postProjectionViews;
+        var finalViews = allowTeklaMutation ? DrawingViewLookup.Enumerate(drawing).ToList() : postProjectionViews;
         workspace.SetRuntimeViews(finalViews);
 
         // ── Free-view reposition (incl. anchor-driven details/sections) ───────
@@ -231,7 +231,7 @@ public sealed partial class TeklaDrawingViewApi
             selectedLayoutGap, reserved);
         PerfTrace.Write("api-view", "layout_stage", 0, $"stage=free-view-reposition result=done arranged={arranged.Count}");
 
-        finalViews = allowTeklaMutation ? EnumerateViews(drawing).ToList() : finalViews;
+        finalViews = allowTeklaMutation ? DrawingViewLookup.Enumerate(drawing).ToList() : finalViews;
         workspace.SetRuntimeViews(finalViews);
 
         // ── Build candidates ──────────────────────────────────────────────────
@@ -342,7 +342,7 @@ public sealed partial class TeklaDrawingViewApi
 
         var result = RunDefaultLayoutVariant(derivedCtx);
 
-        // free-view reposition inside RunDefaultLayoutVariant uses EnumerateViews(drawing)
+        // free-view reposition inside RunDefaultLayoutVariant uses DrawingViewLookup.Enumerate(drawing)
         // which still contains the 3D view — remove any entry it may have added so the
         // explicit cornerView below is the only one with this id.
         result.Arranged.RemoveAll(v => v.Id == id);

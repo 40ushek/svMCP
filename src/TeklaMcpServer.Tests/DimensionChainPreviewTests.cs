@@ -599,6 +599,15 @@ public sealed class DimensionChainPreviewTests
         Assert.False(answer.TryGetProperty("unlocatedYModelIds", out _));
     }
 
+    [Fact]
+    public void ATaperedPlateOnAFlangeIsLocatedByItsWideBaseInASection()
+    {
+        // Only its far edge (-20..20) is above the middle of the whole assembly.
+        var context = Bare("SectionView", null, Poly(10, (-80, -100), (80, -100), (80, 100), (-80, 100)),
+            Poly(11, (-60, 100), (60, 100), (20, 900), (-20, 900)));
+        Assert.Equal(new[] { 20d, 120, 20 }, SectionSegments(context, "Top-location"));
+    }
+
     [Theory]
     // A plate reaching far right past the top flange: the right side is not built, the plate is
     // read on the left by both faces, the one inside the profile included.
@@ -698,6 +707,34 @@ public sealed class DimensionChainPreviewTests
         return new ViewDimensionContext(7, scale, new StructuralOutline(outline, included, [], [], [], [], parts.Keys.ToArray()),
             [], new { drawingGuid = "test" }, new { viewType }, bolts);
     }
+
+    [Fact]
+    public void ATaperedGussetIsLocatedByItsWideBase()
+    {
+        var context = Context(170, extraPolygons: [(16, [(400d, 76d), (600d, 76d), (550d, 900d), (450d, 900d)])]);
+        var chain = DimensionChainPreview.Build(context.SteelCatalogForTests(), DimensionChainSide.Top, [10], 3, faceOnPartIds: [16])[0];
+        // 400 and 600 are the base on the beam, 450 and 550 the far edge.
+        var points = context.ResolvePointIds(chain.PointIds, "horizontal", usePanelReference: false);
+        Assert.Equal(new[] { -20d, 400, 450, 550, 600, 1010 },
+            Enumerable.Range(0, points.Length / 3).Select(i => Math.Round(points[3 * i], 6)));
+    }
+
+    [Fact]
+    public void AGussetPastTheEndPlateGetsTheOverallAcrossTheMainPart()
+    {
+        Assert.Equal(new[] { 1070d }, Numbers(PreviewChain(Context(170, farGusset: true), "Left-overall")));
+        var covered = PreviewChain(Context(170), "Left-overall");
+        Assert.True(covered.GetProperty("incomplete").GetBoolean());
+        Assert.Contains("already spans", covered.GetProperty("note").GetString());
+    }
+
+    private static JsonElement PreviewChain(ViewDimensionContext context, string key) =>
+        context.Query("chain", ruleSet: "steel").GetProperty("chainPreview").EnumerateArray()
+            .SelectMany(row => row.GetProperty("chains").EnumerateArray())
+            .Single(chain => chain.GetProperty("key").GetString() == key);
+
+    private static double[] Numbers(JsonElement chain) =>
+        chain.GetProperty("segments").EnumerateArray().Select(value => value.GetDouble()).ToArray();
 
     internal static ViewDimensionContext Context(double rightHalfHeight, string viewType = "BackView",
         bool secondMain = false, bool closeRib = false, bool unclassified = false, bool unread = false,

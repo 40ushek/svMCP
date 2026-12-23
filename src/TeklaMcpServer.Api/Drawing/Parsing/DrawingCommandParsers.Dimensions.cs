@@ -297,6 +297,9 @@ public static partial class DrawingCommandParsers
         var dimensionIds = ParseIntList(dimensionIdsRaw);
         if (!string.IsNullOrWhiteSpace(dimensionIdsRaw) && dimensionIds.Count == 0)
             return CommandParseResult<CombineDimensionsRequest>.Fail("dimensionIds must be a comma-separated list of integers");
+        // Dropped later, such an id would leave an empty filter, and every candidate would be combined.
+        if (dimensionIds.Any(id => id <= 0))
+            return CommandParseResult<CombineDimensionsRequest>.Fail("dimensionIds must be positive");
 
         var previewOnly = false;
         if (args.Length > 3 && !string.IsNullOrWhiteSpace(args[3]) &&

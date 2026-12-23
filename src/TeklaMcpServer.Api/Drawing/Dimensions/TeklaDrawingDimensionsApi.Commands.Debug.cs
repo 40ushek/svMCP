@@ -46,7 +46,7 @@ public sealed partial class TeklaDrawingDimensionsApi
             DrawingObjectEnumerator dimObjects;
             if (viewId.HasValue)
             {
-                var view = DrawingViewLookup.Enumerate(activeDrawing).FirstOrDefault(v => v.GetIdentifier().ID == viewId.Value)
+                var view = DrawingViewLookup.Find(activeDrawing, viewId.Value)
                     ?? throw new ViewNotFoundException(viewId.Value);
                 dimObjects = view.GetAllObjects(typeof(StraightDimensionSet));
             }
@@ -144,7 +144,7 @@ public sealed partial class TeklaDrawingDimensionsApi
             DrawingObjectEnumerator dimObjects;
             if (viewId.HasValue)
             {
-                var view = DrawingViewLookup.Enumerate(activeDrawing).FirstOrDefault(v => v.GetIdentifier().ID == viewId.Value)
+                var view = DrawingViewLookup.Find(activeDrawing, viewId.Value)
                     ?? throw new ViewNotFoundException(viewId.Value);
                 dimObjects = view.GetAllObjects(typeof(StraightDimensionSet));
             }
@@ -185,7 +185,7 @@ public sealed partial class TeklaDrawingDimensionsApi
                     var viewScale = 1.0;
                     if (segment.GetView() is Tekla.Structures.Drawing.View ownerView)
                     {
-                        viewScale = TryGetViewScale(ownerView);
+                        viewScale = DrawingViewLookup.ScaleOf(ownerView);
                         expectedText = TryGetMeasuredValueText(segment, dimSet, ownerView) ?? string.Empty;
                     }
 
@@ -252,7 +252,7 @@ public sealed partial class TeklaDrawingDimensionsApi
 
             Tekla.Structures.Drawing.View? targetView = null;
             if (viewId.HasValue)
-                targetView = DrawingViewLookup.Enumerate(activeDrawing).FirstOrDefault(v => v.GetIdentifier().ID == viewId.Value)
+                targetView = DrawingViewLookup.Find(activeDrawing, viewId.Value)
                     ?? throw new ViewNotFoundException(viewId.Value);
 
             // StraightDimensionSet
@@ -278,7 +278,7 @@ public sealed partial class TeklaDrawingDimensionsApi
                         presentationConnection,
                         currentDimensionId,
                         $"straightDimensionSet={currentDimensionId}",
-                        TryGetViewScale(straightDrawingView),
+                        DrawingViewLookup.ScaleOf(straightDrawingView),
                         presentationDiagnostics);
 
                     foreach (var segment in segments)
@@ -288,7 +288,7 @@ public sealed partial class TeklaDrawingDimensionsApi
                             presentationConnection,
                             segmentId,
                             $"straightSegment={segmentId}, parentSet={currentDimensionId}",
-                            TryGetViewScale(straightDrawingView),
+                            DrawingViewLookup.ScaleOf(straightDrawingView),
                             presentationDiagnostics);
                     }
                 }
@@ -702,7 +702,7 @@ public sealed partial class TeklaDrawingDimensionsApi
             if (dim.GetView() is not Tekla.Structures.Drawing.View view)
                 return;
 
-            presentationDiagnostics.Add($"dim={dim.GetIdentifier().ID}: view.Origin=({view.Origin.X:0.###},{view.Origin.Y:0.###}), view.Scale={TryGetViewScale(view)}");
+            presentationDiagnostics.Add($"dim={dim.GetIdentifier().ID}: view.Origin=({view.Origin.X:0.###},{view.Origin.Y:0.###}), view.Scale={DrawingViewLookup.ScaleOf(view)}");
             var shapes = CreateAngleDimensionPresentationShapes(dim, view);
             if (shapes.Count == 0)
                 shapes = DimensionAngleDebugOverlayBuilder.CreateShapes(dim, view);
@@ -734,7 +734,7 @@ public sealed partial class TeklaDrawingDimensionsApi
                 var primitiveTypes = segment.Primitives == null ? "" : string.Join(",", System.Linq.Enumerable.Select(segment.Primitives, p => p?.GetType().Name ?? "null"));
                 presentationDiagnostics.Add($"dim={dim.GetIdentifier().ID}: segment.Primitives.Count={primitiveCount}, types=[{primitiveTypes}]");
                 if (segment.Primitives != null)
-                    CollectPrimitivesDiagnostics(segment.Primitives, presentationDiagnostics, depth: 0, scale: TryGetViewScale(view));
+                    CollectPrimitivesDiagnostics(segment.Primitives, presentationDiagnostics, depth: 0, scale: DrawingViewLookup.ScaleOf(view));
                 var shapes = DimensionAngleDebugOverlayBuilder.CreatePresentationShapes(dim, view, segment);
                 presentationDiagnostics.Add($"dim={dim.GetIdentifier().ID}: presentation shapes={shapes.Count}");
                 return shapes;

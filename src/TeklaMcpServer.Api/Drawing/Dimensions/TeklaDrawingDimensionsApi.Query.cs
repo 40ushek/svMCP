@@ -62,7 +62,7 @@ public sealed partial class TeklaDrawingDimensionsApi
     {
         if (viewId.HasValue)
         {
-            var view = DrawingViewLookup.Enumerate(activeDrawing).FirstOrDefault(v => v.GetIdentifier().ID == viewId.Value)
+            var view = DrawingViewLookup.Find(activeDrawing, viewId.Value)
                 ?? throw new ViewNotFoundException(viewId.Value);
             return view.GetAllObjects(typeof(StraightDimensionSet));
         }
@@ -70,26 +70,11 @@ public sealed partial class TeklaDrawingDimensionsApi
         return activeDrawing.GetSheet().GetAllObjects(typeof(StraightDimensionSet));
     }
 
-    internal List<DimensionGroup> GetDimensionGroups(int? viewId)
-        => DimensionGroupFactory.BuildGroups(GetDimensionSnapshots(viewId));
-
     internal DimensionReductionDebugResult GetDimensionGroupReductionDebug(int? viewId)
     {
         var debug = DimensionGroupFactory.BuildGroupsWithReductionDebug(GetDimensionSnapshots(viewId));
         AttachDimensionContexts(debug, viewId);
         return debug;
-    }
-
-    internal DimensionOrchestrationDebugResult GetDimensionOrchestrationDebug(int? viewId)
-    {
-        var debug = GetDimensionGroupReductionDebug(viewId);
-        return new DimensionOrchestrationEngine().BuildDebug(debug, viewId);
-    }
-
-    internal DimensionActionPlanResult GetDimensionActionPlan(int? viewId)
-    {
-        var debug = GetDimensionGroupReductionDebug(viewId);
-        return new DimensionOrchestrationEngine().BuildPlan(debug, viewId);
     }
 
     public GetDimensionsResult GetDimensions(int? viewId) => GetDimensions(viewId, includeTextBounds: true);
@@ -110,12 +95,7 @@ public sealed partial class TeklaDrawingDimensionsApi
         var snapshots = GetDimensionSnapshots(viewId, includeTextBounds);
         // A plain read reports every dimension: reduction hid a created overall behind a chain
         // with the same extent, so the batch read-back declared it merged.
-        var groups = DimensionGroupFactory.BuildGroups(snapshots, reductionPolicy: new DimensionReductionPolicy
-        {
-            EnableEquivalentSimpleReduction = false,
-            EnableCoverageReduction = false,
-            EnableRepresentativeSelection = false
-        });
+        var groups = DimensionGroupFactory.BuildGroups(snapshots, reductionPolicy: DimensionReductionPolicy.None);
         var result = BuildGetDimensionsResult(snapshots.Count, groups);
         result.TextBoundsPolicy = includeTextBounds ? "runtimeOnly; missing bounds are unavailable" : "notRequested";
         return result;
@@ -134,7 +114,8 @@ public sealed partial class TeklaDrawingDimensionsApi
             List<DimensionItem> items;
             using (trace.Stage("group_items", $"snapshotCount={snapshots.Count}"))
             {
-                items = DimensionGroupFactory.BuildGroups(snapshots)
+                // Every dimension, as GetDimensions reads them: reduction hid an overall beside a chain.
+                items = DimensionGroupFactory.BuildGroups(snapshots, reductionPolicy: DimensionReductionPolicy.None)
                 .SelectMany(static group => group.DimensionList)
                 .Distinct()
                 .OrderBy(static item => item.DimensionId)
@@ -573,7 +554,7 @@ public sealed partial class TeklaDrawingDimensionsApi
         while (relatedObjects.MoveNext())
         {
             var relatedObject = relatedObjects.Current;
-            var sourceKind = ResolveRelatedObjectSourceKind(relatedObject);
+            var sourceKind = DimensionRelatedObjectHelper.ResolveSourceKind(relatedObject, TrySelectRelatedModelObject);
             if (sourceKind == DimensionSourceKind.Part)
                 hasPart = true;
             else if (sourceKind == DimensionSourceKind.Grid)
@@ -617,36 +598,6 @@ public sealed partial class TeklaDrawingDimensionsApi
             ModelId = modelId
         };
         return true;
-    }
-
-    private DimensionSourceKind ResolveRelatedObjectSourceKind(object? relatedObject)
-    {
-        if (relatedObject == null)
-            return DimensionSourceKind.Unknown;
-
-        if (relatedObject is GridLine)
-            return DimensionSourceKind.Grid;
-
-        if (relatedObject is Tekla.Structures.Drawing.Part)
-            return DimensionSourceKind.Part;
-
-        if (relatedObject is Tekla.Structures.Drawing.ModelObject drawingModelObject)
-        {
-            var modelObject = TrySelectRelatedModelObject(drawingModelObject);
-            if (modelObject is Tekla.Structures.Model.Part)
-                return DimensionSourceKind.Part;
-
-            if (modelObject != null && modelObject.GetType().Name.IndexOf("Grid", System.StringComparison.OrdinalIgnoreCase) >= 0)
-                return DimensionSourceKind.Grid;
-        }
-
-        var typeName = relatedObject.GetType().Name;
-        if (typeName.IndexOf("Grid", System.StringComparison.OrdinalIgnoreCase) >= 0)
-            return DimensionSourceKind.Grid;
-        if (typeName.IndexOf("Part", System.StringComparison.OrdinalIgnoreCase) >= 0)
-            return DimensionSourceKind.Part;
-
-        return DimensionSourceKind.Unknown;
     }
 
     private Tekla.Structures.Model.ModelObject? TrySelectRelatedModelObject(Tekla.Structures.Drawing.ModelObject drawingModelObject)

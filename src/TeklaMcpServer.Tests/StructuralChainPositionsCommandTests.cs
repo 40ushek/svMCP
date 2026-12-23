@@ -25,13 +25,12 @@ public sealed class StructuralChainPositionsCommandTests
         Path.Combine(BridgeTestHelpers.FindRepoRoot(), "src", "TeklaBridge", "Commands", "DrawingCommandHandler.Geometry.cs"));
 
     [Fact]
-    public void OuterCommandGroupSwitchRoutesToGeometryCommands()
+    public void DispatcherAsksTheGeometrySection()
     {
         var path = Path.Combine(BridgeTestHelpers.FindRepoRoot(), "src", "TeklaBridge", "Commands", "DrawingCommandHandler.cs");
         var text = File.ReadAllText(path);
 
-        Assert.Contains($"case \"{Command}\":", text);
-        Assert.Contains("return TryHandleGeometryCommands(command, args);", text);
+        Assert.Contains("|| TryHandleGeometryCommands(command, args)", text);
     }
 
     [Fact]

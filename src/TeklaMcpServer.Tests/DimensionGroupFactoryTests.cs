@@ -573,6 +573,10 @@ public sealed class DimensionGroupFactoryTests
         overall.Segments[0].LeadLineMain = new DrawingLineInfo { StartX = 0, StartY = 0, EndX = 0, EndY = -1440 };
         overall.Segments[0].LeadLineSecond = new DrawingLineInfo { StartX = 220, StartY = 0, EndX = 220, EndY = -1440 };
 
+        // A plain read (dimensions, contexts) asks for no reduction and keeps the overall.
+        Assert.Equal(new[] { 1, 2 }, DimensionGroupFactory.BuildGroups([chain, overall], reductionPolicy: DimensionReductionPolicy.None)
+            .SelectMany(group => group.DimensionList).Select(item => item.DimensionId).Distinct().OrderBy(id => id));
+
         var groups = DimensionGroupFactory.BuildGroups([chain, overall]);
 
         var group = Assert.Single(groups);

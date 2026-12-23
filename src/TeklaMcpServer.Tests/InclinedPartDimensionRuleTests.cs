@@ -182,6 +182,39 @@ public sealed class InclinedPartDimensionRuleTests
         }));
     }
 
+    [Fact]
+    public void ARepeatedBatchRetainsTheInclinedChainAndTheCheckFindsIt()
+    {
+        var context = Context();
+        var sheet = new GetDimensionsResult();
+        var writes = 0;
+        var provider = new ViewDimensionContextProvider(() => "drawing-a", (_, _) => context, () => { },
+            (request, distance) => {
+                writes++;
+                sheet.Groups.Add(new DimensionGroupInfo { ViewId = 7, DimensionType = "Free",
+                    Direction = new DrawingVectorInfo { X = -Up.Y, Y = Up.X },
+                    Items = [new DimensionItemInfo { Id = 101, Distance = distance, TeklaDimensionType = "Relative",
+                        PointList = Enumerable.Range(0, request.Points.Length / 3).Select(i => new DrawingPointInfo {
+                            X = request.Points[3 * i], Y = request.Points[3 * i + 1], Order = i }).ToList() }] });
+                return new() { Created = true, DimensionId = 101 };
+            },
+            readDimensions: _ => sheet, validateAttributes: _ => { });
+        provider.Get(7);
+        CreateDimensionsBatchRequest Batch() => new() {
+            PreviewPlanId = context.Query("chain").GetProperty("previewPlanId").GetString(),
+            ViewId = 7, ContextId = context.ContextId, RuleSet = "steel", Chains = [new BatchDimensionChain { Preview = "Inclined-11" }]
+        };
+        Assert.DoesNotContain(provider.CheckView(7).Missing, item => item.Key == "Inclined-11");
+        provider.CreateBatch(Batch());
+        Assert.DoesNotContain(provider.CheckView(7).Open, item => item.Key == "Inclined-11");
+        var again = Assert.Single(provider.CreateBatch(Batch()).Chains);
+        Assert.Equal(("retained", (int?)101, 1), (again.Status, again.DimensionId, writes));
+        // A horizontal dimension over the same points is another one.
+        sheet.Groups[0].DimensionType = "Horizontal";
+        provider.CreateBatch(Batch());
+        Assert.Equal(2, writes);
+    }
+
     private static IReadOnlyList<DimensionRuleResult> Calculate((double, double)[] plate, (double, double)[]? column = null)
     {
         var contours = new Dictionary<int, IReadOnlyList<(double X, double Y)>> {

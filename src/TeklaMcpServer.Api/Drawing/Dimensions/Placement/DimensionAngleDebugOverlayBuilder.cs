@@ -16,8 +16,8 @@ internal static class DimensionAngleDebugOverlayBuilder
         var viewId = view.GetIdentifier().ID;
         var origin = dimension.Origin;
 
-        if (!TryNormalize(dimension.Point1.X - origin.X, dimension.Point1.Y - origin.Y, out var first)
-            || !TryNormalize(dimension.Point2.X - origin.X, dimension.Point2.Y - origin.Y, out var second))
+        if (!DimensionAngleTextPolygonHelper.TryNormalize(dimension.Point1.X - origin.X, dimension.Point1.Y - origin.Y, out var first)
+            || !DimensionAngleTextPolygonHelper.TryNormalize(dimension.Point2.X - origin.X, dimension.Point2.Y - origin.Y, out var second))
         {
             return shapes;
         }
@@ -31,7 +31,7 @@ internal static class DimensionAngleDebugOverlayBuilder
         var bisector = ResolveBisector(first, second);
         AddLine(shapes, viewId, origin, bisector, rayLength, "Cyan", "DashDot");
 
-        var scale = TryGetViewScale(view);
+        var scale = DrawingViewLookup.ScaleOf(view);
         AddRadiusCandidate(shapes, viewId, origin, first, second, bisector, dimension.Distance, "distance", "Red");
         AddRadiusCandidate(shapes, viewId, origin, first, second, bisector, dimension.Distance * scale, "distance*scale", "Blue");
         if (scale > Epsilon)
@@ -45,7 +45,7 @@ internal static class DimensionAngleDebugOverlayBuilder
         var shapes = new List<DrawingDebugShape>();
         // Presentation coords are in paper space. To draw in view space:
         // view_coord = paper_coord * viewScale  (since paper = view / scale, and origin cancels out)
-        var scale = TryGetViewScale(view);
+        var scale = DrawingViewLookup.ScaleOf(view);
         var viewId = view.GetIdentifier().ID;
         foreach (var primitive in segment.Primitives)
             AddPresentationPrimitiveShapes(shapes, viewId, primitive, scale);
@@ -212,7 +212,7 @@ internal static class DimensionAngleDebugOverlayBuilder
 
     private static (double X, double Y) ResolveBisector((double X, double Y) first, (double X, double Y) second)
     {
-        if (TryNormalize(first.X + second.X, first.Y + second.Y, out var bisector))
+        if (DimensionAngleTextPolygonHelper.TryNormalize(first.X + second.X, first.Y + second.Y, out var bisector))
             return bisector;
 
         var perpendicular = (-first.Y, first.X);
@@ -225,31 +225,6 @@ internal static class DimensionAngleDebugOverlayBuilder
     private static double GetRayLength(double firstLength, double secondLength)
     {
         return System.Math.Max(System.Math.Max(firstLength, secondLength), 50.0);
-    }
-
-    private static bool TryNormalize(double x, double y, out (double X, double Y) normalized)
-    {
-        var length = Length(x, y);
-        if (length <= Epsilon)
-        {
-            normalized = default;
-            return false;
-        }
-
-        normalized = (x / length, y / length);
-        return true;
-    }
-
-    private static double TryGetViewScale(Tekla.Structures.Drawing.View view)
-    {
-        try
-        {
-            return view.Attributes?.Scale > Epsilon ? view.Attributes.Scale : 1.0;
-        }
-        catch
-        {
-            return 1.0;
-        }
     }
 
     private static double Length(double x, double y) => System.Math.Sqrt((x * x) + (y * y));

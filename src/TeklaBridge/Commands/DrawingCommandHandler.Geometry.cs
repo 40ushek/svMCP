@@ -601,7 +601,7 @@ internal sealed partial class DrawingCommandHandler
     private SourceIdentity ReadSourceIdentity(int viewId)
     {
         var activeDrawing = new DrawingHandler().GetActiveDrawing();
-        var view = FindView(activeDrawing, viewId);
+        var view = activeDrawing == null ? null : DrawingViewLookup.Find(activeDrawing, viewId);
         var drawing = view?.GetDrawing() ?? activeDrawing;
 
         var identity = new SourceIdentity { FromActiveSheetOnly = view == null };
@@ -716,25 +716,6 @@ internal sealed partial class DrawingCommandHandler
     {
         public int ModelId { get; } = modelId;
         public string Guid { get; } = guid;
-    }
-
-    private static Tekla.Structures.Drawing.View? FindView(
-        Tekla.Structures.Drawing.Drawing? drawing, int viewId)
-    {
-        if (drawing == null)
-            return null;
-
-        var views = drawing.GetSheet().GetViews();
-        while (views.MoveNext())
-        {
-            if (views.Current is Tekla.Structures.Drawing.View candidate
-                && candidate.GetIdentifier().ID == viewId)
-            {
-                return candidate;
-            }
-        }
-
-        return null;
     }
 
     /// <summary>
@@ -1769,5 +1750,4 @@ internal sealed partial class DrawingCommandHandler
         public double MaxY { get; set; }
         public List<double[]> Corners { get; set; } = [];
     }
-
 }

@@ -343,14 +343,8 @@ public sealed partial class TeklaDrawingDimensionsApi
 
     private List<DimensionGroup> GetArrangeGroups(int? viewId, DimensionContextTrace? trace = null)
     {
-        var noReductionPolicy = new DimensionReductionPolicy
-        {
-            EnableCoverageReduction = false,
-            EnableEquivalentSimpleReduction = false,
-            EnableRepresentativeSelection = false
-        };
         var snapshots = trace != null ? GetDimensionSnapshots(viewId, trace) : GetDimensionSnapshots(viewId);
-        return DimensionGroupFactory.BuildGroups(snapshots, reductionPolicy: noReductionPolicy);
+        return DimensionGroupFactory.BuildGroups(snapshots, reductionPolicy: DimensionReductionPolicy.None);
     }
 
     private List<DimensionGroup> GetArrangeGroupsDeduped(int? viewId, DimensionContextTrace? trace = null)
@@ -503,19 +497,7 @@ public sealed partial class TeklaDrawingDimensionsApi
         try
         {
             var targetsTimer = Stopwatch.StartNew();
-            var targets = new Dictionary<int, StraightDimensionSet>();
-            var allDims = activeDrawing.GetSheet().GetAllObjects(typeof(StraightDimensionSet));
-            while (allDims.MoveNext())
-            {
-                if (allDims.Current is not StraightDimensionSet ds)
-                    continue;
-
-                var id = ds.GetIdentifier().ID;
-                if (!deltas.ContainsKey(id))
-                    continue;
-
-                targets[id] = ds;
-            }
+            var targets = FindDimensionSetsById(activeDrawing, deltas.Keys.ToList());
 
             trace?.Event(
                 "target_scan",

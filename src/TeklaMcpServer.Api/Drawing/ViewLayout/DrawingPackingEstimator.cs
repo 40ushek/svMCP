@@ -103,22 +103,6 @@ internal static class DrawingPackingEstimator
         return result;
     }
 
-    public static bool FitsMaxRects(IReadOnlyList<(double w, double h)> frames, double availableWidth, double availableHeight, double gap, MaxRectsHeuristic heuristic)
-    {
-        if (availableWidth <= 0 || availableHeight <= 0)
-            return false;
-
-        // Inflate items by gap and expand bin by the same gap so outer edges do not lose usable area.
-        var packer = new MaxRectsBinPacker(availableWidth + gap, availableHeight + gap, allowRotation: false);
-        foreach (var (w, h) in frames.OrderByDescending(f => f.w * f.h))
-        {
-            if (!packer.TryInsert(w + gap, h + gap, heuristic, out _))
-                return false;
-        }
-
-        return true;
-    }
-
     private static bool FitsMaxRectsOrdered(
         IReadOnlyList<(double w, double h)> frames,
         double availableWidth,

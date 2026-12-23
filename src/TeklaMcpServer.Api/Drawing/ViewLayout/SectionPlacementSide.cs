@@ -81,12 +81,12 @@ internal sealed class SectionPlacementSideResolver
 
     internal static SectionPlacementSide ResolveFromCoordinateSystems(CoordinateSystem reference, CoordinateSystem view)
     {
-        var viewZ = Normalize(TryCross(view.AxisX, view.AxisY));
+        var viewZ = ViewAxes.Normalize(ViewAxes.Cross(view.AxisX, view.AxisY));
         if (viewZ == null)
             return SectionPlacementSide.Unknown;
 
-        var referenceX = Normalize(reference.AxisX);
-        var referenceY = Normalize(reference.AxisY);
+        var referenceX = ViewAxes.Normalize(reference.AxisX);
+        var referenceY = ViewAxes.Normalize(reference.AxisY);
         if (referenceX == null || referenceY == null)
             return SectionPlacementSide.Unknown;
 
@@ -98,7 +98,7 @@ internal sealed class SectionPlacementSideResolver
         if (Math.Abs(alignedWithReferenceY) >= AxisAlignmentThreshold)
             return alignedWithReferenceY >= 0 ? SectionPlacementSide.Top : SectionPlacementSide.Bottom;
 
-        var referenceZ = Normalize(TryCross(reference.AxisX, reference.AxisY));
+        var referenceZ = ViewAxes.Normalize(ViewAxes.Cross(reference.AxisX, reference.AxisY));
         if (referenceZ == null)
             return SectionPlacementSide.Unknown;
 
@@ -293,26 +293,4 @@ internal sealed class SectionPlacementSideResolver
 
         return false;
     }
-
-    private static Vector? TryCross(Vector? axisX, Vector? axisY)
-    {
-        if (axisX == null || axisY == null)
-            return null;
-
-        var cross = axisX.Cross(axisY);
-        return cross;
-    }
-
-    private static Vector? Normalize(Vector? vector)
-    {
-        if (vector == null)
-            return null;
-
-        var lengthSquared = (vector.X * vector.X) + (vector.Y * vector.Y) + (vector.Z * vector.Z);
-        if (lengthSquared <= 1e-12)
-            return null;
-
-        return vector.GetNormal();
-    }
 }
-

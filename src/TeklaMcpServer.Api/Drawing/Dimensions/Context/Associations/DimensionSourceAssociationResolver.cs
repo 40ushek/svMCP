@@ -171,7 +171,7 @@ internal sealed class DimensionSourceAssociationResolver
             {
                 Owner = owner,
                 Type = current?.GetType().Name ?? string.Empty,
-                SourceKind = ResolveRelatedObjectSourceKind(current).ToString()
+                SourceKind = DimensionRelatedObjectHelper.ResolveSourceKind(current, TrySelectRelatedModelObject).ToString()
             };
 
             if (DimensionRelatedObjectHelper.TryGetRelatedObjectId(current, out var sourceObjectId))
@@ -370,36 +370,6 @@ internal sealed class DimensionSourceAssociationResolver
             PopulateCandidateGeometry(candidate, viewId);
             result.Candidates.Add(candidate);
         }
-    }
-
-    private DimensionSourceKind ResolveRelatedObjectSourceKind(object? relatedObject)
-    {
-        if (relatedObject == null)
-            return DimensionSourceKind.Unknown;
-
-        if (relatedObject is GridLine)
-            return DimensionSourceKind.Grid;
-
-        if (relatedObject is Tekla.Structures.Drawing.Part)
-            return DimensionSourceKind.Part;
-
-        if (relatedObject is Tekla.Structures.Drawing.ModelObject drawingModelObject)
-        {
-            var modelObject = TrySelectRelatedModelObject(drawingModelObject);
-            if (modelObject is Tekla.Structures.Model.Part)
-                return DimensionSourceKind.Part;
-
-            if (modelObject != null && modelObject.GetType().Name.IndexOf("Grid", System.StringComparison.OrdinalIgnoreCase) >= 0)
-                return DimensionSourceKind.Grid;
-        }
-
-        var typeName = relatedObject.GetType().Name;
-        if (typeName.IndexOf("Grid", System.StringComparison.OrdinalIgnoreCase) >= 0)
-            return DimensionSourceKind.Grid;
-        if (typeName.IndexOf("Part", System.StringComparison.OrdinalIgnoreCase) >= 0)
-            return DimensionSourceKind.Part;
-
-        return DimensionSourceKind.Unknown;
     }
 
     private Tekla.Structures.Model.ModelObject? TrySelectRelatedModelObject(Tekla.Structures.Drawing.ModelObject drawingModelObject)

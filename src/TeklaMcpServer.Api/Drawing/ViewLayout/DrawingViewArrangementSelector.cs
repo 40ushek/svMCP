@@ -20,7 +20,6 @@ public sealed class DrawingViewArrangementSelector
     {
         return new DrawingViewArrangementSelector(new IDrawingViewArrangeStrategy[]
         {
-            new BaseProjectedDrawingArrangeStrategy(),
             new GaDrawingMaxRectsArrangeStrategy(),
             new ShelfPackingDrawingArrangeStrategy()
         });

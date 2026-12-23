@@ -103,22 +103,6 @@ internal static class DrawingLayoutCandidateBuilder
         };
     }
 
-    public static DrawingLayoutCandidate FromPlannedLayout(
-        string name,
-        DrawingLayoutWorkspace workspace,
-        IReadOnlyList<View> views,
-        IReadOnlyList<ArrangedView> arranged)
-    {
-        var candidate = DrawingLayoutCandidateFactory.FromPlannedViews(
-            name,
-            workspace.Source.Drawing,
-            workspace.Source.Sheet,
-            workspace.Source.ReservedLayout,
-            ToPlannedViews(workspace, views, arranged));
-        AttachFallbackStackOrderGroups(candidate, views);
-        return candidate;
-    }
-
     public static void AnnotatePlannedViews(
         DrawingLayoutWorkspace workspace,
         IReadOnlyList<DrawingLayoutPlannedView> plannedViews)

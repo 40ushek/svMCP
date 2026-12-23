@@ -195,8 +195,6 @@ TeklaBridge — тонкая net48-обёртка. Сервер запускае
 src/
 ├── TeklaMcpServer.Api/       # Весь Tekla API код (net48) — интерфейсы, DTO, реализации
 │   ├── Selection/            # IModelSelectionApi, ModelObjectInfo, TeklaModelSelectionApi
-│   │                         # ISelectionCacheManager, SelectionCacheManager
-│   │                         # SelectionResult, ToolInputSelectionHandler
 │   ├── Drawing/              # Общий drawing-layer: DrawingContext, DrawingViewContext,
 │   │                         # MarksViewContext, API/DTO/builder-ы по views/marks/dimensions
 │   │                         # DrawingViewInfo, DrawingViewsResult, DrawingMarkInfo, …
@@ -207,7 +205,6 @@ src/
 │   │   └── Marks/            # MarkLayoutEngine, candidate generation, scoring, overlap resolver
 │   └── Filtering/
 │       ├── Common/           # FilterExpressionParser, FilterTokenizer, FilterAstBuilder, FilterHelper…
-│       ├── Drawing/          # DrawingObjectsFilterHelper
 │       └── Model/            # IModelFilteringApi, DTOs, TeklaModelFilteringApi
 ├── TeklaMcpServer/           # MCP сервер (net8.0-windows)
 │   ├── Program.cs            # Точка входа, конфигурация MCP host
@@ -288,7 +285,7 @@ src/
 | `get_drawing_section_sides` | Стороны секционных видов относительно базового вида |
 | `move_view` | Переместить вид на листе (абсолютно или на смещение) |
 | `set_view_scale` | Изменить масштаб одного или нескольких видов |
-| `fit_views_to_sheet` | Основной путь авторасстановки видов. На чертежах сборок и деталей работает новый планировщик (стороны видов, проекционная связь, разрезы у своих линий) и сохраняет масштабы; `plannerRescale=true` — подбор масштабов сборки и сечений. На GA по умолчанию работает устаревший планировщик (`planner=Legacy`) с подбором общего стандартного масштаба |
+| `fit_views_to_sheet` | Основной путь авторасстановки видов. На чертежах сборок и деталей работает новый планировщик (стороны видов, проекционная связь, разрезы у своих линий) и сохраняет масштабы; `plannerRescale=true` — подбор масштабов сборки и сечений. На GA виды просто укладываются по листу (`planner=Packing`) с подбором общего стандартного масштаба. Если на чертеже с главным видом раскладка не помещается, команда отвечает ошибкой, а виды остаются как были |
 | `arrange_views_only` | Та же расстановка видов без изменения их масштабов |
 | `get_drawing_marks` | Прочитать марки: позиция, bbox/OBB, `resolvedGeometry`, перекрытия, leader lines, содержимое PropertyElement; фильтрация по виду |
 | `create_part_marks` | Создать марки детали с заданным содержимым и стилем |

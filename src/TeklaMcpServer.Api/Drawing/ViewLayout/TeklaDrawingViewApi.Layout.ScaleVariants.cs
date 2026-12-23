@@ -13,13 +13,11 @@ namespace TeklaMcpServer.Api.Drawing.ViewLayout;
 public sealed partial class TeklaDrawingViewApi
 {
     /// <summary>
-    /// Whether the constraint planner is the default on the active drawing: on
-    /// assembly and single-part drawings, the kinds it has been tried on.
-    /// Elsewhere (GA, cast unit) the legacy planner stays the default until it
-    /// has been.
+    /// Whether the constraint planner is the default on the active drawing: on every
+    /// kind but GA, whose views have no base view to stand around and are packed.
     /// </summary>
     public bool IsConstraintPlannerDefault()
-        => new DrawingHandler().GetActiveDrawing() is AssemblyDrawing or SinglePartDrawing;
+        => new DrawingHandler().GetActiveDrawing() is not GADrawing;
 
     /// <param name="margin">Margin from sheet edges in mm. Pass <c>null</c> to auto-read from drawing layout. Pass 0 for a true zero margin.</param>
     /// <param name="scalePolicy">Controls whether scales are unified, partially unified, or preserved as-is.</param>
@@ -30,23 +28,79 @@ public sealed partial class TeklaDrawingViewApi
         DrawingScalePolicy scalePolicy = DrawingScalePolicy.UniformAllNonDetail,
         DrawingLayoutApplyMode applyMode = DrawingLayoutApplyMode.DebugPreview,
         SecondaryScalePolicy secondaryScalePolicy = SecondaryScalePolicy.SameAsMain,
-        DrawingLayoutPlannerMode plannerMode = DrawingLayoutPlannerMode.Legacy,
+        DrawingLayoutPlannerMode plannerMode = DrawingLayoutPlannerMode.ConstraintBalanced,
         int plannerVariant = 0)
     {
+        // The tries below change scales and move views; when none of them holds, the
+        // drawing goes back to this.
+        var placementBefore = applyMode == DrawingLayoutApplyMode.FinalOnly
+            && plannerMode != DrawingLayoutPlannerMode.Packing
+            ? ReadViewPlacement()
+            : null;
+
         // The constraint planner picking the scales goes its own way; when it
         // cannot (no base view, a view larger than the sheet as it stands), the
         // scale loop of the core does the job as before.
-        if (plannerMode != DrawingLayoutPlannerMode.Legacy
+        if (plannerMode != DrawingLayoutPlannerMode.Packing
             && scalePolicy == DrawingScalePolicy.UniformAllNonDetail
             && plannerVariant == 0)
         {
             var planned = TryFitWithScaleVariants(margin, gap, titleBlockHeight, applyMode, plannerMode);
-            if (planned != null)
+            // A dry run only names the scales: the present ones need not have a layout.
+            if (planned != null && (applyMode != DrawingLayoutApplyMode.FinalOnly || planned.PlannerNoLayoutReason == null))
                 return planned;
+            if (planned != null)
+                throw NoLayout(planned, placementBefore);
         }
 
-        return FitViewsToSheetCore(
+        var result = FitViewsToSheetCore(
             margin, gap, titleBlockHeight, scalePolicy, applyMode, secondaryScalePolicy, plannerMode, plannerVariant);
+        return result.PlannerNoLayoutReason == null ? result : throw NoLayout(result, placementBefore);
+    }
+
+    private DrawingFitFailedException NoLayout(
+        FitViewsResult result,
+        IReadOnlyDictionary<int, (double Scale, double X, double Y)>? placementBefore)
+    {
+        if (placementBefore != null)
+            RestoreViewPlacement(placementBefore);
+        return new DrawingFitFailedException(
+            $"The planner found no layout that fits the sheet; the views were left as they were. {result.PlannerNoLayoutReason}");
+    }
+
+    private static IReadOnlyDictionary<int, (double Scale, double X, double Y)> ReadViewPlacement()
+    {
+        var drawing = new DrawingHandler().GetActiveDrawing() ?? throw new DrawingNotOpenException();
+        return DrawingViewLookup.Enumerate(drawing)
+            .Where(static view => view.Origin != null)
+            .ToDictionary(
+                static view => view.GetIdentifier().ID,
+                static view => (view.Attributes.Scale, view.Origin.X, view.Origin.Y));
+    }
+
+    /// <summary>Puts back the scales, then the places: a new scale may move a view's origin.</summary>
+    private void RestoreViewPlacement(IReadOnlyDictionary<int, (double Scale, double X, double Y)> placement)
+    {
+        SetViewScales(placement.ToDictionary(static item => item.Key, static item => item.Value.Scale));
+
+        var drawing = new DrawingHandler().GetActiveDrawing() ?? throw new DrawingNotOpenException();
+        var moved = false;
+        foreach (var view in DrawingViewLookup.Enumerate(drawing).ToList())
+        {
+            if (view.Origin == null || !placement.TryGetValue(view.GetIdentifier().ID, out var before))
+                continue;
+            if (System.Math.Abs(view.Origin.X - before.X) <= 1e-6 && System.Math.Abs(view.Origin.Y - before.Y) <= 1e-6)
+                continue;
+
+            var origin = view.Origin;
+            origin.X = before.X;
+            origin.Y = before.Y;
+            view.Origin = origin;
+            moved |= view.Modify();
+        }
+
+        if (moved)
+            drawing.CommitChanges();
     }
 
     /// <summary>
@@ -300,7 +354,7 @@ public sealed partial class TeklaDrawingViewApi
         if (activeDrawing == null)
             throw new DrawingNotOpenException();
 
-        var changes = EnumerateViews(activeDrawing)
+        var changes = DrawingViewLookup.Enumerate(activeDrawing)
             .Select(view => (Id: view.GetIdentifier().ID, Current: view.Attributes.Scale))
             .Where(view => scalesById.TryGetValue(view.Id, out var target) && System.Math.Abs(target - view.Current) > 1e-6)
             .GroupBy(view => scalesById[view.Id]);

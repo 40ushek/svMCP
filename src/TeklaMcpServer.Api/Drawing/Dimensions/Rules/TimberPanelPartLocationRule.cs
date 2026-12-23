@@ -329,14 +329,21 @@ internal sealed class TimberPanelPartLocationRule(TimberPanelPartLocationSetting
         }
 
         var dropped = new List<int>();
+        void Drop(int index)
+        {
+            dropped.AddRange(AccountedPartIds(points[index], candidateKinds[index], panelPartIds));
+            points.RemoveAt(index);
+            candidateKinds.RemoveAt(index);
+        }
         for (var i = points.Count - 2; i > 0; i--)
         {
             var gap = Coordinate(points[i + 1], alongX) - Coordinate(points[i], alongX);
             if (gap >= minimumSegment) continue;
-            dropped.AddRange(AccountedPartIds(points[i], candidateKinds[i], panelPartIds));
-            points.RemoveAt(i);
-            candidateKinds.RemoveAt(i);
+            Drop(i);
         }
+        // The first segment too: the inner point next to the low end goes, the end stays.
+        while (points.Count > 2 && Coordinate(points[1], alongX) - Coordinate(points[0], alongX) < minimumSegment)
+            Drop(1);
         var located = points.SelectMany((point, index) => AccountedPartIds(point, candidateKinds[index], panelPartIds))
             .Concat(owners).Distinct().ToArray();
         var kinds = candidateKinds.Select(set => set.OrderBy(kind => kind).ToArray()).ToArray();

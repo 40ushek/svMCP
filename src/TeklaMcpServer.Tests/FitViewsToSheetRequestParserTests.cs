@@ -16,32 +16,30 @@ public sealed class FitViewsToSheetRequestParserTests
         Assert.Equal(DrawingScalePolicy.PreserveExistingScales, request.ScalePolicy);
     }
 
-    [Theory]
-    [InlineData("planner:legacy")]
-    [InlineData("planner:current")]
-    public void LegacyToken_SelectsTheDeprecatedPlanner_WithItsOwnScaleDefault(string token)
+    [Fact]
+    public void PackingToken_SelectsPacking_WithItsOwnScaleDefault()
     {
-        var request = DrawingCommandParsers.ParseFitViewsToSheetRequest(["fit_views_to_sheet", "auto", "4", "0", token]);
+        var request = DrawingCommandParsers.ParseFitViewsToSheetRequest(["fit_views_to_sheet", "auto", "4", "0", "planner:packing"]);
 
-        Assert.Equal(DrawingLayoutPlannerMode.Legacy, request.PlannerMode);
+        Assert.Equal(DrawingLayoutPlannerMode.Packing, request.PlannerMode);
         Assert.True(request.PlannerGiven);
         Assert.Equal(DrawingScalePolicy.UniformAllNonDetail, request.ScalePolicy);
     }
 
     [Fact]
-    public void OnADrawingTheConstraintPlannerIsNotTheDefaultOn_LegacyDefaultsReplaceOnlyWhatWasNotNamed()
+    public void OnADrawingTheConstraintPlannerIsNotTheDefaultOn_PackingDefaultsReplaceOnlyWhatWasNotNamed()
     {
         var nothingNamed = DrawingCommandParsers.ParseFitViewsToSheetRequest(["fit_views_to_sheet", "auto", "4", "0"]);
         var scaleNamed = DrawingCommandParsers.ParseFitViewsToSheetRequest(["fit_views_to_sheet", "auto", "4", "0", "keepscale"]);
         var plannerNamed = DrawingCommandParsers.ParseFitViewsToSheetRequest(["fit_views_to_sheet", "auto", "4", "0", "planner:preferscale"]);
 
-        nothingNamed.UseLegacyDefaults();
-        scaleNamed.UseLegacyDefaults();
-        plannerNamed.UseLegacyDefaults();
+        nothingNamed.UsePackingDefaults();
+        scaleNamed.UsePackingDefaults();
+        plannerNamed.UsePackingDefaults();
 
-        Assert.Equal(DrawingLayoutPlannerMode.Legacy, nothingNamed.PlannerMode);
+        Assert.Equal(DrawingLayoutPlannerMode.Packing, nothingNamed.PlannerMode);
         Assert.Equal(DrawingScalePolicy.UniformAllNonDetail, nothingNamed.ScalePolicy);
-        Assert.Equal(DrawingLayoutPlannerMode.Legacy, scaleNamed.PlannerMode);
+        Assert.Equal(DrawingLayoutPlannerMode.Packing, scaleNamed.PlannerMode);
         Assert.Equal(DrawingScalePolicy.PreserveExistingScales, scaleNamed.ScalePolicy);
         Assert.Equal(DrawingLayoutPlannerMode.ConstraintPreferScale, plannerNamed.PlannerMode);
         Assert.Equal(DrawingScalePolicy.PreserveExistingScales, plannerNamed.ScalePolicy);
@@ -107,7 +105,7 @@ public sealed class FitViewsToSheetRequestParserTests
         var rescaled = DrawingCommandParsers.ParseFitViewsToSheetRequest(
             ["fit_views_to_sheet", "auto", "4", "0", "uniformallnondetail", "planner:balanced"]);
         var noPlanner = DrawingCommandParsers.ParseFitViewsToSheetRequest(
-            ["fit_views_to_sheet", "auto", "4", "0", "planner:legacy"]);
+            ["fit_views_to_sheet", "auto", "4", "0", "planner:packing"]);
 
         Assert.Equal(DrawingScalePolicy.PreserveExistingScales, kept.ScalePolicy);
         Assert.Equal(DrawingScalePolicy.UniformAllNonDetail, rescaled.ScalePolicy);

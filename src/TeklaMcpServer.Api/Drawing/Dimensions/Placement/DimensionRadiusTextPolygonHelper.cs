@@ -20,7 +20,7 @@ internal static class DimensionRadiusTextPolygonHelper
         if (dimension == null || view == null)
             return null;
 
-        var scale = TryGetViewScale(view);
+        var scale = DrawingViewLookup.ScaleOf(view);
 
         if (presentationConnection == null)
             return null;
@@ -93,11 +93,5 @@ internal static class DimensionRadiusTextPolygonHelper
         if (string.IsNullOrEmpty(value)) return false;
         foreach (var ch in value!) if (char.IsDigit(ch)) return true;
         return false;
-    }
-
-    private static double TryGetViewScale(DrawingView view)
-    {
-        try { return view.Attributes?.Scale > Epsilon ? view.Attributes.Scale : 1.0; }
-        catch { return 1.0; }
     }
 }

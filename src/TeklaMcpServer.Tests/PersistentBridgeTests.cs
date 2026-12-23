@@ -9,7 +9,7 @@ public sealed class PersistentBridgeTests
     [Fact]
     public void SendReturnsPayloadFromEchoProcess()
     {
-        using var bridge = CreateBridge("echo", TimeSpan.FromSeconds(2), out _);
+        using var bridge = CreateBridge("echo", TimeSpan.FromSeconds(20), out _);
         var payload = bridge.Send("ping", "1");
 
         using var document = JsonDocument.Parse(payload);
@@ -49,8 +49,9 @@ public sealed class PersistentBridgeTests
     [Fact]
     public void SendRestartsProcessAfterResponseTimeout()
     {
-        using var bridge = CreateBridge("timeout-then-ok", TimeSpan.FromSeconds(1), out var stateFile);
+        using var bridge = CreateBridge("timeout-then-ok", TimeSpan.FromSeconds(5), out var stateFile);
 
+        // Long enough for PowerShell to start and record its first launch before it is stopped.
         Assert.Throws<TimeoutException>(() => bridge.Send("ping"));
 
         // The restarted PowerShell process needs time to start; only the first call is meant to time out.

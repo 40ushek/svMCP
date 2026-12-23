@@ -90,7 +90,10 @@ internal static class DimensionStackAlignmentNormalizer
             return BuildFallbackPlanningUnits(component, startingClusterId, "No lead-line length available for anchor selection.");
 
         var anchor = candidates[0];
-        if (candidates.Count > 1 && System.Math.Abs(candidates[1].LeadLineLength!.Value - anchor.LeadLineLength!.Value) <= 1e-6)
+        // Equal lead lines leave the choice open only between different lines: on one line any of them will do.
+        if (candidates.Skip(1).Any(unit =>
+                System.Math.Abs(unit.LeadLineLength!.Value - anchor.LeadLineLength!.Value) <= 1e-6
+                && System.Math.Abs(unit.MinOffset - anchor.MinOffset) > 1e-3))
             return BuildFallbackPlanningUnits(component, startingClusterId, "Anchor selection is ambiguous.");
 
         var anchorLine = TeklaDrawingDimensionsApi.CopyLine(anchor.ReferenceLine);

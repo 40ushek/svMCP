@@ -22,7 +22,6 @@ tekla): на M.394 удалил 18 и поставил 19 размеров, ок
 39 600, прогон примерно в 2,4 раза дешевле.
 
 - Активная разработка только в `src/` (`src/svMCP.sln`).
-- `Assistant/` и `WebBridge/` — только справочные, не редактируем.
 
 ---
 
@@ -69,7 +68,7 @@ tekla): на M.394 удалил 18 и поставил 19 размеров, ок
 - `MarksViewContext` + `MarksViewContextBuilder`: внутренний factual/context layer для марок
 - `MarkGeometryHelper`: канонический geometry path для layout/collision по меткам; raw Tekla bbox/obb остаются diagnostic/fallback path
 - Legacy `place_views` удалён; основной путь расстановки видов — `fit_views_to_sheet`
-- `ViewPlacementSearchArea`: единый параметр границ поиска вместо отдельных freeMinX/freeMaxX/freeMinY/freeMaxY — все overload-ы в `BaseProjectedDrawingArrangeStrategy` принимают searchArea
+- `ViewPlacementSearchArea`: единый параметр границ поиска вместо отдельных freeMinX/freeMaxX/freeMinY/freeMaxY
 - `ViewPlacementGeometryService`: централизованный helper для создания кандидатных прямоугольников (`TryGetBoundingRectAtOrigin` + centered fallback)
 - `ViewPlacementValidator`: централизованная 3-шаговая валидация placement (out-of-bounds → reserved-overlap → view-overlap), возвращает `ViewPlacementValidationResult` с `Fits`, `Reason`, `Blockers`
 - `HorizontalSectionProbeResult` / `VerticalSectionProbeResult` + `ProbeHorizontalSectionCandidate` / `ProbeVerticalSectionCandidate` — internal static методы для unit-тестов секций (Top/Bottom, Left/Right)
@@ -145,7 +144,7 @@ tekla): на M.394 удалил 18 и поставил 19 размеров, ок
 - следующий шаг: стабилизировать geometry/workaround layer вокруг известных API багов, потом evaluator/snapshot pipeline
 
 ### Геометрические утилиты (`TeklaMcpServer.Api/Algorithms/Geometry/`)
-- Применение: контрольные размеры по диагонали, улучшение `BaseProjectedDrawingArrangeStrategy`, obstacle detection для марок
+- Применение: контрольные размеры по диагонали, obstacle detection для марок
 
 ### Прочее
 - `tidy_drawing` — комплексная команда (analyze / preview / apply)
@@ -274,7 +273,6 @@ TS2025: NuGet `2025.0.0.0` vs FileVersion `2025.0.52577.0` → channel mismatch 
 
 - Довести текущий `DrawingCommandHandler` от partial-декомпозиции до отдельных доменных handler-классов, если это даст практическую пользу
 - Расширить текущие smoke/transport tests до более строгих contract/snapshot-тестов на ключевые bridge-команды
-- Selection cache (`SelectionCacheManager`) написан но не подключён к bridge handlers
 - Плавающий тест `PersistentBridgeTests.SendRestartsProcessAfterMalformedProtocolResponse`
   — падает примерно в одном прогоне из трёх, остальные зелёные. Имя подтверждено trx-логгером,
   а не выведено по догадке; причина не искалась

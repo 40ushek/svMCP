@@ -15,7 +15,7 @@ public interface IDrawingViewApi
         DrawingScalePolicy scalePolicy = DrawingScalePolicy.UniformAllNonDetail,
         DrawingLayoutApplyMode applyMode = DrawingLayoutApplyMode.DebugPreview,
         SecondaryScalePolicy secondaryScalePolicy = SecondaryScalePolicy.SameAsMain,
-        DrawingLayoutPlannerMode plannerMode = DrawingLayoutPlannerMode.Legacy,
+        DrawingLayoutPlannerMode plannerMode = DrawingLayoutPlannerMode.ConstraintBalanced,
         int plannerVariant = 0);
 }
 

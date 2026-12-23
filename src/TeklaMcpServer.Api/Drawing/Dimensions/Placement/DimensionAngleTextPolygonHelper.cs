@@ -22,7 +22,7 @@ internal static class DimensionAngleTextPolygonHelper
         if (dimension == null || view == null)
             return null;
 
-        var scale = TryGetViewScale(view);
+        var scale = DrawingViewLookup.ScaleOf(view);
 
         var textValue = TryFormatAngleText(dimension);
         if (string.IsNullOrWhiteSpace(textValue))
@@ -270,18 +270,12 @@ internal static class DimensionAngleTextPolygonHelper
         return fontAttributes.ToString();
     }
 
-    private static bool TryNormalize(double x, double y, out (double X, double Y) normalized)
+    internal static bool TryNormalize(double x, double y, out (double X, double Y) normalized)
     {
         var len = System.Math.Sqrt(x * x + y * y);
         if (len <= Epsilon) { normalized = default; return false; }
         normalized = (x / len, y / len);
         return true;
-    }
-
-    private static double TryGetViewScale(DrawingView view)
-    {
-        try { return view.Attributes?.Scale > Epsilon ? view.Attributes.Scale : 1.0; }
-        catch { return 1.0; }
     }
 
     private static double Dot((double X, double Y) a, (double X, double Y) b) =>

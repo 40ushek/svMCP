@@ -237,15 +237,14 @@ public sealed class FitViewsToSheetRequest
 
     /// <summary>
     /// For a drawing the constraint planner is not the default on: what the caller
-    /// named stays, the rest goes back to the legacy planner and its own default,
-    /// one scale for all views.
+    /// named stays, the rest becomes packing and its own default, one scale for all views.
     /// </summary>
-    public void UseLegacyDefaults()
+    public void UsePackingDefaults()
     {
         if (PlannerGiven)
             return;
 
-        PlannerMode = DrawingLayoutPlannerMode.Legacy;
+        PlannerMode = DrawingLayoutPlannerMode.Packing;
         if (!ScalePolicyGiven)
             ScalePolicy = DrawingScalePolicy.UniformAllNonDetail;
     }

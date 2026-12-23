@@ -286,8 +286,6 @@ The current baseline already includes:
   dimension / `PartsBounds` geometry path
 - `DisplayCoordinateSystem` is rejected for this path because it risks mixing
   coordinate spaces between part geometry, dimensions, and debug overlays
-- internal/debug-first action-plan generation surface currently exposed through
-  the bridge helper named `get_dimension_ai_orchestration_plan`
 
 Current `DrawingViewContext` baseline should be interpreted carefully:
 
@@ -406,6 +404,8 @@ of the new baseline.
 Priority order:
 
 ### 1. Clarify orchestration naming
+
+Closed 2026-12-23: the orchestration code and its commands were removed.
 
 Current naming still overstates or obscures the deterministic baseline.
 

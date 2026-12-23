@@ -75,7 +75,7 @@ public static class DimensionChainRepeats
                          d.Segments.Length == 1 && d.Horizontal is { } horizontal &&
                          Measure(d.ViewType, horizontal) == measure && Same(d.Segments, chain.Segments)) is { } overall)
                 repeats.Add(new Repeat(chain.Key, "overallOnSheet", dimensionId: overall.DimensionId, viewId: overall.ViewId));
-            else if (mirrorOf != null && others.FirstOrDefault(d => d.ViewType == mirrorOf &&
+            else if (mirrorOf != null && others.FirstOrDefault(d => d.ViewType == mirrorOf && SameAxis(chain, d) &&
                          (Same(d.Segments, chain.Segments) || Same(d.Segments, chain.Segments.Reverse().ToArray()))) is { } mirror)
                 repeats.Add(new Repeat(chain.Key, "mirror", dimensionId: mirror.DimensionId, viewId: mirror.ViewId));
         }
@@ -90,6 +90,14 @@ public static class DimensionChainRepeats
             && (other.Kind == chain.Kind || chain.Kind == "overall" && other.Kind == "location")
             && Same(other.Segments, chain.Segments));
     }
+
+    // A chain above or below the view repeats only a horizontal dimension, one beside it only a
+    // vertical one. A local or inclined chain does not say its axis.
+    private static bool SameAxis(Chain chain, Placed placed) => chain.Side switch {
+        "Top" or "Bottom" => placed.Horizontal == true,
+        "Left" or "Right" => placed.Horizontal == false,
+        _ => true
+    };
 
     private static string? OverallMeasure(string? viewType, Chain chain) => chain.Kind != "overall" ? null : chain.Side switch {
         "Top" or "Bottom" => Measure(viewType, horizontal: true),

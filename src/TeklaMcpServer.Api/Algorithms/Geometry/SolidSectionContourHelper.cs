@@ -20,21 +20,6 @@ namespace TeklaMcpServer.Api.Algorithms.Geometry;
 /// </summary>
 public static class SolidSectionContourHelper
 {
-    /// <summary>
-    /// Внешний контур детали в плоскости её системы координат (по центру толщины + zOffset).
-    /// </summary>
-    /// <param name="part">Деталь.</param>
-    /// <param name="zOffset">Смещение секущей плоскости вдоль нормали детали (мм). 0 = центр.</param>
-    /// <param name="solidType">Тип solid; для учёта булен использовать NORMAL/HIGH_ACCURACY.</param>
-    /// <returns>Внешний контур (model-CS). Пустой список, если сечение не получено.</returns>
-    public static List<Point> GetSectionContour(
-        Part part,
-        double zOffset = 0,
-        Solid.SolidCreationTypeEnum solidType = Solid.SolidCreationTypeEnum.NORMAL)
-    {
-        var (contour, _) = GetSectionPolygons(part, zOffset, solidType);
-        return contour;
-    }
 
     /// <summary>
     /// Внешний контур + внутренние полигоны (отверстия) детали в плоскости её СК.

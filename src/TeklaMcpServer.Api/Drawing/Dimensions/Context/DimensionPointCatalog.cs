@@ -198,6 +198,43 @@ internal sealed class DimensionPointCatalog
         return new DimensionPointCatalog(_points.ToDictionary(pair => pair.Key, pair => pair.Value), lines);
     }
 
+    // Points go to a side by the middle of the whole assembly, but a part standing on one side of the
+    // main part is offered on that side alone. Its first and last points along the chain (the wide
+    // base of a tapered gusset) are given to that side too, or no chain would hold them.
+    internal DimensionPointCatalog WithPartExtremes(IReadOnlyCollection<int> mainPartIds, double tolerance)
+    {
+        static bool Owns(DimensionPoint point, int id) => point.Parents.Any(parent => parent.ModelId == id);
+        var main = AllPoints.Where(point => mainPartIds.Any(id => Owns(point, id))).ToArray();
+        if (main.Length == 0) return this;
+        var partIds = AllPoints.SelectMany(point => point.Parents).Where(parent => parent.ModelId.HasValue)
+            .Select(parent => parent.ModelId!.Value).Distinct().Except(mainPartIds).ToArray();
+        var lines = new Dictionary<DimensionChainSide, DimensionPointLine>();
+        foreach (var side in _lines.Keys)
+        {
+            var alongX = side.RunsAlongX();
+            var outer = side.OutwardSign();
+            double Along(DimensionPoint point) => alongX ? point.X : point.Y;
+            double Outward(DimensionPoint point) => outer * (alongX ? point.Y : point.X);
+            var middle = (main.Min(Outward) + main.Max(Outward)) / 2;
+            var line = LinePoints(side).ToList();
+            foreach (var id in partIds)
+            {
+                var own = AllPoints.Where(point => Owns(point, id)).ToArray();
+                if (own.Min(Outward) < middle - tolerance || own.Max(Outward) <= middle + tolerance
+                    || !line.Any(point => Owns(point, id))) continue;
+                foreach (var end in new[] { own.Min(Along), own.Max(Along) })
+                    if (!line.Any(point => Owns(point, id) && Math.Abs(Along(point) - end) <= tolerance))
+                        line.Add(own.Where(point => Math.Abs(Along(point) - end) <= tolerance)
+                            .OrderByDescending(Outward).ThenBy(point => point.Id, StringComparer.Ordinal).First());
+            }
+            var entries = line.Distinct().OrderBy(Along).ThenBy(point => alongX ? point.Y : point.X).ToArray();
+            lines.Add(side, new DimensionPointLine(entries.Select((point, index) => new DimensionPointLineEntry(
+                point.Id, index == 0 ? null : AxisDistance(side, entries[index - 1], point),
+                index + 1 == entries.Length ? null : AxisDistance(side, point, entries[index + 1]))).ToArray()));
+        }
+        return new DimensionPointCatalog(_points.ToDictionary(pair => pair.Key, pair => pair.Value), lines);
+    }
+
     // Global overall bounds may be supported only on the opposite contour side. Retain
     // those real points on each requested axis so their IDs resolve during creation.
     internal DimensionPointCatalog WithExtentSupports(GeometryGroupExtent extent)

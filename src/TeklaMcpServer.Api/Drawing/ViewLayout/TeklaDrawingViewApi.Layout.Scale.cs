@@ -212,7 +212,7 @@ public sealed partial class TeklaDrawingViewApi
             var size = workspace.GetSelectedFrameSize(sectionId, section.Width, section.Height);
             var width = size.Width;
             var height = size.Height;
-            if (BaseProjectedDrawingArrangeStrategy.IsOversizedStandardSection(placementSide, baseWidth, baseHeight, width, height, gap))
+            if (IsOversizedStandardSectionScaleDriver(placementSide, baseWidth, baseHeight, width, height, gap))
                 oversizedIds.Add(sectionId);
         }
     }
@@ -224,14 +224,12 @@ public sealed partial class TeklaDrawingViewApi
         double sectionWidth,
         double sectionHeight,
         double gap)
-        => BaseProjectedDrawingArrangeStrategy.IsOversizedStandardSection(
-            placementSide,
-            baseWidth,
-            baseHeight,
-            sectionWidth,
-            sectionHeight,
-            gap);
-
+        => placementSide switch
+        {
+            SectionPlacementSide.Top or SectionPlacementSide.Bottom => sectionWidth > baseWidth + gap,
+            SectionPlacementSide.Left or SectionPlacementSide.Right => sectionHeight > baseHeight + gap,
+            _ => false
+        };
 
     private KeepScaleFitResult ValidateCurrentScaleFit(
         Tekla.Structures.Drawing.Drawing drawing,
@@ -263,14 +261,14 @@ public sealed partial class TeklaDrawingViewApi
             throw new DrawingFitFailedException(oversizeMessage, oversizeConflicts);
         }
 
-        // With the constraint planner asked for, the legacy planner's estimate
+        // With the constraint planner asked for, the packing estimate
         // decides nothing here, so it is not worked out.
         var fits = plannerJudgesFit || _arrangementSelector.EstimateFit(keepCtx, keepFrames);
         TraceScaleCandidate(currentScale, currentViews, keepFrames, fits, oversizeConflicts);
         keepFitSw.Stop();
 
-        // With the constraint planner asked for, a failed estimate of the current
-        // planner is not the last word: the constraint planner lays the views out at
+        // With the constraint planner asked for, a failed packing estimate
+        // is not the last word: the constraint planner lays the views out at
         // these scales itself, further down.
         if (!fits && !plannerJudgesFit)
         {
@@ -381,7 +379,7 @@ public sealed partial class TeklaDrawingViewApi
         probeSw.Stop();
 
         var candidateViews = anyScaleChanged
-            ? EnumerateViews(drawing).ToList()
+            ? DrawingViewLookup.Enumerate(drawing).ToList()
             : currentViews;
         var effectiveFrameSizes = anyScaleChanged
             ? DrawingViewFrameGeometry.TryGetFrameSizes(candidateViews)

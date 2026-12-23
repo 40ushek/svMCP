@@ -43,13 +43,6 @@ internal static class ViewPlacementGeometryService
         return CreateCenteredRect(originX, originY, width, height);
     }
 
-    public static ReservedRect CreateRectFromFrameCenter(
-        double frameCenterX,
-        double frameCenterY,
-        double width,
-        double height)
-        => CreateCenteredRect(frameCenterX, frameCenterY, width, height);
-
     public static (double X, double Y) ResolveOriginFromFrameCenter(
         double frameCenterX,
         double frameCenterY,

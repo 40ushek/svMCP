@@ -13,17 +13,6 @@ namespace TeklaMcpServer.Api.Drawing;
 /// <summary>Shared boundary for geometry that must describe what one drawing view shows.</summary>
 internal static class DrawingViewParts
 {
-    public static View? FindView(Tekla.Structures.Drawing.Drawing drawing, int viewId)
-    {
-        var views = drawing.GetSheet().GetViews();
-        while (views.MoveNext())
-        {
-            if (views.Current is View candidate && candidate.GetIdentifier().ID == viewId)
-                return candidate;
-        }
-
-        return null;
-    }
 
     /// <summary>
     /// Model ids referenced by non-hidden drawing objects, each once. This is deliberately

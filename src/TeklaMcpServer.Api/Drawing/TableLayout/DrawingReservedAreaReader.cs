@@ -1,3 +1,4 @@
+using TeklaMcpServer.Api.Drawing.ViewLayout;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -373,12 +374,6 @@ internal static class DrawingReservedAreaReader
         }
     }
 
-    /// <summary>
-    /// Reads the drawing sheet margins from TableLayout.GetMarginsAndSpaces().
-    /// Returns null if the call fails (caller should use a default).
-    /// Prefer ReadLayoutInfo() when table geometries are also needed, to avoid a second editor open.
-    /// </summary>
-    public static double? TryReadSheetMargin() => ReadLayoutInfo().SheetMargin;
     private static void ReportReadFailure(string reason, Exception exception)
     {
         SetReadError(reason, exception);
@@ -588,7 +583,7 @@ internal static class DrawingReservedAreaReader
                 mergedAny = false;
                 for (var i = merged.Count - 1; i >= 0; i--)
                 {
-                    if (!Intersects(current, merged[i])) continue;
+                    if (!ViewPlacementValidator.Intersects(current, merged[i])) continue;
                     current = new ReservedRect(
                         System.Math.Min(current.MinX, merged[i].MinX),
                         System.Math.Min(current.MinY, merged[i].MinY),
@@ -602,9 +597,6 @@ internal static class DrawingReservedAreaReader
         }
         return merged;
     }
-
-    private static bool Intersects(ReservedRect a, ReservedRect b) =>
-        a.MinX < b.MaxX && a.MaxX > b.MinX && a.MinY < b.MaxY && a.MaxY > b.MinY;
 
     private static void AccumulatePrimitiveBounds(PrimitiveBase primitive, ref BoundsAccumulator acc)
     {

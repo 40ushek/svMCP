@@ -237,7 +237,8 @@ On an empty side, `create_dimensions_batch` assigns rows 1, 2, 3, ... in submiss
 order, independently per side. A lone overall uses row 1. The gap is row number
 x `DimensionPlacementSettings.DefaultPaperGapMm` (currently 8 paper mm).
 The batch ignores the former `row` input. Explicit `paperGapMm` or `distance`
-takes precedence; supplying both remains invalid.
+takes precedence; supplying both remains invalid. Such a chain takes no row, and the
+rows of the others stay clear of its line.
 
 A repeated batch without offsets retains a unique existing match by points,
 side and requested dimension type at its current distance. Ambiguous matches
@@ -349,8 +350,6 @@ The current `v1` baseline already includes:
 - `DisplayCoordinateSystem` is rejected for this path because it risks mixing
   coordinate spaces between part geometry, dimensions, and debug overlays
 - stable reread after mutate
-- internal orchestration debug packets
-- internal orchestration plan/preview packets
 
 It is responsible for:
 
@@ -403,9 +402,6 @@ Internal layers:
   - `DrawingViewContext`
   - `DimensionDecisionContext`
   - geometry, placement, source-association, and layout-policy helpers
-- `Orchestration/`
-  - orchestration debug/result builders
-  - internal action-plan / preview generation
 - `Placement/`
   - projection helpers
   - placement heuristics
@@ -418,7 +414,7 @@ Internal layers:
 
 The current internal flow is:
 
-`Tekla runtime snapshot -> domain model -> context/policy -> arrangement/orchestration -> placement/apply/debug`
+`Tekla runtime snapshot -> domain model -> context/policy -> arrangement -> placement/apply/debug`
 
 In practical terms:
 
@@ -426,7 +422,7 @@ In practical terms:
 2. `Grouping` turns runtime data into `DimensionItem` / `DimensionGroup`.
 3. `Context` builds `DimensionContext`, `DrawingViewContext`, and
    `DimensionDecisionContext`.
-4. `LayoutPolicy` and orchestration/debug paths evaluate explainable decisions
+4. `LayoutPolicy` and debug paths evaluate explainable decisions
    from that shared context.
 5. `Arrangement` analyzes stacks/gaps and plans `Distance` changes, including
    the current narrow `PartsBounds`-gap correction path.
@@ -503,21 +499,11 @@ Available in `TeklaBridge`, but not currently surfaced as public MCP tools:
 - `get_dimension_text_placement_debug`
 - `get_dimension_source_debug`
 - `get_dimension_groups_debug`
-- `get_dimension_orchestration_debug`
-- `get_dimension_action_plan` (alias: `get_dimension_ai_orchestration_plan`)
 - `get_dimension_arrangement_debug`
 
 Arrangement apply logic is publicly surfaced as `arrange_dimensions`, and
 controlled dimension merging is publicly surfaced as `combine_dimensions`,
 while arrangement debug remains bridge/internal only.
-
-`get_dimension_action_plan` should be read narrowly:
-
-- it is implemented today
-- it is bridge/internal only
-- it is not part of the public MCP tool surface
-- it builds a debug-first action/recommendation plan
-- it does not perform autonomous execution
 
 Dimension reads/debug now use a bounded best-effort consistency retry after
 runtime mutations. This is internal only: public payloads are unchanged, but
@@ -527,8 +513,6 @@ see the fresh dimension state without requiring a separate sheet-debug path.
 No additional runtime orchestration is part of the current phase:
 
 - `RecommendedAction` stays debug-only
-- orchestration packets stay debug-only
-- the deterministic action plan stays debug-only
 - there is no auto-apply based on policy recommendations
 
 ## Validated Findings

@@ -83,37 +83,6 @@ internal static class DrawingProjectionAlignmentMath
             view.FrameOffsetSheetY);
     }
 
-    public static bool IsWithinUsableArea(ProjectionRect rect, double margin, double sheetWidth, double sheetHeight)
-    {
-        return rect.MinX >= margin
-            && rect.MaxX <= sheetWidth - margin
-            && rect.MinY >= margin
-            && rect.MaxY <= sheetHeight - margin;
-    }
-
-    public static bool IntersectsAnyReserved(ProjectionRect rect, IReadOnlyList<ReservedRect> reservedAreas)
-    {
-        foreach (var area in reservedAreas)
-        {
-            if (Intersects(rect, area))
-                return true;
-        }
-
-        return false;
-    }
-
-    public static bool IntersectsAnyView(ProjectionRect candidate, IReadOnlyList<ProjectionViewState>? otherViews)
-    {
-        if (otherViews == null) return false;
-        foreach (var v in otherViews)
-        {
-            var rect = GetFrameRect(v);
-            if (Intersects(candidate, rect))
-                return true;
-        }
-        return false;
-    }
-
     public static bool TrySelectCommonAxis(
         IReadOnlyList<GridAxisInfo> frontAxes,
         IReadOnlyList<GridAxisInfo> targetAxes,
@@ -163,22 +132,6 @@ internal static class DrawingProjectionAlignmentMath
         }
 
         return false;
-    }
-
-    private static bool Intersects(ProjectionRect rect, ReservedRect area)
-    {
-        return !(rect.MaxX <= area.MinX
-            || area.MaxX <= rect.MinX
-            || rect.MaxY <= area.MinY
-            || area.MaxY <= rect.MinY);
-    }
-
-    private static bool Intersects(ProjectionRect a, ProjectionRect b)
-    {
-        return !(a.MaxX <= b.MinX
-            || b.MaxX <= a.MinX
-            || a.MaxY <= b.MinY
-            || b.MaxY <= a.MinY);
     }
 
     private static string BuildFallbackKey(GridAxisInfo axis)

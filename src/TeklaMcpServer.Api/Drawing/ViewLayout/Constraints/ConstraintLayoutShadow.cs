@@ -120,11 +120,13 @@ internal static class ConstraintLayoutShadow
         var planned = reference.Views
             .Where(view => view.Id != baseViewId && view.LayoutRect != null && IsPlannable(view, sectionLineAnchors))
             .ToList();
-        // A 3D view is tied to nothing and a detail only to its mark: they take the
-        // room the others leave.
+        // A 3D view and a view of no known kind are tied to nothing, a detail only to
+        // its mark: they take the room the others leave.
         var free = reference.Views
             .Where(view => view.Id != baseViewId && view.LayoutRect != null && !IsPlannable(view, sectionLineAnchors))
-            .Where(static view => IsKind(view, LayoutViewKind.Model3D) || IsKind(view, LayoutViewKind.Detail))
+            .Where(static view => IsKind(view, LayoutViewKind.Model3D)
+                || IsKind(view, LayoutViewKind.Detail)
+                || IsKind(view, LayoutViewKind.Other))
             .ToList();
         var detailMarkAnchors = layoutCase.DetailMarkAnchors
             .GroupBy(static anchor => anchor.ViewId)

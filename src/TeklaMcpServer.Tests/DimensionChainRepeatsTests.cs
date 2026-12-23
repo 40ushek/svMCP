@@ -13,6 +13,13 @@ public sealed class DimensionChainRepeatsTests
     private static Placed Vertical(int id, int view, string type, params double[] segments) => new(id, view, type, segments, horizontal: false);
 
     [Fact]
+    public void AHeightIsNotAMirrorOfTheSameLength()
+    {
+        var chains = new[] { new Chain("Left-overall", "Left", "overall", [500]) };
+        Assert.Empty(Find(9, "BackView", chains, new[] { OnSheet(1, 2, "FrontView", 500) }));
+    }
+
+    [Fact]
     public void TopRepeatsBottomAndRightRepeatsLeftOfTheSameKind()
     {
         var chains = new[] {
@@ -103,7 +110,7 @@ public sealed class DimensionChainRepeatsTests
             new Chain("Local-5", "Local", "local", [30]),
             new Chain("Top-location", "Top", "location", [40, 50])
         };
-        var sheet = new[] { OnSheet(11, 2711, "TopView", 106, 200), OnSheet(12, 2711, "TopView", 30),
+        var sheet = new[] { Vertical(11, 2711, "TopView", 106, 200), OnSheet(12, 2711, "TopView", 30),
             OnSheet(13, 3936, "FrontView", 40, 50) };
 
         var repeats = Find(1949, "BottomView",chains, sheet);

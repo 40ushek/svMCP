@@ -113,36 +113,25 @@ Handlers:
 - `Drawing/ViewLayout`
   - чтение видов, layout, fit-to-sheet, projection alignment
   - ключевые сущности: `BaseViewSelection`, `NeighborSet`, `StandardNeighborResolver`
-  - стратегии: `BaseProjectedDrawingArrangeStrategy`, `GaDrawingMaxRectsArrangeStrategy`, `ShelfPackingDrawingArrangeStrategy`
+  - стратегии: планировщик `Constraints/` (чертежи с главным видом), `GaDrawingMaxRectsArrangeStrategy`, `ShelfPackingDrawingArrangeStrategy`
 - `Drawing/Dimensions`
   - line-first dimension model и операции
-  - split на `Grouping / Arrangement / Placement / Context / Orchestration`
+  - split на `Grouping / Arrangement / Placement / Context`
   - ключевые сущности: `DimensionItem`, `DimensionGroup`, `DimensionOperations`
   - `Context` — read-model для внешнего рассуждения о размерах:
     `DimensionContext`, `DimensionDecisionContext`, `DimensionContextRole`
   - `Context/Associations` — привязка точек размера к объектам:
     `DimensionPointObjectMapper`, `DimensionSourceAssociationResolver`
-  - `Orchestration` — `DimensionOrchestrationEngine`,
-    `DimensionActionPlanBuilder`
 - `Drawing/Marks`
   - чтение марок, layout, overlap resolution
 - `Drawing/Geometry`
   - part/bolt/node geometry, grid axes, общие точечные операции `DrawingPointMath`
 - `Drawing/TableLayout`
   - reserved areas: таблицы и отступы листа
-- `Drawing/MarkDefinitions`, `DimensionDefinitions`, `SectionDefinitions`, `ViewDefinitions`, `DrawingGeneration`
-  - заготовки будущей генерации чертежей, к bridge не подключены
 - `Drawing/Parts`
   - DTO и API по деталям чертежа
 - `Drawing/TableLayout`
   - `DrawingReservedAreaReader` — границы layout-таблиц из presentation model
-- `Drawing/DrawingGeneration`
-  - `DrawingBuilder`, request/result контракты генерации чертежей
-- `Drawing/*Definitions`
-  - декларативные наборы правил: `DimensionDefinitions`, `MarkDefinitions`,
-    `SectionDefinitions`, `ViewDefinitions`
-  - у каждого набора один шаблон: `*Definition`, `*DefinitionSet`,
-    `*DefinitionScope`, `*Policy`, `*Preset`, `*ScenarioKind`
 - `Drawing/DebugOverlay`
   - отрисовка временного overlay в drawing runtime
 - `Drawing/Parsing`

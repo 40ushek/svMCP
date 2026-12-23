@@ -122,55 +122,21 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
     }
 
     internal static string DetermineDimensionOrientation(IReadOnlyList<DimensionSegmentInfo> segments)
-    {
-        var hasHorizontal = false;
-        var hasVertical = false;
-        var hasAngled = false;
-
-        foreach (var segment in segments)
-        {
-            var dx = System.Math.Abs(segment.EndX - segment.StartX);
-            var dy = System.Math.Abs(segment.EndY - segment.StartY);
-            if (dx <= 1e-6 && dy <= 1e-6)
-                continue;
-
-            if (dy <= dx * AxisSummaryToleranceRatio)
-            {
-                hasHorizontal = true;
-                continue;
-            }
-
-            if (dx <= dy * AxisSummaryToleranceRatio)
-            {
-                hasVertical = true;
-                continue;
-            }
-
-            hasAngled = true;
-        }
-
-        if (hasAngled || (hasHorizontal && hasVertical))
-            return "angled";
-
-        if (hasHorizontal)
-            return "horizontal";
-
-        if (hasVertical)
-            return "vertical";
-
-        return string.Empty;
-    }
+        => DetermineOrientation(segments.Select(static s => (s.EndX - s.StartX, s.EndY - s.StartY)));
 
     internal static string DetermineDimensionOrientationFromSnapshots(IReadOnlyList<TeklaDimensionSegmentSnapshot> segments)
+        => DetermineOrientation(segments.Select(static s => (s.EndX - s.StartX, s.EndY - s.StartY)));
+
+    private static string DetermineOrientation(IEnumerable<(double Dx, double Dy)> segments)
     {
         var hasHorizontal = false;
         var hasVertical = false;
         var hasAngled = false;
 
-        foreach (var segment in segments)
+        foreach (var (signedDx, signedDy) in segments)
         {
-            var dx = System.Math.Abs(segment.EndX - segment.StartX);
-            var dy = System.Math.Abs(segment.EndY - segment.StartY);
+            var dx = System.Math.Abs(signedDx);
+            var dy = System.Math.Abs(signedDy);
             if (dx <= 1e-6 && dy <= 1e-6)
                 continue;
 
@@ -344,18 +310,6 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
             polygon.Min(static point => point[1]),
             polygon.Max(static point => point[0]),
             polygon.Max(static point => point[1]));
-    }
-
-    private static double TryGetViewScale(View view)
-    {
-        try
-        {
-            return view.Attributes?.Scale > 0 ? view.Attributes.Scale : 1.0;
-        }
-        catch
-        {
-            return 1.0;
-        }
     }
 
     private static int TryGetDimensionPlacingDirectionSign(StraightDimensionSet dimSet) => DimensionTextPlacementHelper.GetPlacingDirectionSign(dimSet);
@@ -633,12 +587,6 @@ public sealed partial class TeklaDrawingDimensionsApi : IDrawingDimensionsApi
         double offsetProjection,
         (double X, double Y) direction,
         (double X, double Y) upDirection) => DimensionProjectionHelper.CreatePointOnDimensionLine(alongProjection, offsetProjection, direction, upDirection);
-
-    internal static List<DrawingPointInfo> BuildMeasuredPointList(
-        IReadOnlyList<DimensionSegmentInfo> segments,
-        double directionX,
-        double directionY)
-        => BuildMeasuredPointListFromSnapshots(segments.Select(DimensionSnapshotProjection.FromReadModel).ToArray(), directionX, directionY);
 
     internal static List<DrawingPointInfo> BuildMeasuredPointListFromSnapshots(
         IReadOnlyList<TeklaDimensionSegmentSnapshot> segments,

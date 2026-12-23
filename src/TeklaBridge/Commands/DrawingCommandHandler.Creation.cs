@@ -7,17 +7,18 @@ internal sealed partial class DrawingCommandHandler
 {
     private bool TryHandleDrawingCreationCommands(string command, string[] args)
     {
-        var api = new TeklaDrawingCreationApi(_model);
+        TeklaDrawingCreationApi? sectionApi = null;
+        TeklaDrawingCreationApi GetApi() => sectionApi ??= new TeklaDrawingCreationApi(_model);
 
         switch (command)
         {
             case "create_ga_drawing":
-                return HandleCreateGaDrawing(api, args);
+                return HandleCreateGaDrawing(GetApi(), args);
 
             case "create_single_part_drawing":
             {
                 return TryCreateModelObjectDrawing(
-                    api,
+                    GetApi(),
                     args,
                     static (api, modelObjectId, drawingProperties, openDrawing) =>
                         api.CreateSinglePartDrawing(modelObjectId, drawingProperties, openDrawing));
@@ -26,7 +27,7 @@ internal sealed partial class DrawingCommandHandler
             case "create_assembly_drawing":
             {
                 return TryCreateModelObjectDrawing(
-                    api,
+                    GetApi(),
                     args,
                     static (api, modelObjectId, drawingProperties, openDrawing) =>
                         api.CreateAssemblyDrawing(modelObjectId, drawingProperties, openDrawing));

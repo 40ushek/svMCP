@@ -126,51 +126,6 @@ public sealed class DrawingProjectionAlignmentTests
     }
 
     [Fact]
-    public void IntersectsAnyReserved_ReturnsTrueForOverlap()
-    {
-        var rect = new ProjectionRect(40, 40, 90, 90);
-        var reserved = new List<ReservedRect>
-        {
-            new(0, 0, 20, 20),
-            new(80, 80, 120, 120)
-        };
-
-        Assert.True(DrawingProjectionAlignmentMath.IntersectsAnyReserved(rect, reserved));
-    }
-
-    [Fact]
-    public void IntersectsAnyView_ReturnsTrueForOverlap()
-    {
-        var candidate = new ProjectionRect(40, 40, 90, 90);
-        var otherViews = new List<ProjectionViewState>
-        {
-            new(viewId: 21, originX: 60, originY: 60, scale: 1, width: 30, height: 30, frameOffsetSheetX: 0, frameOffsetSheetY: 0)
-        };
-
-        Assert.True(DrawingProjectionAlignmentMath.IntersectsAnyView(candidate, otherViews));
-    }
-
-    [Fact]
-    public void IntersectsAnyView_ReturnsFalseWhenSeparated()
-    {
-        var candidate = new ProjectionRect(40, 40, 90, 90);
-        var otherViews = new List<ProjectionViewState>
-        {
-            new(viewId: 22, originX: 150, originY: 150, scale: 1, width: 20, height: 20, frameOffsetSheetX: 0, frameOffsetSheetY: 0)
-        };
-
-        Assert.False(DrawingProjectionAlignmentMath.IntersectsAnyView(candidate, otherViews));
-    }
-
-    [Fact]
-    public void IsWithinUsableArea_ReturnsFalseOutsideSheetMargin()
-    {
-        var rect = new ProjectionRect(5, 20, 60, 80);
-
-        Assert.False(DrawingProjectionAlignmentMath.IsWithinUsableArea(rect, margin: 10, sheetWidth: 200, sheetHeight: 150));
-    }
-
-    [Fact]
     public void TrySelectCommonAxis_PrefersGuidMatch()
     {
         var frontAxes = new[]

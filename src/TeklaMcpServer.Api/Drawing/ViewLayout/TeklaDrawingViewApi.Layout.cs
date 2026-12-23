@@ -139,7 +139,7 @@ public sealed partial class TeklaDrawingViewApi
 
         var init = Stopwatch.StartNew();
 
-        var views = EnumerateViews(activeDrawing).ToList();
+        var views = DrawingViewLookup.Enumerate(activeDrawing).ToList();
         viewsCount = views.Count;
         if (views.Count == 0)
             throw new System.InvalidOperationException("No views found in active drawing.");
@@ -166,7 +166,7 @@ public sealed partial class TeklaDrawingViewApi
         // The constraint planner picking the scale: the assembly views get the common
         // scale, and a section -- by its role, so an end view with section arrows
         // too -- keeps its own unless that would leave it smaller than the assembly.
-        if (plannerMode != DrawingLayoutPlannerMode.Legacy)
+        if (plannerMode != DrawingLayoutPlannerMode.Packing)
         {
             layoutWorkspace.SetSectionRoleViewIds(ConstraintLayoutCaseReader.FindSectionRoleViewIds(layoutWorkspace));
             if (uniformAllNonDetail && secondaryScalePolicy == SecondaryScalePolicy.SameAsMain)
@@ -284,7 +284,7 @@ public sealed partial class TeklaDrawingViewApi
                 stage: "preserve-scales",
                 oversizeMessage: "One or more views are larger than the usable sheet area at current scales.",
                 fitFailedMessage: "Could not fit views on sheet at current scales. Use a non-preserving scale policy to allow rescaling.",
-                plannerJudgesFit: plannerMode != DrawingLayoutPlannerMode.Legacy);
+                plannerJudgesFit: plannerMode != DrawingLayoutPlannerMode.Packing);
             candidateFitMs = keepResult.ElapsedMilliseconds;
             candidateAttempts = 1;
 
@@ -311,7 +311,7 @@ public sealed partial class TeklaDrawingViewApi
                 stage: "keep-current-scales",
                 oversizeMessage: "One or more views are larger than the usable sheet area at current scales.",
                 fitFailedMessage: "Could not fit views on sheet at current scales.",
-                plannerJudgesFit: plannerMode != DrawingLayoutPlannerMode.Legacy);
+                plannerJudgesFit: plannerMode != DrawingLayoutPlannerMode.Packing);
             candidateFitMs = keepResult.ElapsedMilliseconds;
             candidateAttempts = 1;
 
@@ -391,10 +391,10 @@ public sealed partial class TeklaDrawingViewApi
                 }
 
                 // In planner mode the constraint planner judges the fit itself, in the
-                // scale loop further down. The current planner's estimate would hide
+                // scale loop further down. The packing estimate would hide
                 // from it every scale that estimate rejects, so here the first scale at
                 // which no single view is larger than the sheet is taken as the start.
-                var fits = plannerMode != DrawingLayoutPlannerMode.Legacy
+                var fits = plannerMode != DrawingLayoutPlannerMode.Packing
                     || _arrangementSelector.EstimateFit(ctx, actualFrames);
                 TraceScaleCandidate(s, candidateViews, actualFrames, fits);
                 if (!fits && PerfTrace.IsViewLayoutDetailedTraceActive)
@@ -443,7 +443,7 @@ public sealed partial class TeklaDrawingViewApi
 
             if (!optimalScale.HasValue)
             {
-                foreach (var v in EnumerateViews(activeDrawing))
+                foreach (var v in DrawingViewLookup.Enumerate(activeDrawing))
                 {
                     if (allowTeklaMutation && layoutWorkspace.OriginalScalesById.TryGetValue(v.GetIdentifier().ID, out var orig))
                     {
@@ -481,7 +481,7 @@ public sealed partial class TeklaDrawingViewApi
             }
 
             currentViews = allowTeklaMutation
-                ? EnumerateViews(activeDrawing).ToList()
+                ? DrawingViewLookup.Enumerate(activeDrawing).ToList()
                 : currentViews;
             layoutWorkspace.SetRuntimeViews(currentViews);
         }
@@ -523,6 +523,7 @@ public sealed partial class TeklaDrawingViewApi
         Constraints.ConstraintLayoutCase? constraintPlannerCase = null;
         var constraintScaleSearch = new Constraints.ConstraintScaleSearch(
             ResolveConstraintLayoutPolicy(plannerMode).ScaleStepCost);
+        string? plannerNoLayoutReason = null;
         var allCandidates = System.Array.Empty<DrawingLayoutCandidate>();
         var scaleAttemptViews = currentViews;
         var scaleAttemptRects = actualRects;
@@ -602,7 +603,8 @@ public sealed partial class TeklaDrawingViewApi
             var constraintPlannerPassesScale = false;
             var constraintScaleDecision = Constraints.ConstraintScaleDecision.NoLayout;
             DrawingLayoutCandidateEvaluation? plannerEvaluation = null;
-            if (plannerMode != DrawingLayoutPlannerMode.Legacy)
+            plannerNoLayoutReason = null;
+            if (plannerMode != DrawingLayoutPlannerMode.Packing)
             {
                 var planned = TryEvaluateConstraintLayoutCandidate(
                     layoutWorkspace, gap, plannerMode, attemptScale, plannerVariant);
@@ -627,13 +629,18 @@ public sealed partial class TeklaDrawingViewApi
                     constraintPlannerFill = planned.Evaluation!.Score.Breakdown.FillRatioRaw;
                     selectedScale = attemptScale;
                 }
+                else if (!planned.NoBaseView)
+                {
+                    plannerNoLayoutReason = plannerFeasible
+                        ? "a layout at another scale is preferred"
+                        : planned.Outcome;
+                }
 
                 if (constraintScaleDecision == Constraints.ConstraintScaleDecision.GoBack)
                     scalesToTry.Insert(attemptIndex + 1, scalesToTry[constraintScaleSearch.BestIndex]);
 
                 // The planner laid the views out and found no room at this scale. While a
-                // smaller scale is left, it gets its turn there; the legacy planner's
-                // layout at this scale is not taken in its place.
+                // smaller scale is left, it gets its turn there.
                 constraintPlannerPassesScale = planned.NoFit
                     && constraintScaleDecision == Constraints.ConstraintScaleDecision.NoLayout
                     && attemptIndex < scalesToTry.Count - 1;
@@ -642,10 +649,23 @@ public sealed partial class TeklaDrawingViewApi
                     $"scale=1:{attemptScale:0.###} attempt={attemptIndex} decision={constraintScaleDecision} bestAttempt={constraintScaleSearch.BestIndex} passesScale={(constraintPlannerPassesScale ? 1 : 0)}");
             }
 
-            // The legacy planner lays the drawing out only where the constraint
-            // planner's layout is not taken: when it is not asked for, has none, or
-            // holds none at this scale. Then it is the fallback it was, grid axes and
-            // 3D-corner variants included.
+            // A layout asked for by number is the constraint planner's or none.
+            if (plannerEvaluation == null
+                && plannerVariant > 0
+                && plannerMode != DrawingLayoutPlannerMode.Packing
+                && !constraintPlannerPassesScale
+                && constraintScaleDecision is not (Constraints.ConstraintScaleDecision.LookAhead or Constraints.ConstraintScaleDecision.GoBack))
+            {
+                throw new System.ArgumentException(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "plannerVariant={0} cannot be used: the planner has no layout at scale 1:{1:0.###}. Run without plannerVariant.",
+                    plannerVariant, attemptScale));
+            }
+
+            // The views are packed only when that is asked for, or when the drawing has
+            // nothing to build a layout around. Packing knows no sides, so it never
+            // stands in for a constraint layout that was not found: the views then stay
+            // where they are, and FitViewsToSheet reports the failure.
             DrawingLayoutVariantResult attemptVariant;
             if (plannerEvaluation != null)
             {
@@ -653,22 +673,18 @@ public sealed partial class TeklaDrawingViewApi
                 passiveSelection = new DrawingLayoutCandidateSelector().SelectBest(allCandidates);
                 attemptVariant = new DrawingLayoutVariantResult();
             }
+            else if (plannerNoLayoutReason != null)
+            {
+                allCandidates = System.Array.Empty<DrawingLayoutCandidate>();
+                passiveSelection = new DrawingLayoutCandidateSelector().SelectBest(allCandidates);
+                attemptVariant = new DrawingLayoutVariantResult
+                {
+                    Arranged = BuildArrangedAsTheyStand(scaleAttemptViews),
+                    FinalRuntimeViews = scaleAttemptViews
+                };
+            }
             else
             {
-                // A layout asked for by number is the constraint planner's or none.
-                // Where the search does not go on to another scale, the legacy planner's
-                // layout would be taken in its place: that is refused.
-                if (plannerVariant > 0
-                    && plannerMode != DrawingLayoutPlannerMode.Legacy
-                    && !constraintPlannerPassesScale
-                    && constraintScaleDecision is not (Constraints.ConstraintScaleDecision.LookAhead or Constraints.ConstraintScaleDecision.GoBack))
-                {
-                    throw new System.ArgumentException(string.Format(
-                        CultureInfo.InvariantCulture,
-                        "plannerVariant={0} cannot be used: the planner has no layout at scale 1:{1:0.###}. Run without plannerVariant.",
-                        plannerVariant, attemptScale));
-                }
-
                 var gridApi = new TeklaDrawingGridApi();
                 var preloadedAxes = arrangedViews
                     .Select(v => (Id: v.GetIdentifier().ID, Result: gridApi.GetGridAxes(v.GetIdentifier().ID)))
@@ -770,11 +786,9 @@ public sealed partial class TeklaDrawingViewApi
         TraceLayoutCandidateSelection(passiveSelection);
         foreach (var evaluation in passiveSelection.Evaluations)
             TraceLayoutCandidateScore(evaluation);
-        if (plannerMode == DrawingLayoutPlannerMode.Legacy)
-            TraceConstraintLayoutShadow(layoutWorkspace, passiveSelection.Selected?.Candidate, gap, projectionResult);
         var applyPlan = DrawingLayoutCandidateApplyPlanBuilder.FromEvaluation(passiveSelection.Selected);
 
-        // The winning variant's arranged list is the current planner's. When the
+        // The winning variant's arranged list is the packing's. When the
         // constraint planner's candidate was selected, report its positions instead,
         // in a dry run as well as after an apply.
         if (constraintPlannerSelected)
@@ -846,7 +860,7 @@ public sealed partial class TeklaDrawingViewApi
             activeDrawing.CommitChanges();
             selectedApplyCommitSw.Stop();
 
-            var selectedCandidateViews = EnumerateViews(activeDrawing).ToList();
+            var selectedCandidateViews = DrawingViewLookup.Enumerate(activeDrawing).ToList();
             layoutWorkspace.SetRuntimeViews(selectedCandidateViews);
             finalActualRects = DrawingViewFrameGeometry.BuildActualViewRects(activeDrawing);
             arranged = BuildArrangedFromApplyPlan(arranged, layoutWorkspace, applyPlan);
@@ -906,9 +920,8 @@ public sealed partial class TeklaDrawingViewApi
 
         var result = new FitViewsResult
         {
-            // The current planner reports its first scale choice even when the scale
-            // loop moved past it; that is left as it was. The constraint planner
-            // reports the scale its layout was built for.
+            // Packing reports its first scale choice even when the scale loop moved
+            // past it. The constraint planner reports the scale its layout was built for.
             OptimalScale = constraintPlannerSelected ? selectedScale ?? optimalScale.Value : optimalScale.Value,
             ScalePreserved = preserveExistingScales,
             ScalePolicy = scalePolicy.ToString(),
@@ -923,16 +936,17 @@ public sealed partial class TeklaDrawingViewApi
             ProjectionDiagnostics = projectionResult?.Diagnostics.Count > 0 ? projectionResult.Diagnostics : null,
             PlannerCost = constraintPlannerSelected ? constraintPlannerCost : (double?)null,
             PlannerLayoutHeld = plannerLayoutHeld,
+            PlannerNoLayoutReason = constraintPlannerSelected ? null : plannerNoLayoutReason,
             PlannerFill = constraintPlannerFill,
             PlannerCase = constraintPlannerCase,
             PlannerSectionViewIds = views
                 .Select(static view => view.GetIdentifier().ID)
-                .Where(id => plannerMode != DrawingLayoutPlannerMode.Legacy
+                .Where(id => plannerMode != DrawingLayoutPlannerMode.Packing
                     && layoutWorkspace.GetScaleKind(id) == ViewSemanticKind.Section)
                 .ToList(),
             PlannerAssemblyViewIds = views
                 .Select(static view => view.GetIdentifier().ID)
-                .Where(id => plannerMode != DrawingLayoutPlannerMode.Legacy
+                .Where(id => plannerMode != DrawingLayoutPlannerMode.Packing
                     && layoutWorkspace.GetScaleKind(id) == ViewSemanticKind.BaseProjected)
                 .ToList(),
             ReservedAreas = new DrawingReservedAreasResult
@@ -998,6 +1012,17 @@ public sealed partial class TeklaDrawingViewApi
             $"views={viewsCount} arranged={arranged.Count} appliedMoves={selectedCandidateApplyExecution.AppliedMoveCount} feasible={(selectedCandidateFeasible ? 1 : 0)} totalMs={total.ElapsedMilliseconds}");
         return result;
     }
+
+    private static List<ArrangedView> BuildArrangedAsTheyStand(IReadOnlyList<View> views)
+        => views
+            .Select(static view => new ArrangedView
+            {
+                Id = view.GetIdentifier().ID,
+                ViewType = view.ViewType.ToString(),
+                OriginX = view.Origin?.X ?? 0,
+                OriginY = view.Origin?.Y ?? 0
+            })
+            .ToList();
 
     /// <summary>
     /// The views of the constraint planner's layout as reported: where the apply

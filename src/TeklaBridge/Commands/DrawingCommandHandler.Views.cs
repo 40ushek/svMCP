@@ -8,38 +8,39 @@ internal sealed partial class DrawingCommandHandler
 {
     private bool TryHandleViewCommands(string command, string[] args)
     {
-        var api = new TeklaDrawingViewApi();
+        TeklaDrawingViewApi? sectionApi = null;
+        TeklaDrawingViewApi GetApi() => sectionApi ??= new TeklaDrawingViewApi();
         TeklaDrawingContextApi? contextApi = null;
         TeklaDrawingContextApi GetContextApi() => contextApi ??= new TeklaDrawingContextApi();
 
         switch (command)
         {
             case "get_drawing_views":
-                return HandleGetDrawingViews(api);
+                return HandleGetDrawingViews(GetApi());
 
             case "get_drawing_layout_context":
                 return HandleGetDrawingLayoutContext(GetContextApi());
 
             case "get_drawing_section_sides":
-                return HandleGetDrawingSectionSides(api);
+                return HandleGetDrawingSectionSides(GetApi());
 
             case "get_drawing_detail_marks":
-                return HandleGetDrawingDetailMarks(api);
+                return HandleGetDrawingDetailMarks(GetApi());
 
             case "get_drawing_section_marks":
-                return HandleGetDrawingSectionMarks(api);
+                return HandleGetDrawingSectionMarks(GetApi());
 
             case "move_view":
-                return HandleMoveView(api, args);
+                return HandleMoveView(GetApi(), args);
 
             case "set_view_scale":
-                return HandleSetViewScale(api, args);
+                return HandleSetViewScale(GetApi(), args);
 
             case "fit_views_to_sheet":
-                return HandleFitViewsToSheet(api, args);
+                return HandleFitViewsToSheet(GetApi(), args);
 
             case "arrange_views_only":
-                return HandleArrangeViewsOnly(api, args);
+                return HandleArrangeViewsOnly(GetApi(), args);
 
             case "get_drawing_reserved_areas":
                 return HandleGetDrawingReservedAreas();
@@ -168,7 +169,7 @@ internal sealed partial class DrawingCommandHandler
         try
         {
             if (!api.IsConstraintPlannerDefault())
-                request.UseLegacyDefaults();
+                request.UsePackingDefaults();
             api.PlannerAllowOppositeSide = request.PlannerAllowOppositeSide;
             api.PlannerAllowMainViewShift = request.PlannerAllowMainViewShift;
 
@@ -209,7 +210,7 @@ internal sealed partial class DrawingCommandHandler
         try
         {
             if (!api.IsConstraintPlannerDefault())
-                request.UseLegacyDefaults();
+                request.UsePackingDefaults();
             api.PlannerAllowOppositeSide = request.PlannerAllowOppositeSide;
             api.PlannerAllowMainViewShift = request.PlannerAllowMainViewShift;
 

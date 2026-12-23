@@ -9,36 +9,37 @@ internal sealed partial class DrawingCommandHandler
 {
     private bool TryHandleDrawingCatalogCommands(string command, string[] args)
     {
-        var api = new TeklaDrawingQueryApi();
+        TeklaDrawingQueryApi? sectionApi = null;
+        TeklaDrawingQueryApi GetApi() => sectionApi ??= new TeklaDrawingQueryApi();
 
         switch (command)
         {
             case "list_drawings":
-                return HandleListDrawings(api);
+                return HandleListDrawings(GetApi());
 
             case "find_drawings":
-                return HandleFindDrawings(api, args);
+                return HandleFindDrawings(GetApi(), args);
 
             case "open_drawing":
-                return HandleOpenDrawing(api, args);
+                return HandleOpenDrawing(GetApi(), args);
 
             case "close_drawing":
-                return HandleCloseDrawing(api);
+                return HandleCloseDrawing(GetApi());
 
             case "update_drawing":
-                return HandleUpdateDrawing(api, args);
+                return HandleUpdateDrawing(GetApi(), args);
 
             case "delete_drawing":
-                return HandleDeleteDrawing(api, args);
+                return HandleDeleteDrawing(GetApi(), args);
 
             case "export_drawings_pdf":
-                return HandleExportDrawingsPdf(api, args);
+                return HandleExportDrawingsPdf(GetApi(), args);
 
             case "find_drawings_by_properties":
-                return HandleFindDrawingsByProperties(api, args);
+                return HandleFindDrawingsByProperties(GetApi(), args);
 
             case "get_selected_drawings_in_document_manager":
-                return HandleGetSelectedDrawingsInDocumentManager(api);
+                return HandleGetSelectedDrawingsInDocumentManager(GetApi());
 
             default:
                 return false;

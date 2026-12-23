@@ -19,17 +19,7 @@ public sealed partial class TeklaDrawingDimensionsApi
         DrawingEnumeratorBase.AutoFetch = true;
         try
         {
-            StraightDimensionSet? dimSet = null;
-            var allDims = activeDrawing.GetSheet().GetAllObjects(typeof(StraightDimensionSet));
-            while (allDims.MoveNext())
-            {
-                if (allDims.Current is StraightDimensionSet ds && ds.GetIdentifier().ID == dimensionId)
-                {
-                    dimSet = ds;
-                    break;
-                }
-            }
-
+            var dimSet = FindDimension<StraightDimensionSet>(activeDrawing, dimensionId);
             if (dimSet == null)
                 throw new System.Exception($"DimensionSet {dimensionId} not found");
 
@@ -54,17 +44,7 @@ public sealed partial class TeklaDrawingDimensionsApi
         DrawingEnumeratorBase.AutoFetch = true;
         try
         {
-            AngleDimension? angleDimension = null;
-            var allDims = activeDrawing.GetSheet().GetAllObjects(typeof(AngleDimension));
-            while (allDims.MoveNext())
-            {
-                if (allDims.Current is AngleDimension dim && dim.GetIdentifier().ID == dimensionId)
-                {
-                    angleDimension = dim;
-                    break;
-                }
-            }
-
+            var angleDimension = FindDimension<AngleDimension>(activeDrawing, dimensionId);
             if (angleDimension == null)
                 throw new System.Exception($"AngleDimension {dimensionId} not found");
 
@@ -122,7 +102,7 @@ public sealed partial class TeklaDrawingDimensionsApi
         if (activeDrawing == null)
             throw new DrawingNotOpenException();
 
-        var view = DrawingViewLookup.Enumerate(activeDrawing).FirstOrDefault(v => v.GetIdentifier().ID == viewId)
+        var view = DrawingViewLookup.Find(activeDrawing, viewId)
             ?? throw new ViewNotFoundException(viewId);
 
         var attr = DimensionCreatePlacementHelper.CreateAttributes(attributesFile);
@@ -270,7 +250,7 @@ public sealed partial class TeklaDrawingDimensionsApi
         DrawingEnumeratorBase.AutoFetch = false;
         try
         {
-            var target = FindDimensionSet(activeDrawing, dimensionId);
+            var target = FindDimension<StraightDimensionSet>(activeDrawing, dimensionId);
             if (target == null)
                 return new AddDimensionPointsResult
                 {
@@ -338,7 +318,7 @@ public sealed partial class TeklaDrawingDimensionsApi
             if (merged == null || pointCountAfter <= pointCountBefore)
             {
                 // Nothing was gained: drop the throwaway set so the drawing is left as it was.
-                var stray = FindDimensionSet(activeDrawing, additionId);
+                var stray = FindDimension<StraightDimensionSet>(activeDrawing, additionId);
                 if (stray != null)
                     DiscardAddition(activeDrawing, stray);
 
@@ -366,7 +346,7 @@ public sealed partial class TeklaDrawingDimensionsApi
             // points that already live in the merged set.
             if (mergedId != additionId)
             {
-                var leftover = FindDimensionSet(activeDrawing, additionId);
+                var leftover = FindDimension<StraightDimensionSet>(activeDrawing, additionId);
                 if (leftover != null)
                     DiscardAddition(activeDrawing, leftover);
             }
@@ -456,7 +436,7 @@ public sealed partial class TeklaDrawingDimensionsApi
         DrawingEnumeratorBase.AutoFetch = false;
         try
         {
-            var original = FindDimensionSet(activeDrawing, dimensionId);
+            var original = FindDimension<StraightDimensionSet>(activeDrawing, dimensionId);
             if (original == null || !original.Select())
                 return new RecreateDimensionResult
                 {
@@ -529,7 +509,7 @@ public sealed partial class TeklaDrawingDimensionsApi
         if (activeDrawing == null)
             throw new DrawingNotOpenException();
 
-        var set = FindDimensionSet(activeDrawing, dimensionId);
+        var set = FindDimension<StraightDimensionSet>(activeDrawing, dimensionId);
         if (set == null)
             return new ReverseDimensionStartResult { DimensionId = dimensionId, Error = $"DimensionSet {dimensionId} not found" };
 
@@ -570,7 +550,7 @@ public sealed partial class TeklaDrawingDimensionsApi
         // to return true while keeping the original segment direction. Re-read the set after
         // commit and count only endpoints that actually match the requested reversal.
         var verifiedCount = 0;
-        var readBack = FindDimensionSet(activeDrawing, dimensionId);
+        var readBack = FindDimension<StraightDimensionSet>(activeDrawing, dimensionId);
         if (readBack == null)
         {
             if (modifySucceededCount > 0)
@@ -640,13 +620,17 @@ public sealed partial class TeklaDrawingDimensionsApi
         return pointList;
     }
 
-    private static StraightDimensionSet? FindDimensionSet(Tekla.Structures.Drawing.Drawing activeDrawing, int dimensionId)
+    private static T? FindDimension<T>(Tekla.Structures.Drawing.Drawing activeDrawing, int dimensionId)
+        where T : DrawingObject
+        => FindDimension(activeDrawing, typeof(T), dimensionId) as T;
+
+    private static DrawingObject? FindDimension(Tekla.Structures.Drawing.Drawing activeDrawing, Type objectType, int dimensionId)
     {
-        var all = activeDrawing.GetSheet().GetAllObjects(typeof(StraightDimensionSet));
+        var all = activeDrawing.GetSheet().GetAllObjects(objectType);
         while (all.MoveNext())
         {
-            if (all.Current is StraightDimensionSet set && set.GetIdentifier().ID == dimensionId)
-                return set;
+            if (all.Current is DrawingObject candidate && candidate.GetIdentifier().ID == dimensionId)
+                return candidate;
         }
 
         return null;
@@ -746,20 +730,12 @@ public sealed partial class TeklaDrawingDimensionsApi
     /// <summary>Null when there is no such object, false when Tekla refused to delete it.</summary>
     private static bool? TryDeleteById(Tekla.Structures.Drawing.Drawing activeDrawing, Type objectType, int dimensionId)
     {
-        var dimEnum = activeDrawing.GetSheet().GetAllObjects(objectType);
-        while (dimEnum.MoveNext())
-        {
-            if (dimEnum.Current is not DrawingObject drawingObject)
-                continue;
-            if (drawingObject.GetIdentifier().ID != dimensionId)
-                continue;
+        if (FindDimension(activeDrawing, objectType, dimensionId) is not { } dimension)
+            return null;
 
-            var deleted = drawingObject.Delete();
-            if (deleted)
-                activeDrawing.CommitChanges();
-            return deleted;
-        }
-
-        return null;
+        var deleted = dimension.Delete();
+        if (deleted)
+            activeDrawing.CommitChanges();
+        return deleted;
     }
 }

@@ -72,16 +72,14 @@ internal static class DimensionChainPreview
         var mainAlongX = main.Max(p => p.X) - main.Min(p => p.X) >= main.Max(p => p.Y) - main.Min(p => p.Y);
         var ctx = new ChainAxis(alongX, side.OutwardSign(), line, SameCoordinate);
 
-        // Across the main part the location chain already spans the whole width, so no overall.
-        var overall = alongX == mainAlongX
-            ? Overall(side, line, ctx)
-            : Empty(side, "overall", "across the main part " + OverallSpanned);
         var ruleContext = DimensionRuleContext.FromCatalog(catalog,
             new SteelPartLocationInput(catalog, mainPartIds, inclinedPartIds, faceOnPartIds, partThickness, carriedPartIds));
-        var locationResult = new DimensionRuleSet(new SteelPartLocationRule(
-            new SteelPartLocationSettings(side, minSegmentLength, SameCoordinate, partAnchor, endPartAnchor)))
+        DimensionRuleResult Locate(DimensionChainSide on) => new DimensionRuleSet(new SteelPartLocationRule(
+            new SteelPartLocationSettings(on, minSegmentLength, SameCoordinate, partAnchor, endPartAnchor)))
             .Calculate(ruleContext).Results.Single();
+        var locationResult = Locate(side);
         var location = SteelLocation(side, locationResult);
+        var overall = alongX == mainAlongX ? Overall(side, line, ctx) : AcrossOverall(side, line, main, [locationResult, Locate(side.Opposite())], ctx);
         // A location chain of just the two extremes is the overall itself, whatever the shape of
         // the main part (a stub shorter than its height): one dimension, not two.
         if (locationResult.Note == null && locationResult.Points.Count == 2 && line.Count >= 2)
@@ -92,6 +90,26 @@ internal static class DimensionChainPreview
                 overall = Empty(side, "overall", OverallSpanned);
         }
         return [location, overall];
+    }
+
+    // Across the main part a location chain, on this side or the opposite one, usually spans the whole
+    // width, so there is no overall. A part standing out farther (a long gusset) is in neither chain:
+    // then the overall is needed.
+    private static StructuralChain AcrossOverall(DimensionChainSide side, IReadOnlyList<DimensionPoint> line,
+        IReadOnlyList<DimensionPoint> main, DimensionRuleResult[] locations, ChainAxis ctx)
+    {
+        bool Spans(IEnumerable<double> along)
+        {
+            var values = along.ToArray();
+            return line.Count == 0 || values.Min() - line.Min(ctx.Along) <= SameCoordinate
+                && line.Max(ctx.Along) - values.Max() <= SameCoordinate;
+        }
+        var placed = locations.Where(location => location.Note == null && location.Points.Count > 0).ToArray();
+        if (Spans(main.Select(ctx.Along)) || placed.Any(location =>
+                Spans(location.Points.Select(point => ctx.AlongX ? point.X : point.Y))))
+            return Empty(side, "overall", "across the main part " + OverallSpanned);
+        return placed.Contains(locations[0]) ? Overall(side, line, ctx)
+            : Empty(side, "overall", "no chain gives the overall across the main part; parts stand out past it");
     }
 
     private static StructuralChain SteelLocation(DimensionChainSide side, DimensionRuleResult result)

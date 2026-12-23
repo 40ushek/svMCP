@@ -69,7 +69,7 @@ public sealed class TeklaDrawingViewContactApi : IDrawingViewContactApi
         if (drawing == null)
             return Unavailable(viewId, "no drawing is open");
 
-        var view = DrawingViewParts.FindView(drawing, viewId);
+        var view = DrawingViewLookup.Find(drawing, viewId);
         if (view == null)
             return Unavailable(viewId, $"view {viewId} is not on the active drawing");
 

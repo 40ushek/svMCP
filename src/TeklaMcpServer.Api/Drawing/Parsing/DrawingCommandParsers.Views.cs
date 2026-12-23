@@ -141,11 +141,9 @@ public static partial class DrawingCommandParsers
                 continue;
             }
 
-            // The deprecated planner, by name; "current" is what it was called before.
-            if (string.Equals(args[i], "planner:legacy", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(args[i], "planner:current", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(args[i], "planner:packing", StringComparison.OrdinalIgnoreCase))
             {
-                request.PlannerMode = DrawingLayoutPlannerMode.Legacy;
+                request.PlannerMode = DrawingLayoutPlannerMode.Packing;
                 request.PlannerGiven = true;
                 continue;
             }
@@ -168,7 +166,7 @@ public static partial class DrawingCommandParsers
         // The constraint planner keeps the views' scales unless a scale policy is asked
         // for by name. Bringing every view to one scale shrinks small views that were
         // drawn larger than the assembly, and the drawing reads worse for it.
-        if (request.PlannerMode != DrawingLayoutPlannerMode.Legacy && !request.ScalePolicyGiven)
+        if (request.PlannerMode != DrawingLayoutPlannerMode.Packing && !request.ScalePolicyGiven)
             request.ScalePolicy = DrawingScalePolicy.PreserveExistingScales;
 
         return request;

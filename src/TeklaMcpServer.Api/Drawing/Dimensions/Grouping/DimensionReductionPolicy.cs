@@ -11,6 +11,14 @@ internal sealed class DimensionReductionPolicy
 {
     public static DimensionReductionPolicy Default => new();
 
+    /// <summary>Keeps every dimension.</summary>
+    public static DimensionReductionPolicy None => new()
+    {
+        EnableEquivalentSimpleReduction = false,
+        EnableCoverageReduction = false,
+        EnableRepresentativeSelection = false
+    };
+
     public double PositionTolerance { get; set; } = 3.0;
     public double LengthTolerance { get; set; } = 3.0;
     public double MeasuredLineTolerance { get; set; } = 3.0;

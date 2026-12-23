@@ -16,14 +16,6 @@ public sealed partial class TeklaDrawingViewApi : IDrawingViewApi
         _arrangementSelector = arrangementSelector ?? DrawingViewArrangementSelector.CreateDefault();
     }
 
-    private static IEnumerable<View> EnumerateViews(Tekla.Structures.Drawing.Drawing drawing)
-    {
-        var enumerator = drawing.GetSheet().GetViews();
-        while (enumerator.MoveNext())
-            if (enumerator.Current is View v)
-                yield return v;
-    }
-
     private static DrawingViewInfo ToInfo(View v, IReadOnlyDictionary<int, ReservedRect>? actualRects = null)
     {
         var hasBBox = DrawingViewFrameGeometry.TryGetBoundingRect(v, actualRects, out var bbox);
@@ -62,7 +54,7 @@ public sealed partial class TeklaDrawingViewApi : IDrawingViewApi
         {
         }
 
-        var currentViews = views ?? EnumerateViews(drawing).ToList();
+        var currentViews = views ?? DrawingViewLookup.Enumerate(drawing).ToList();
         var rects = actualRects ?? DrawingViewFrameGeometry.BuildActualViewRects(drawing);
         var result = new DrawingViewsResult { SheetWidth = sheetW, SheetHeight = sheetH };
         foreach (var view in currentViews)

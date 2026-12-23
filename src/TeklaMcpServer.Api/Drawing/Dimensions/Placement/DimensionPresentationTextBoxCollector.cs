@@ -47,7 +47,7 @@ internal static class DimensionPresentationTextBoxCollector
             if (segment?.Primitives == null)
                 return [];
 
-            var viewScale = TryGetViewScale(view);
+            var viewScale = DrawingViewLookup.ScaleOf(view);
             return EnumerateTextPrimitives(segment)
                 .Select(textPrimitive => CreateTextBox(sourceObjectId, sourceObjectKind, viewScale, textPrimitive))
                 .Where(static textBox => textBox.Polygon.Count >= 4)
@@ -152,11 +152,5 @@ internal static class DimensionPresentationTextBoxCollector
             box.Polygon.Select(static point => System.FormattableString.Invariant($"{point[0]:0.###},{point[1]:0.###}")));
 
         return $"{box.Text}::{polygonKey}";
-    }
-
-    private static double TryGetViewScale(DrawingView view)
-    {
-        try { return view.Attributes?.Scale > 1e-9 ? view.Attributes.Scale : 1.0; }
-        catch { return 1.0; }
     }
 }

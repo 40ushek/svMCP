@@ -162,7 +162,7 @@ public sealed class TeklaDrawingPartRoleApi : IDrawingPartRoleApi
         if (drawing == null)
             return new PartRoleReadResult([], [new UnreadPart(0, "no drawing is open")]);
 
-        var view = DrawingViewParts.FindView(drawing, viewId);
+        var view = DrawingViewLookup.Find(drawing, viewId);
         if (view == null)
             return new PartRoleReadResult([], [new UnreadPart(0, $"view {viewId} is not on the active drawing")]);
 

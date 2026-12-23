@@ -69,6 +69,16 @@ public sealed class ReferenceZoneTests
         .GetProperty("chainPreview").EnumerateArray().Single(row => row.GetProperty("side").GetString() == side)
         .GetProperty("chains").EnumerateArray().Single(chain => chain.GetProperty("kind").GetString() == kind);
 
+    [Theory]
+    [InlineData(1, 195, new[] { 20d, 160, 15, 5 })]
+    [InlineData(5, 199, new[] { 5d, 15, 160, 20 })]
+    public void AShortSegmentIsDroppedAtEitherEnd(double referenceMin, double referenceMax, double[] expected)
+    {
+        var answer = Context(Capture(["datum"], referenceMin: referenceMin, referenceMax: referenceMax).Outline)
+            .Query("chainDetails", ruleSet: "panel");
+        Assert.Equal(expected, Chain(answer, "Bottom").GetProperty("segments").EnumerateArray().Select(value => value.GetDouble()));
+    }
+
     [Fact]
     public void ActualReferencePolygonAddsOffsetsAndUsesOneCombinedRead()
     {

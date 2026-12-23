@@ -20,6 +20,9 @@ future work.
 Remaining work starts with cache sharing, printed-row/start-point contracts,
 candidate-point planning, placement planning and selective GA context loading.
 
+
+The orchestration packets and `get_dimension_action_plan` described below were removed on 2026-12-23.
+
 ## Detailed completed decisions
 
 ### Orchestration rename — 2026-08-01

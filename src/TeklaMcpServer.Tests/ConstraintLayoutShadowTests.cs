@@ -278,12 +278,14 @@ public sealed class ConstraintLayoutShadowTests
         Assert.DoesNotContain(plan.Candidates, static candidate => candidate.Slots[SectionB].IsAtCut);
     }
 
-    [Fact]
-    public void View3D_IsLaidOutToo_InTheRoomLeft()
+    [Theory]
+    [InlineData("_3DView", "Model3D", "Model3D")]
+    [InlineData("UnknownViewType", "Other", "Other")]
+    public void ViewTiedToNothing_IsLaidOutToo_InTheRoomLeft(string viewType, string semanticKind, string layoutViewKind)
     {
         var reference = Reference();
         reference.Views.Add(View(
-            8, "_3DView", "Model3D", "Model3D", new ReservedRect(0, 0, 100, 60), "", "Off"));
+            8, viewType, semanticKind, layoutViewKind, new ReservedRect(0, 0, 100, 60), "", "Off"));
 
         var result = Evaluate(reference)!;
 

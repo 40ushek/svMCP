@@ -19,4 +19,11 @@ internal static class DrawingViewLookup
     /// <summary>Finds a top-level sheet view by drawing object id.</summary>
     internal static View? Find(Tekla.Structures.Drawing.Drawing drawing, int viewId)
         => Enumerate(drawing).FirstOrDefault(view => view.GetIdentifier().ID == viewId);
+
+    /// <summary>The view's scale; 1 when it has none or it cannot be read.</summary>
+    internal static double ScaleOf(View view)
+    {
+        try { return view.Attributes?.Scale > 1e-9 ? view.Attributes.Scale : 1.0; }
+        catch { return 1.0; }
+    }
 }

@@ -158,15 +158,15 @@ public sealed partial class ViewDimensionContextProvider
                 view.Open.Add(new DimensionCheckItem { Key = chain.Key, Reason = "notChecked", Note = ex.Message });
                 continue;
             }
-            // An inclined chain has no axis to match by: the batch cannot confirm it either.
-            if (Axis(write.Request.Direction) == null)
-            {
-                view.Open.Add(new DimensionCheckItem { Key = chain.Key, Reason = "notChecked", Note = "inclined chain: not matched by code" });
-                continue;
-            }
             if (FindMatching(sheet, write, contained: false, ignoreDistance: true) is { } placed)
             {
                 view.Placed++;
+                continue;
+            }
+            // An inclined chain has no axis: one that is not found may still stand merged into another.
+            if (Axis(write.Request.Direction) == null)
+            {
+                view.Open.Add(new DimensionCheckItem { Key = chain.Key, Reason = "notChecked", Note = "inclined chain: not found by code" });
                 continue;
             }
             if (FindMatching(sheet, write, contained: true) is { } merged)

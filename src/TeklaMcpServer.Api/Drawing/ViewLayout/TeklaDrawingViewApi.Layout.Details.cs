@@ -368,48 +368,6 @@ public sealed partial class TeklaDrawingViewApi
     private static bool IsFreePlacementKind(ViewSemanticKind kind)
         => kind == ViewSemanticKind.Other || kind == ViewSemanticKind.Model3D;
 
-    private static bool IsModel3DView(DrawingLayoutWorkspace workspace, View view)
-    {
-        var id = view.GetIdentifier().ID;
-        return workspace.GetSemanticKind(id) == ViewSemanticKind.Model3D
-               || workspace.GetLayoutViewKind(id) == LayoutViewKind.Model3D;
-    }
-
-    private static void TraceFreeViewPackerSpace(
-        int viewId,
-        double requiredWidth,
-        double requiredHeight,
-        double usableMinX,
-        double usableMaxY,
-        ReservedRect currentRect,
-        IReadOnlyList<PackedRectangle> freeRectangles)
-    {
-        var candidates = freeRectangles
-            .OrderBy(static rect => rect.Y)
-            .ThenByDescending(static rect => rect.Width * rect.Height)
-            .Take(8)
-            .Select(rect =>
-            {
-                var minX = usableMinX + rect.X;
-                var maxY = usableMaxY - rect.Y;
-                var maxX = minX + rect.Width;
-                var minY = maxY - rect.Height;
-                var fitsWidth = rect.Width + 0.01 >= requiredWidth;
-                var fitsHeight = rect.Height + 0.01 >= requiredHeight;
-                var reason = fitsWidth && fitsHeight
-                    ? "fits"
-                    : !fitsWidth && !fitsHeight
-                        ? "too-narrow+too-short"
-                        : !fitsWidth
-                            ? "too-narrow"
-                            : "too-short";
-                return $"[{minX:F1},{minY:F1},{maxX:F1},{maxY:F1}] size=({rect.Width:F1},{rect.Height:F1}) result={reason}";
-            });
-
-        DrawingProjectionAlignmentService.Log(
-            $"FREE_VIEW_REPOSITION model3d-space id={viewId} required=({requiredWidth:F1},{requiredHeight:F1}) current=[{currentRect.MinX:F1},{currentRect.MinY:F1},{currentRect.MaxX:F1},{currentRect.MaxY:F1}] freeCount={freeRectangles.Count} topCandidates={string.Join(";", candidates)}");
-    }
-
     private static bool IsAnchorDrivenFreeSection(
         DrawingLayoutWorkspace workspace,
         int viewId)
@@ -560,58 +518,6 @@ public sealed partial class TeklaDrawingViewApi
         }
 
         return null;
-    }
-
-    private static bool TryResolveDetailAnchorSheet(View ownerView, DetailMarkInfo detailMark, out double anchorX, out double anchorY)
-    {
-        if (TryResolveDetailAnchorSheet(ownerView, detailMark.LabelPoint, out anchorX, out anchorY))
-            return true;
-        if (TryResolveDetailAnchorSheet(ownerView, detailMark.BoundaryPoint, out anchorX, out anchorY))
-            return true;
-        return TryResolveDetailAnchorSheet(ownerView, detailMark.CenterPoint, out anchorX, out anchorY);
-    }
-
-    private static bool TryResolveDetailAnchorSheet(View ownerView, Tekla.Structures.Drawing.DetailMark detailMark, out double anchorX, out double anchorY)
-    {
-        if (detailMark.LabelPoint != null && TryResolveDetailAnchorSheet(ownerView, new[] { detailMark.LabelPoint.X, detailMark.LabelPoint.Y }, out anchorX, out anchorY))
-            return true;
-        if (detailMark.BoundaryPoint != null && TryResolveDetailAnchorSheet(ownerView, new[] { detailMark.BoundaryPoint.X, detailMark.BoundaryPoint.Y }, out anchorX, out anchorY))
-            return true;
-        if (detailMark.CenterPoint != null && TryResolveDetailAnchorSheet(ownerView, new[] { detailMark.CenterPoint.X, detailMark.CenterPoint.Y }, out anchorX, out anchorY))
-            return true;
-        anchorX = 0;
-        anchorY = 0;
-        return false;
-    }
-
-    private static bool TryResolveDetailAnchorSheet(View ownerView, double[] point, out double anchorX, out double anchorY)
-    {
-        anchorX = 0;
-        anchorY = 0;
-        if (point == null || point.Length < 2)
-            return false;
-
-        return BaseProjectedDrawingArrangeStrategy.TryProjectViewLocalPointToSheet(
-            ownerView,
-            new Point(point[0], point[1], 0),
-            out anchorX,
-            out anchorY);
-    }
-
-    private static Point? TrySectionMarkMidPoint(Tekla.Structures.Drawing.SectionMark sectionMark)
-    {
-        try
-        {
-            var lp = sectionMark.LeftPoint;
-            var rp = sectionMark.RightPoint;
-            if (lp != null && rp != null)
-                return new Point((lp.X + rp.X) * 0.5, (lp.Y + rp.Y) * 0.5, 0);
-            return lp ?? rp;
-        }
-        catch
-        {
-            return null;
-        }
     }
 
     /// <summary>

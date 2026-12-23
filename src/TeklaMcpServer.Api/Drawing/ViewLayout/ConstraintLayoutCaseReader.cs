@@ -10,8 +10,7 @@ namespace TeklaMcpServer.Api.Drawing.ViewLayout;
 /// Reads from the drawing what the constraint planner works with: the views with
 /// their frames and scales, the view the layout is built around, where section
 /// lines and detail marks are, which side each view belongs on, and how much of
-/// the model each view draws. The one place the planner's input comes from; it
-/// asks nothing of the legacy planner's layout, only of the workspace.
+/// the model each view draws. The one place the planner's input comes from.
 /// </summary>
 internal static class ConstraintLayoutCaseReader
 {
@@ -78,14 +77,12 @@ internal static class ConstraintLayoutCaseReader
     /// no view to build the layout around.
     /// </summary>
     /// <param name="reference">
-    /// The views with their frames, as <see cref="ReadViews"/> gives them -- or, in
-    /// the shadow run under the legacy planner, as that planner laid them out.
+    /// The views with their frames, as <see cref="ReadViews"/> gives them.
     /// </param>
     public static ConstraintLayoutCase? Read(
         DrawingLayoutWorkspace workspace,
         DrawingLayoutCandidate reference,
-        double gap,
-        ProjectionAlignmentResult? referenceProjection)
+        double gap)
     {
         var baseView = SelectBaseView(workspace);
         if (baseView == null)
@@ -113,7 +110,7 @@ internal static class ConstraintLayoutCaseReader
             ModelAnchors = BuildModelAnchors(workspace, reference),
             ModelExtents = BuildModelExtents(workspace, reference),
             ViewSides = BuildViewSides(workspace, baseView, sectionMarks),
-            ReferenceProjectionMode = referenceProjection?.Mode ?? "none"
+            ReferenceProjectionMode = "none"
         };
     }
 

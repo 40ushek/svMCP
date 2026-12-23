@@ -10,81 +10,73 @@ internal sealed partial class DrawingCommandHandler
 {
     private bool TryHandleDimensionCommands(string command, string[] args)
     {
-        var api = new TeklaDrawingDimensionsApi();
-        var observationApi = new TeklaDrawingDimensionObservationApi(_model);
+        TeklaDrawingDimensionsApi? sectionApi = null;
+        TeklaDrawingDimensionsApi GetApi() => sectionApi ??= new TeklaDrawingDimensionsApi();
 
         switch (command)
         {
             case "get_drawing_dimensions":
-                return HandleGetDrawingDimensions(api, args);
+                return HandleGetDrawingDimensions(GetApi(), args);
 
             case "get_dimension_contexts":
-                return HandleGetDimensionContexts(api, args);
+                return HandleGetDimensionContexts(GetApi(), args);
 
             case "capture_dimension_observation":
-                return HandleCaptureDimensionObservation(observationApi, args);
+                return HandleCaptureDimensionObservation(new TeklaDrawingDimensionObservationApi(_model), args);
 
             case "draw_dimension_text_boxes":
-                return HandleDrawDimensionTextBoxes(api, args);
+                return HandleDrawDimensionTextBoxes(GetApi(), args);
 
             case "draw_angle_dimension_debug_geometry":
-                return HandleDrawAngleDimensionDebugGeometry(api, args);
+                return HandleDrawAngleDimensionDebugGeometry(GetApi(), args);
 
             case "get_angle_dimension_debug":
-                return HandleGetAngleDimensionDebug(api, args);
+                return HandleGetAngleDimensionDebug(GetApi(), args);
 
             case "get_dimension_text_placement_debug":
-                return HandleGetDimensionTextPlacementDebug(api, args);
+                return HandleGetDimensionTextPlacementDebug(GetApi(), args);
 
             case "get_dimension_source_debug":
-                return HandleGetDimensionSourceDebug(api, args);
+                return HandleGetDimensionSourceDebug(GetApi(), args);
 
             case "get_dimension_groups_debug":
-                return HandleGetDimensionGroupsDebug(api, args);
-
-            case "get_dimension_orchestration_debug":
-                return HandleGetDimensionOrchestrationDebug(api, args);
-
-            // The second name is the old one, kept as an alias for existing callers.
-            case "get_dimension_action_plan":
-            case "get_dimension_ai_orchestration_plan":
-                return HandleGetDimensionActionPlan(api, args);
+                return HandleGetDimensionGroupsDebug(GetApi(), args);
 
             case "get_dimension_chain_coverage":
                 return HandleGetDimensionChainCoverage(args);
 
             case "get_dimension_arrangement_debug":
-                return HandleGetDimensionArrangementDebug(api, args);
+                return HandleGetDimensionArrangementDebug(GetApi(), args);
 
             case "arrange_dimensions":
-                return HandleArrangeDimensions(api, args);
+                return HandleArrangeDimensions(GetApi(), args);
 
             case "combine_dimensions":
-                return HandleCombineDimensions(api, args);
+                return HandleCombineDimensions(GetApi(), args);
 
             case "move_dimension":
-                return HandleMoveDimension(api, args);
+                return HandleMoveDimension(GetApi(), args);
 
             case "move_angle_dimension":
-                return HandleMoveAngleDimension(api, args);
+                return HandleMoveAngleDimension(GetApi(), args);
 
             case "create_dimension":
-                return HandleCreateDimension(api, args);
+                return HandleCreateDimension(GetApi(), args);
 
             case "create_dimensions_batch":
                 return HandleCreateDimensionsBatch(args);
 
             case "add_dimension_points":
-                return HandleAddDimensionPoints(api, args);
+                return HandleAddDimensionPoints(GetApi(), args);
 
             case "recreate_dimension":
-                return HandleRecreateDimension(api, args);
+                return HandleRecreateDimension(GetApi(), args);
 
             case "delete_dimension":
-                return HandleDeleteDimension(api, args);
+                return HandleDeleteDimension(GetApi(), args);
 
             case "delete_dimensions_batch":
-                return HandleDeleteDimensionsBatch(api, args);
+                return HandleDeleteDimensionsBatch(GetApi(), args);
 
             case "check_dimensions":
                 return HandleCheckDimensions(args);
@@ -93,13 +85,13 @@ internal sealed partial class DrawingCommandHandler
                 return HandleDimensionFacts(args);
 
             case "place_control_diagonals":
-                return HandlePlaceControlDiagonals(api, args);
+                return HandlePlaceControlDiagonals(GetApi(), args);
 
             case "place_contour_angle_dimensions":
-                return HandlePlaceContourAngleDimensions(api, args);
+                return HandlePlaceContourAngleDimensions(GetApi(), args);
 
             case "place_contour_radius_dimensions":
-                return HandlePlaceContourRadiusDimensions(api, args);
+                return HandlePlaceContourRadiusDimensions(GetApi(), args);
 
             default:
                 return false;
@@ -368,19 +360,6 @@ internal sealed partial class DrawingCommandHandler
         return true;
     }
 
-    private bool HandleGetDimensionOrchestrationDebug(TeklaDrawingDimensionsApi api, string[] args)
-    {
-        var result = api.GetDimensionOrchestrationDebug(DrawingCommandParsers.ParseOptionalViewId(args));
-        WriteJson(new
-        {
-            viewId = result.ViewId,
-            packetCount = result.Packets.Count,
-            packets = result.Packets.Select(SerializeOrchestrationPacket),
-            warnings = result.Warnings
-        });
-        return true;
-    }
-
     private bool HandleGetDimensionChainCoverage(string[] args)
     {
         if (args.Length < 3
@@ -433,19 +412,6 @@ internal sealed partial class DrawingCommandHandler
                 })
             }),
             error = result.Error
-        });
-        return true;
-    }
-
-    private bool HandleGetDimensionActionPlan(TeklaDrawingDimensionsApi api, string[] args)
-    {
-        var result = api.GetDimensionActionPlan(DrawingCommandParsers.ParseOptionalViewId(args));
-        WriteJson(new
-        {
-            viewId = result.ViewId,
-            stepCount = result.Steps.Count,
-            steps = result.Steps.Select(SerializeActionPlanStep),
-            warnings = result.Warnings
         });
         return true;
     }
@@ -1035,72 +1001,6 @@ internal sealed partial class DrawingCommandHandler
             skipReasons = result.SkipReasons
         });
     }
-
-    private static object SerializeActionPlanStep(DimensionActionPlanStep step) => new
-    {
-        stepOrder = step.StepOrder,
-        action = step.Action.ToString(),
-        dimensionIds = step.DimensionIds,
-        primaryDimensionId = step.PrimaryDimensionId,
-        relatedDimensionIds = step.RelatedDimensionIds,
-        viewId = step.ViewId,
-        dimensionType = step.DimensionType,
-        reason = step.Reason,
-        source = step.Source,
-        toolName = step.ToolName,
-        toolArguments = SerializeActionPlanToolArguments(step.ToolArguments),
-        applyToolArguments = SerializeActionPlanToolArguments(step.ApplyToolArguments),
-        previewOnly = step.PreviewOnly,
-        evidence = new
-        {
-            layoutPolicyStatus = step.Evidence.LayoutPolicyStatus,
-            layoutRecommendedAction = step.Evidence.LayoutRecommendedAction,
-            layoutCombineClassification = step.Evidence.LayoutCombineClassification,
-            reductionStatus = step.Evidence.ReductionStatus,
-            reductionReason = step.Evidence.ReductionReason,
-            combineConnectivityMode = step.Evidence.CombineConnectivityMode,
-            preferredDimensionId = step.Evidence.PreferredDimensionId,
-            representativeDimensionId = step.Evidence.RepresentativeDimensionId,
-            lineDirection = SerializeVector(step.Evidence.LineDirection),
-            normalDirection = SerializeVector(step.Evidence.NormalDirection),
-            startAlong = step.Evidence.StartAlong,
-            endAlong = step.Evidence.EndAlong,
-            geometryBand = SerializeGeometryBand(step.Evidence.GeometryBand),
-            segmentGeometryCount = step.Evidence.SegmentGeometryCount,
-            hasTextBounds = step.Evidence.HasTextBounds
-        }
-    };
-
-    private static object? SerializeActionPlanToolArguments(DimensionActionPlanToolArguments? arguments) => arguments == null ? null : new
-    {
-        viewId = arguments.ViewId,
-        dimensionIds = arguments.DimensionIds,
-        targetGap = arguments.TargetGap,
-        previewOnly = arguments.PreviewOnly
-    };
-
-    private static object SerializeOrchestrationPacket(DimensionOrchestrationActionPacket packet) => new
-    {
-        action = packet.Action.ToString(),
-        dimensionIds = packet.DimensionIds,
-        primaryDimensionId = packet.PrimaryDimensionId,
-        relatedDimensionIds = packet.RelatedDimensionIds,
-        viewId = packet.ViewId,
-        dimensionType = packet.DimensionType,
-        reason = packet.Reason,
-        source = packet.Source,
-        evidence = new
-        {
-            layoutPolicyStatus = packet.Evidence.LayoutPolicyStatus,
-            layoutRecommendedAction = packet.Evidence.LayoutRecommendedAction,
-            layoutCombineClassification = packet.Evidence.LayoutCombineClassification,
-            reductionStatus = packet.Evidence.ReductionStatus,
-            reductionReason = packet.Evidence.ReductionReason,
-            combineConnectivityMode = packet.Evidence.CombineConnectivityMode,
-            preferredDimensionId = packet.Evidence.PreferredDimensionId,
-            representativeDimensionId = packet.Evidence.RepresentativeDimensionId
-        }
-    };
 
     private void WriteCombineDimensionsResult(CombineDimensionsResult result)
     {

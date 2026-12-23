@@ -186,6 +186,20 @@ public sealed class DimensionPreviewWorkflowTests
         Assert.Throws<ArgumentException>(() => provider.CreateBatch(Batch(context, chain)));
     }
 
+    [Theory]
+    [InlineData(16, 80)]
+    [InlineData(8, 160)]
+    public void ARowNeverLandsOnAChainWithItsOwnPaperGap(double gap, double rowDistance)
+    {
+        var context = ViewDimensionContextTests.Context();
+        var writes = new List<double>();
+        var provider = Provider(context, () => new GetDimensionsResult(), (_, distance) => writes.Add(distance));
+        var own = Chain(context, "own", "Bottom", "horizontal-down");
+        own.PaperGapMm = gap;
+        provider.CreateBatch(Batch(context, own, Chain(context, "row", "Bottom", "horizontal-down")));
+        Assert.Equal(new[] { gap * 10, rowDistance }, writes);
+    }
+
     private static ViewDimensionContextProvider Provider(ViewDimensionContext context,
         Func<GetDimensionsResult> read, Action<CreateDimensionRequest, double> write)
     {

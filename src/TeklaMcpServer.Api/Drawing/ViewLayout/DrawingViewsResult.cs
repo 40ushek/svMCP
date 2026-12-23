@@ -137,6 +137,12 @@ public sealed class FitViewsResult
     /// <summary>The constraint planner's layout is in hand and did not fail on the drawing.</summary>
     internal bool HoldsPlannerLayout => PlannerCost != null && PlannerLayoutHeld != false;
 
+    /// <summary>
+    /// Why the constraint planner has no layout to give; null when it has one or was not
+    /// asked. The views are then reported where they stand and nothing was moved.
+    /// </summary>
+    internal string? PlannerNoLayoutReason { get; set; }
+
     /// <summary>Fill ratio of that layout; 0 when the applied layout is not the constraint planner's.</summary>
     internal double PlannerFill { get; set; }
 

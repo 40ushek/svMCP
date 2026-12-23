@@ -1,5 +1,8 @@
 # Roadmap Drawing Layout
 
+**2026-12-23: прежний планировщик, теневой прогон и `planner:legacy` удалены; текущее состояние — в начале
+[ROADMAP_CONSTRAINT_LAYOUT.md](ROADMAP_CONSTRAINT_LAYOUT.md).**
+
 > **Устаревший путь (2026-11-11).** Описанный здесь планировщик объявлен
 > устаревшим (`DrawingLayoutPlannerMode.Legacy`). На чертежах сборок основным
 > и деталей стал планировщик из `ROADMAP_CONSTRAINT_LAYOUT.md`; этот остаётся

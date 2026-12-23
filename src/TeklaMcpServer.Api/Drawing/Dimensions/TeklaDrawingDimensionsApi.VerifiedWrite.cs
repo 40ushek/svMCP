@@ -39,7 +39,7 @@ public sealed partial class TeklaDrawingDimensionsApi
                 handleSelectMs += select.ElapsedMilliseconds;
                 if (selected) return created;
                 searches++;
-                var found = FindDimensionSet(drawing, id);
+                var found = FindDimension<StraightDimensionSet>(drawing, id);
                 return found != null && found.Select() ? found : null;
             }
             var state = DimensionWriteProtocol.Execute(
@@ -113,9 +113,9 @@ public sealed partial class TeklaDrawingDimensionsApi
                     return renderedLine.Status == "mismatch" ? renderedLine.Reason : null;
                 },
                 original == null ? null : () => original.Delete(),
-                originalId == null ? null : () => FindDimensionSet(drawing, originalId.Value) == null,
-                id => FindDimensionSet(drawing, id)?.Delete() == true,
-                id => FindDimensionSet(drawing, id) == null);
+                originalId == null ? null : () => FindDimension<StraightDimensionSet>(drawing, originalId.Value) == null,
+                id => FindDimension<StraightDimensionSet>(drawing, id)?.Delete() == true,
+                id => FindDimension<StraightDimensionSet>(drawing, id) == null);
             state.ObservedDistance = observedDistance;
             state.InitialDistance = initialDistance;
             state.RenderedLine = renderedLine;

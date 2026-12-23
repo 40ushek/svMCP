@@ -98,14 +98,11 @@ New Tekla logic goes entirely into `TeklaMcpServer.Api/`. TeklaBridge stays as a
 src/
 ├── TeklaMcpServer.Api/       # ALL Tekla API code (net48) — interfaces, DTOs, implementations
 │   ├── Selection/            # IModelSelectionApi, ModelObjectInfo, TeklaModelSelectionApi
-│   │                         # ISelectionCacheManager, SelectionCacheManager
-│   │                         # SelectionResult, ToolInputSelectionHandler
 │   ├── Drawing/              # Views, marks, dimensions, geometry, contexts, command parsers
 │   ├── Algorithms/           # Geometry, mark layout, bin packing (no Tekla drawing calls)
 │   └── Filtering/
 │       ├── Common/           # FilterExpressionParser, FilterTokenizer, FilterAstBuilder, FilterHelper
 │       │                     # FilterNode, GroupNode, SimpleExpressionNode, Token, TokenType, exceptions
-│       ├── Drawing/          # DrawingObjectsFilterHelper
 │       └── Model/            # IModelFilteringApi, ModelObjectFilter, FilteredModelObjectsResult
 │                             # TeklaModelFilteringApi
 ├── TeklaMcpServer/           # MCP server (net8.0-windows)

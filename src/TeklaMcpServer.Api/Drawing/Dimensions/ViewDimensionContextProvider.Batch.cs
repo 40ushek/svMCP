@@ -129,6 +129,19 @@ public sealed partial class ViewDimensionContextProvider
         if (shortening.State == ViewShortening.Unsupported)
             throw new ArgumentException("View shortening with skewed cuts is not supported: the line positions of "
                 + string.Join(", ", chains.Select(chain => chain.Key)) + " cannot be checked; nothing was written");
+        PlaceLines(batch, prepared, before, shortening);
+        ConvertToSheet(prepared, shortening);
+        var result = new CreateDimensionsBatchResult { ViewId = batch.ViewId, ShorteningWarning = shortening.Warning };
+        if (replaced != null) DeleteReplaced(replaced, result);
+        WriteChains(prepared, before, result);
+        ReadBack(prepared, result);
+        return result;
+    }
+
+    // Decides the line of every chain, in model coordinates.
+    private void PlaceLines(CreateDimensionsBatchRequest batch, PreparedBatchChain[] prepared,
+        GetDimensionsResult before, ViewShortening shortening)
+    {
         // A chain with its own points already on the sheet keeps the line it stands on, wherever an
         // earlier batch put it: found before its line is decided, so a repeated batch retains it
         // instead of writing it again on its planned line.
@@ -142,8 +155,8 @@ public sealed partial class ViewDimensionContextProvider
             }
         foreach (var entry in prepared) entry.Chain.InRow = TakesRow(batch, entry.Chain, before);
         // The lines of the chains that keep their own distance (local, inclined, bolt lines beside
-        // their group, given ones): a chain in a row never lands on one of them.
-        var taken = prepared.Where(entry => KeepsLine(entry.Chain))
+        // their group, given ones) or their own paper gap: a chain in a row never lands on one of them.
+        var taken = prepared.Where(entry => KeepsLine(entry.Chain) || entry.Chain.PaperGapMm.HasValue)
             .Select(entry => LineOf(entry.Write, Side(entry.Chain.Direction))).Where(line => line != null)
             .Select(line => line!.Value).ToList();
         var rows = new Dictionary<string, int>();
@@ -152,10 +165,10 @@ public sealed partial class ViewDimensionContextProvider
         {
             var entry = prepared[i];
             var side = Side(entry.Chain.Direction);
-            if (KeepsLine(entry.Chain)) continue;
+            // A chain with its own offset takes no row: its line is among the taken ones.
+            if (KeepsLine(entry.Chain) || entry.Chain.PaperGapMm.HasValue) continue;
             rows.TryGetValue(side, out var row);
             rows[side] = ++row;
-            if (entry.Chain.PaperGapMm.HasValue) continue;
 
             var existing = FindMatching(before, entry.Write, contained: false,
                 ignoreDistance: true, requireUnique: true);
@@ -186,6 +199,11 @@ public sealed partial class ViewDimensionContextProvider
                 prepared[i] = PrepareBatchChain(batch, entry.Chain, row);
             }
         }
+    }
+
+    // The one conversion of the decided lines to sheet distances; refuses the batch when one is not valid.
+    private static void ConvertToSheet(PreparedBatchChain[] prepared, ViewShortening shortening)
+    {
         // Tekla draws the line at the first point's drawn place plus the distance, on the sheet.
         // Every distance is converted and checked before the first write: a line chosen in model
         // coordinates may land in or beyond a cut, and a distance that is no longer a valid offset
@@ -202,16 +220,21 @@ public sealed partial class ViewDimensionContextProvider
                 $"Chain '{entry.Chain.Key}': after the shortening conversion the offset is not valid "
                 + $"({entry.Write.Distance.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}); "
                 + "the line's place relative to a cut is ambiguous")) + "; nothing was written");
-        var result = new CreateDimensionsBatchResult { ViewId = batch.ViewId, ShorteningWarning = shortening.Warning };
-        if (replaced != null)
-        {
-            var ids = replaced.Groups.SelectMany(group => group.Items).Select(item => item.Id).Distinct().ToArray();
-            result.ReplacedDimensionIds = ids.Length == 0 ? [] : _deleteDimensions(ids).ToList();
-            var kept = ids.Except(result.ReplacedDimensionIds).ToArray();
-            if (kept.Length > 0)
-                throw new InvalidOperationException("Could not delete dimensions " + string.Join(",", kept)
-                    + "; deleted " + string.Join(",", result.ReplacedDimensionIds) + "; nothing was written");
-        }
+    }
+
+    private void DeleteReplaced(GetDimensionsResult replaced, CreateDimensionsBatchResult result)
+    {
+        var ids = replaced.Groups.SelectMany(group => group.Items).Select(item => item.Id).Distinct().ToArray();
+        result.ReplacedDimensionIds = ids.Length == 0 ? [] : _deleteDimensions(ids).ToList();
+        var kept = ids.Except(result.ReplacedDimensionIds).ToArray();
+        if (kept.Length > 0)
+            throw new InvalidOperationException("Could not delete dimensions " + string.Join(",", kept)
+                + "; deleted " + string.Join(",", result.ReplacedDimensionIds) + "; nothing was written");
+    }
+
+    // Writes the chains in the request order; after a failure the rest are skipped.
+    private void WriteChains(PreparedBatchChain[] prepared, GetDimensionsResult before, CreateDimensionsBatchResult result)
+    {
         var stopped = false;
 
         foreach (var entry in prepared)
@@ -256,61 +279,21 @@ public sealed partial class ViewDimensionContextProvider
                 stopped = true;
             }
         }
+    }
 
+    // What really stands on the sheet after the write decides the status of every chain.
+    private void ReadBack(PreparedBatchChain[] prepared, CreateDimensionsBatchResult result)
+    {
         try
         {
-            var after = _readDimensions(batch.ViewId);
+            var after = _readDimensions(result.ViewId);
             result.FinalDimensions = ProjectReadback(after);
             var finalItems = after.Groups.SelectMany(group => group.Items).ToList();
             for (var i = 0; i < prepared.Length; i++)
             {
                 var item = result.Chains[i];
                 if (item.Status is not ("pendingReadback" or "retained")) continue;
-                var survivingItem = item.DimensionId.HasValue
-                    ? finalItems.FirstOrDefault(final => final.Id == item.DimensionId.Value) : null;
-                if (survivingItem != null)
-                {
-                    item.ActualDimensionType = survivingItem.TeklaDimensionType;
-                    var requestedType = DimensionCreatePlacementHelper
-                        .ParseDimensionType(prepared[i].Write.Request.DimensionType)?.ToString();
-                    if (requestedType != null && !string.Equals(requestedType,
-                        survivingItem.TeklaDimensionType, StringComparison.OrdinalIgnoreCase))
-                    {
-                        item.Status = "uncertain";
-                        item.Error = "Dimension remains, but its Tekla dimension type differs from the requested type";
-                    }
-                    else if (item.Status == "pendingReadback") item.Status = "created";
-                    continue;
-                }
-                var merged = FindMatching(after, prepared[i].Write, contained: true);
-                if (merged != null)
-                {
-                    item.Status = "merged";
-                    item.MergedIntoDimensionId = merged.Value.Item.Id;
-                    item.ActualDimensionType = merged.Value.Item.TeklaDimensionType;
-                    item.Error = "No separate dimension remains after Tekla merged this chain";
-                }
-                else
-                {
-                    var otherType = FindMatching(after, prepared[i].Write, contained: true,
-                        requireRequestedType: false);
-                    if (otherType != null)
-                    {
-                        item.Status = "uncertain";
-                        item.MatchingDimensionId = otherType.Value.Item.Id;
-                        item.ActualDimensionType = otherType.Value.Item.TeklaDimensionType;
-                        item.Error = "No separate dimension remains; matching geometry has a different " +
-                            "Tekla dimension type. Inspect the view to confirm whether Tekla merged this chain";
-                    }
-                    else
-                    {
-                        item.Status = Axis(prepared[i].Write.Request.Direction) == null
-                            ? "uncertain" : "failed";
-                        item.Error = item.Status == "uncertain"
-                            ? "Inclined dimension has no separate ID in the final read-back; inspect the view before retrying"
-                            : "Dimension is absent from the final drawing read-back";
-                    }
-                }
+                ResolveStatus(item, prepared[i].Write, after, finalItems);
             }
         }
         catch (Exception ex)
@@ -322,7 +305,56 @@ public sealed partial class ViewDimensionContextProvider
                 item.Error = "Final drawing read-back failed; inspect the view before retrying";
             }
         }
-        return result;
+    }
+
+    private static void ResolveStatus(BatchDimensionItemResult item, PreparedDimensionWrite write,
+        GetDimensionsResult after, List<DimensionItemInfo> finalItems)
+    {
+        var survivingItem = item.DimensionId.HasValue
+            ? finalItems.FirstOrDefault(final => final.Id == item.DimensionId.Value) : null;
+        if (survivingItem != null)
+        {
+            item.ActualDimensionType = survivingItem.TeklaDimensionType;
+            var requestedType = DimensionCreatePlacementHelper
+                .ParseDimensionType(write.Request.DimensionType)?.ToString();
+            if (requestedType != null && !string.Equals(requestedType,
+                survivingItem.TeklaDimensionType, StringComparison.OrdinalIgnoreCase))
+            {
+                item.Status = "uncertain";
+                item.Error = "Dimension remains, but its Tekla dimension type differs from the requested type";
+            }
+            else if (item.Status == "pendingReadback") item.Status = "created";
+            return;
+        }
+        var merged = FindMatching(after, write, contained: true);
+        if (merged != null)
+        {
+            item.Status = "merged";
+            item.MergedIntoDimensionId = merged.Value.Item.Id;
+            item.ActualDimensionType = merged.Value.Item.TeklaDimensionType;
+            item.Error = "No separate dimension remains after Tekla merged this chain";
+        }
+        else
+        {
+            var otherType = FindMatching(after, write, contained: true,
+                requireRequestedType: false);
+            if (otherType != null)
+            {
+                item.Status = "uncertain";
+                item.MatchingDimensionId = otherType.Value.Item.Id;
+                item.ActualDimensionType = otherType.Value.Item.TeklaDimensionType;
+                item.Error = "No separate dimension remains; matching geometry has a different " +
+                    "Tekla dimension type. Inspect the view to confirm whether Tekla merged this chain";
+            }
+            else
+            {
+                item.Status = Axis(write.Request.Direction) == null
+                    ? "uncertain" : "failed";
+                item.Error = item.Status == "uncertain"
+                    ? "Inclined dimension has no separate ID in the final read-back; inspect the view before retrying"
+                    : "Dimension is absent from the final drawing read-back";
+            }
+        }
     }
 
     // A chain keeps its own line when the caller gave a distance, or when it carries its own points
@@ -548,15 +580,17 @@ public sealed partial class ViewDimensionContextProvider
     {
         (DimensionGroupInfo Group, DimensionItemInfo Item)? match = null;
         var axis = Axis(write.Request.Direction);
-        if (axis == null) return null;
+        // An inclined chain is matched by all of its points only: what a merged one looks like is unknown.
+        if (axis == null && contained) return null;
         var requestedTeklaType = DimensionCreatePlacementHelper.ParseDimensionType(write.Request.DimensionType)?.ToString();
         foreach (var group in snapshot.Groups)
         {
-            if (!string.Equals(group.DimensionType, axis, StringComparison.OrdinalIgnoreCase)) continue;
+            if (axis == null ? !SameInclination(write.Request.Direction, group)
+                : !string.Equals(group.DimensionType, axis, StringComparison.OrdinalIgnoreCase)) continue;
             foreach (var item in group.Items)
             {
                 if (!SamePoints(write.Request.Points, item.PointList, contained)) continue;
-                if (!SameSide(write, item, axis)) continue;
+                if (axis != null && !SameSide(write, item, axis)) continue;
                 if (requireRequestedType && requestedTeklaType != null && !string.Equals(item.TeklaDimensionType,
                     requestedTeklaType, StringComparison.OrdinalIgnoreCase)) continue;
                 if (!contained && !ignoreDistance && Math.Abs(item.Distance - write.Distance) > 1) continue;
@@ -567,6 +601,17 @@ public sealed partial class ViewDimensionContextProvider
             }
         }
         return match;
+    }
+
+    // An inclined dimension on the sheet that measures along the chain's own line. Its side cannot be
+    // told: no reference line is calculated for an inclined dimension.
+    private static bool SameInclination(string direction, DimensionGroupInfo group)
+    {
+        if (group.DimensionType is "Horizontal" or "Vertical") return false;
+        if (group.Direction is not { } line) return true;
+        var offset = DimensionCreatePlacementHelper.ResolveDirection(direction);
+        var lengths = Math.Sqrt((offset.X * offset.X + offset.Y * offset.Y) * (line.X * line.X + line.Y * line.Y));
+        return lengths > 1e-9 && Math.Abs(offset.X * line.X + offset.Y * line.Y) / lengths <= 0.01;
     }
 
     private static string Side(string direction)

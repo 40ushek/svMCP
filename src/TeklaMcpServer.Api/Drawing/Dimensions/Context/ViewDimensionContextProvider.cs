@@ -307,7 +307,7 @@ internal sealed class TeklaViewDimensionContextReader(Model model)
     {
         var drawing = new DrawingHandler().GetActiveDrawing()
             ?? throw new InvalidOperationException("No drawing is currently open");
-        var view = DrawingViewParts.FindView(drawing, viewId) ?? throw new ViewNotFoundException(viewId);
+        var view = DrawingViewLookup.Find(drawing, viewId) ?? throw new ViewNotFoundException(viewId);
         var drawingZone = TeklaUserPropertyReader.ReadAsString(drawing, "ZONE");
         var layerZone = drawingZone.Read && !string.IsNullOrWhiteSpace(drawingZone.Value)
             ? drawingZone.Value : ZoneFromTitle(drawing.Title3);
