@@ -206,10 +206,15 @@ internal sealed class TimberPanelPartLocationRule(TimberPanelPartLocationSetting
             new Candidate(alongX ? board.MinX : board.MinY, [board.Id]),
             new Candidate(alongX ? board.MaxX : board.MaxY, [board.Id])
         }).ToList();
-        candidates.AddRange(OutlineCoordinates(outline, side, alongX)
-            .Select(value => new Candidate(value, [], CandidateKind.PanelOutline, matchByCoordinate: true)));
-        candidates.AddRange(ReferenceCoordinates(reference, side, alongX, panel)
-            .Select(value => new Candidate(value, [], CandidateKind.ReferenceZone, matchByCoordinate: true)));
+        // No outline vertices: the corner notches of a board are not where it is measured from.
+        // The layer is located from the layer beneath: its outer edges are where the tape starts.
+        // The inner faces of its plates (a bottom plate, a doubled top plate) locate no board.
+        // Its true outer edges, taken from the whole outline: where they coincide with a board edge
+        // they add nothing, and no inner face takes their place.
+        var beneath = reference.Select(point => alongX ? point.X : point.Y).ToArray();
+        if (beneath.Length > 0)
+            candidates.AddRange(new[] { beneath.Min(), beneath.Max() }.Distinct()
+                .Select(value => new Candidate(value, [], CandidateKind.ReferenceZone, matchByCoordinate: true)));
         return Pick(catalog, side, candidates, alongX, panelPartIds, minimumSegment);
     }
 
